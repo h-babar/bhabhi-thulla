@@ -281,6 +281,7 @@ export interface ClientToServerEvents {
   "player:rejoinActive": (payload: PlayerProfilePayload, ack: (response: RoomJoinResponse) => void) => void;
   "game:start": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;
   "game:nextRound": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;
+  "game:rematch": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;
   "game:move": (payload: MovePayload, ack: (response: BasicResponse) => void) => void;
   "game:takeNextPlayerCards": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;
   "chat:send": (payload: ChatPayload, ack: (response: BasicResponse) => void) => void;

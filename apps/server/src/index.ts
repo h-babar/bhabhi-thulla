@@ -290,6 +290,17 @@ io.on("connection", (socket) => {
     emitRoomList();
   });
 
+  socket.on("game:rematch", (payload, ack) => {
+    const seat = requireSeat(socket.id, payload.roomCode);
+    if (!seat.ok) {
+      ack(seat);
+      return;
+    }
+
+    ack(roomManager.requestRematch(payload.roomCode, seat.participantId));
+    emitRoomList();
+  });
+
   socket.on("game:move", (payload, ack) => {
     const seat = requireSeat(socket.id, payload.roomCode);
     if (!seat.ok) {

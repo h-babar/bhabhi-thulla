@@ -91,6 +91,7 @@ export function createGameState(
 ): GameState {
   const game: GameState = {
     roomCode,
+    matchId: createId("match"),
     roomMode: "private",
     hostId: host.id,
     status: "lobby",
@@ -116,6 +117,7 @@ export function createGameState(
     history: [],
     chatMessages: [],
     reactions: [],
+    rematch: undefined,
     updatedAt: now
   };
 
@@ -165,7 +167,8 @@ export function startRound(
     controlState: player.isBot || player.connected ? "human" : "temporary-bot",
     autoPlayEnabled: false,
     consecutiveTimeouts: 0,
-    missedTurnStreak: 0
+    missedTurnStreak: 0,
+    botAvoidSuit: undefined
   }));
 
   let dealIndex = 0;
@@ -537,7 +540,7 @@ export function applyTimeoutAutoPlay(
   }
 
   const timeoutCount = Math.max(player.consecutiveTimeouts ?? 0, player.missedTurnStreak ?? 0) + 1;
-  const card = chooseTimeoutCard(legalCards);
+  const card = chooseTimeoutCard(state, legalCards);
   if (!card) {
     return cloneGameState(state);
   }
@@ -655,9 +658,13 @@ function resolveTrick(state: GameState, now: number, forcedPickupPlayerId?: stri
     const punished = pickupPlayer;
     if (punished) {
       punished.hand = sortHand([...punished.hand, ...trickCards]);
+      if (punished.isBot) {
+        punished.botAvoidSuit = leadSuit;
+      }
       state.recentPickup = {
         playerId: punished.id,
         cardIds: trickCards.map((card) => card.id),
+        leadSuit,
         at: now
       };
       appendHistory(state, {
@@ -871,10 +878,36 @@ function updateEscapeOrder(state: GameState, now: number): void {
   }
 }
 
-function chooseTimeoutCard(cards: Card[]): Card | undefined {
+function chooseTimeoutCard(state: GameState, cards: Card[]): Card | undefined {
+  const mustThrowDhulla = Boolean(
+    state.leadSuit && cards.length > 0 && cards.every((card) => card.suit !== state.leadSuit)
+  );
+  if (!mustThrowDhulla) {
+    return cards
+      .slice()
+      .sort((left, right) => rankValue(left.rank) - rankValue(right.rank))[0];
+  }
+
+  const currentHighPlay = state.leadSuit
+    ? state.trick
+        .filter((play) => play.card.suit === state.leadSuit)
+        .sort((left, right) => rankValue(right.card.rank) - rankValue(left.card.rank))[0]
+    : undefined;
+  const pickupPlayer = currentHighPlay
+    ? state.players.find((player) => player.id === currentHighPlay.playerId)
+    : undefined;
+
   return cards
     .slice()
-    .sort((left, right) => rankValue(left.rank) - rankValue(right.rank))[0];
+    .sort((left, right) => {
+      const riskDelta = timeoutDhullaRisk(right, pickupPlayer) - timeoutDhullaRisk(left, pickupPlayer);
+      return riskDelta || rankValue(right.rank) - rankValue(left.rank);
+    })[0];
+}
+
+function timeoutDhullaRisk(card: Card, pickupPlayer: PlayerState | undefined): number {
+  const matchingSuitCards = pickupPlayer?.hand.filter((candidate) => candidate.suit === card.suit).length ?? 0;
+  return rankValue(card.rank) * 10 + matchingSuitCards;
 }
 
 function sortHand(cards: Card[]): Card[] {

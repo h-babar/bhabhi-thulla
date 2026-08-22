@@ -120,6 +120,7 @@ export interface PlayerState {
   profileId?: string;
   rankBadge?: string;
   missedTurnStreak?: number;
+  botAvoidSuit?: Suit;
   reliability: {
     turnTimeouts: number;
     temporaryBotActivations: number;
@@ -204,6 +205,7 @@ export interface RoundSummary {
 
 export interface GameState {
   roomCode: string;
+  matchId: string;
   roomMode?: RoomMode;
   hostId: string;
   status: GameStatus;
@@ -241,8 +243,19 @@ export interface GameState {
   winnerId?: string;
   bhabhiId?: string;
   championId?: string;
+  rematch?: RematchState;
   tournament?: TournamentState;
   updatedAt: number;
+}
+
+export interface RematchState {
+  id: string;
+  requestedById: string;
+  requestedByName: string;
+  requiredPlayerIds: string[];
+  acceptedPlayerIds: string[];
+  requestedAt: number;
+  expiresAt: number;
 }
 
 export interface TrickPlay {
@@ -269,6 +282,7 @@ export interface ResolvedTrick {
 export interface RecentPickup {
   playerId: string;
   cardIds: string[];
+  leadSuit?: Suit;
   at: number;
 }
 

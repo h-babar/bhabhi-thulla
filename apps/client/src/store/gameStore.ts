@@ -342,11 +342,20 @@ export const useGameStore = create<GameStore>()(
             const startedNewHand =
               state.status === "playing" &&
               (previous?.status !== "playing" || previous.round !== state.round);
+            const receivedRematchInvite = Boolean(
+              state.rematch?.id && state.rematch.id !== previous?.rematch?.id
+            );
             set((current) => ({
               state,
               screen: "room",
               error: undefined,
-              matchLaunch: state.status === "playing" ? undefined : current.matchLaunch
+              matchLaunch: state.status === "playing" ? undefined : current.matchLaunch,
+              matchResultOpen: startedNewHand
+                ? false
+                : receivedRematchInvite
+                  ? true
+                  : current.matchResultOpen,
+              matchResultPending: startedNewHand ? false : current.matchResultPending
             }));
             if (state.tournament?.eventId && state.tournament.offline) {
               useEngagementStore.getState().syncOfflineCup(state.tournament);
@@ -611,23 +620,20 @@ export const useGameStore = create<GameStore>()(
             set({ matchResultOpen: false });
             return;
           }
-          set({ matchResultOpen: false });
           if (rematch.continueTournamentStage && get().roomCode && get().state) {
+            set({ matchResultOpen: false });
             get().nextRound();
             return;
           }
-          get().leaveRoom();
-          window.setTimeout(() => {
-            if (rematch.roomMode === "quick") {
-              get().quickPlay(rematch.difficulty, rematch.settings);
-            } else if (rematch.roomMode === "bots") {
-              get().playWithBots(rematch.difficulty, rematch.botCount, rematch.settings);
-            } else if (rematch.roomMode === "tournament" && rematch.tournament) {
-              get().startTournament(rematch.tournament.nationCode, rematch.difficulty, rematch.tournament);
-            } else {
-              get().createRoom(rematch.settings, "private");
-            }
-          }, 80);
+          const roomCode = get().roomCode;
+          if (!roomCode || get().state?.status !== "game_over") {
+            set({
+              matchResultOpen: false,
+              error: "That table has already closed. Return to the lobby to start another match."
+            });
+            return;
+          }
+          ensureSocket().emit("game:rematch", { roomCode }, (response) => handleBasic(response));
         },
         hydrateTheme: () => {
           applyThemeToDocument(get().theme);

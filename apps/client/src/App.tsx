@@ -35,6 +35,7 @@ export function App() {
   const rematchLastGame = useGameStore((store) => store.rematchLastGame);
   const leaveRoom = useGameStore((store) => store.leaveRoom);
   const goHome = useGameStore((store) => store.goHome);
+  const playerId = useGameStore((store) => store.playerId);
   const authStatus = useAuthStore((store) => store.status);
   const guest = useAuthStore((store) => store.guest);
   const profile = useAuthStore((store) => store.profile);
@@ -49,6 +50,21 @@ export function App() {
 
     return new URLSearchParams(window.location.search).get("room") ?? undefined;
   }, []);
+
+  const rematchVote = state?.rematch;
+  const hasAcceptedRematch = Boolean(playerId && rematchVote?.acceptedPlayerIds.includes(playerId));
+  const rematchActionLabel = matchRematchContext?.continueTournamentStage
+    ? "Next Stage"
+    : rematchVote
+      ? hasAcceptedRematch
+        ? `Waiting ${rematchVote.acceptedPlayerIds.length}/${rematchVote.requiredPlayerIds.length}`
+        : "Accept Rematch"
+      : "Rematch";
+  const rematchMessage = rematchVote
+    ? hasAcceptedRematch
+      ? "You accepted. The rematch starts here when every player agrees."
+      : `${rematchVote.requestedByName} invited the same table to play again.`
+    : undefined;
 
   useEffect(() => {
     hydrateTheme();
@@ -157,7 +173,9 @@ export function App() {
           if (state) leaveRoom();
           else goHome();
         }}
-        primaryActionLabel={matchRematchContext?.continueTournamentStage ? "Next Stage" : "Rematch"}
+        primaryActionLabel={rematchActionLabel}
+        primaryActionDisabled={Boolean(rematchVote && hasAcceptedRematch)}
+        rematchMessage={rematchMessage}
       />
 
       <MatchLaunchOverlay />

@@ -793,7 +793,7 @@ export class GameDatabase {
           tricks_won, started_at, completed_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
-        `${state.roomCode}:${player.profileId}`,
+        `${state.matchId ?? state.roomCode}:${player.profileId}`,
         state.roomCode,
         player.profileId,
         state.roomMode ?? state.settings.funMode,

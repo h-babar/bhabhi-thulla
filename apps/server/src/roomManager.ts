@@ -9,6 +9,7 @@ import {
   applyTimeoutAutoPlay,
   canStartGame,
   chooseBotMove,
+  cloneGameState,
   createGameState,
   createId,
   createPlayer,
@@ -98,7 +99,8 @@ export interface RoomCleanupPlan {
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const WIN_CELEBRATION_MS = 2000;
-const MATCH_RESULTS_MS = 12_000;
+const MATCH_RESULTS_MS = 60_000;
+const REMATCH_RESPONSE_MS = 45_000;
 const RECONNECT_GRACE_MS = 5 * 60_000;
 const PLAYER_RECONNECT_GRACE_MS = 120_000;
 const AFK_TIMEOUTS_BEFORE_BOT = 2;
@@ -116,10 +118,15 @@ export function getRoomCleanupPlan(
   const matchComplete =
     state.status === "game_over" && state.tournament?.status !== "active";
   if (matchComplete) {
+    const pendingRematchMs = state.rematch
+      ? Math.max(0, state.rematch.expiresAt - Date.now())
+      : undefined;
     return {
-      delayMs: options.matchResultsMs ?? MATCH_RESULTS_MS,
+      delayMs: pendingRematchMs ?? options.matchResultsMs ?? MATCH_RESULTS_MS,
       reason: "match_complete",
-      message: "Match complete. The room closed automatically."
+      message: state.rematch
+        ? "The rematch invitation expired and the room closed automatically."
+        : "Match complete. The room closed automatically."
     };
   }
 
@@ -714,6 +721,75 @@ export class RoomManager {
     return { ok: true };
   }
 
+  requestRematch(roomCodeInput: string, actorId: string): BasicResponse {
+    const roomCode = normalizeRoomCode(roomCodeInput);
+    const room = this.rooms.get(roomCode);
+    if (!room) {
+      return { ok: false, error: "Room not found." };
+    }
+
+    if (room.state.status !== "game_over" || room.state.tournament?.status === "active") {
+      return { ok: false, error: "A rematch can only be requested after the match finishes." };
+    }
+
+    const actor = room.state.players.find((player) => player.id === actorId && !player.isBot);
+    if (!actor) {
+      return { ok: false, error: "Only players from this match can accept a rematch." };
+    }
+
+    const now = Date.now();
+    if (room.state.rematch && room.state.rematch.expiresAt <= now) {
+      room.state.rematch = undefined;
+    }
+
+    const requiredPlayerIds = room.state.players
+      .filter((player) => !player.isBot)
+      .map((player) => player.id);
+    if (!room.state.rematch) {
+      room.state.rematch = {
+        id: createId("rematch"),
+        requestedById: actor.id,
+        requestedByName: actor.username,
+        requiredPlayerIds,
+        acceptedPlayerIds: [],
+        requestedAt: now,
+        expiresAt: now + REMATCH_RESPONSE_MS
+      };
+      this.clearCleanupTimer(room);
+      this.pushEvent(
+        room.state,
+        "room",
+        `${actor.username} invited the table to a rematch in room ${roomCode}.`,
+        actor.id,
+        now
+      );
+    }
+
+    const rematch = room.state.rematch;
+    if (!rematch.requiredPlayerIds.includes(actor.id)) {
+      return { ok: false, error: "You are not part of this rematch invitation." };
+    }
+    if (!rematch.acceptedPlayerIds.includes(actor.id)) {
+      rematch.acceptedPlayerIds.push(actor.id);
+      this.pushEvent(room.state, "room", `${actor.username} accepted the rematch.`, actor.id, now);
+    }
+
+    const everyoneAccepted = rematch.requiredPlayerIds.every((playerId) =>
+      rematch.acceptedPlayerIds.includes(playerId)
+    );
+    if (!everyoneAccepted) {
+      room.state.updatedAt = now;
+      this.commitExisting(roomCode);
+      return { ok: true };
+    }
+
+    this.clearCleanupTimer(room);
+    const restarted = this.createSameRoomRematch(room.state, now);
+    this.pushEvent(restarted, "room", "Everyone accepted. The rematch is starting at the same table.", actor.id, now);
+    this.commitState(roomCode, restarted);
+    return { ok: true };
+  }
+
   takeNextPlayerCards(roomCodeInput: string, actorId: string, turnId?: string): BasicResponse {
     const roomCode = normalizeRoomCode(roomCodeInput);
     const room = this.rooms.get(roomCode);
@@ -1119,6 +1195,35 @@ export class RoomManager {
     this.commitExisting(roomCode);
   }
 
+  private createSameRoomRematch(state: GameState, now: number): GameState {
+    const next = cloneGameState(state);
+    next.matchId = createId("match");
+    next.status = "lobby";
+    next.round = 0;
+    next.roundSummaries = [];
+    next.history = [];
+    next.reactions = [];
+    next.winnerId = undefined;
+    next.bhabhiId = undefined;
+    next.championId = undefined;
+    next.rematch = undefined;
+    next.players = next.players.map((player) => ({
+      ...player,
+      hand: [],
+      score: 0,
+      roundWins: 0,
+      ready: player.isBot,
+      autoPlayEnabled: false,
+      consecutiveTimeouts: 0,
+      missedTurnStreak: 0,
+      botAvoidSuit: undefined,
+      controlState: player.isBot || player.connected ? "human" : "temporary-bot",
+      connectionState: player.isBot || player.connected ? "online" : "disconnected"
+    }));
+    next.updatedAt = now;
+    return startRound(next, now);
+  }
+
   private commitExisting(roomCode: string): void {
     const room = this.rooms.get(roomCode);
     if (!room) {
@@ -1172,6 +1277,7 @@ export class RoomManager {
         message: latestPlan.message
       });
     }, Math.max(0, room.cleanupAt - Date.now()));
+    room.cleanupTimer.unref?.();
   }
 
   private clearCleanupTimer(room: ManagedRoom): void {
@@ -1450,9 +1556,13 @@ export class RoomManager {
       const punished = state.players.find((player) => player.id === highPlay.playerId);
       if (punished) {
         punished.hand = sortCards([...punished.hand, ...trickCards]);
+        if (punished.isBot) {
+          punished.botAvoidSuit = leadSuit;
+        }
         state.recentPickup = {
           playerId: punished.id,
           cardIds: trickCards.map((card) => card.id),
+          leadSuit,
           at: now
         };
         this.pushEvent(

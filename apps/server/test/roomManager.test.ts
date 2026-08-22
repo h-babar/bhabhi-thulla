@@ -1,6 +1,7 @@
 import {
   applyTemporaryBotMove,
   applyTimeoutAutoPlay,
+  chooseBotMove,
   createGameState,
   createPlayer,
   type Card,
@@ -106,6 +107,74 @@ test("first timeout auto-plays the lowest legal card without changing identity",
   assert.match(next.history[0]!.message, /Time expired - Auto Play/);
 });
 
+test("timeout Dhulla gives the pickup player the most troublesome legal card", () => {
+  const state = makeTimeoutState();
+  const human = state.players.find((player) => player.id === "human")!;
+  const bot = state.players.find((player) => player.id === "bot")!;
+  human.hand = [
+    { id: "small-dhulla", rank: "2", suit: "spades" },
+    { id: "dangerous-dhulla", rank: "A", suit: "clubs" }
+  ];
+  bot.hand.push({ id: "bot-club", rank: "6", suit: "clubs" });
+
+  const next = applyTimeoutAutoPlay(state, human.id, 2, Date.now());
+  const punished = next.players.find((player) => player.id === bot.id)!;
+
+  assert.equal(punished.hand.some((card) => card.id === "dangerous-dhulla"), true);
+  assert.equal(next.lastTrick?.hasThulla, true);
+  assert.equal(next.lastTrick?.pickedUpById, bot.id);
+  assert.equal(next.recentPickup?.leadSuit, "hearts");
+});
+
+test("bots avoid leading the suit that just caused their Dhulla pickup", () => {
+  const state = makeTimeoutState();
+  const bot = state.players.find((player) => player.id === "bot")!;
+  bot.hand = [
+    { id: "trouble-heart", rank: "4", suit: "hearts" },
+    { id: "fresh-club", rank: "6", suit: "clubs" }
+  ];
+  state.activePlayerId = bot.id;
+  state.trick = [];
+  state.leadSuit = undefined;
+  state.trickLeaderId = undefined;
+  state.openingLeadRequired = false;
+  state.recentPickup = {
+    playerId: bot.id,
+    cardIds: ["trouble-heart"],
+    leadSuit: "hearts",
+    at: Date.now()
+  };
+
+  const move = chooseBotMove(state, bot.id, "hard");
+  assert.equal(move.type, "play");
+  assert.deepEqual(move.type === "play" ? move.cardIds : [], ["fresh-club"]);
+});
+
+test("a bot remembers its troublesome suit after another player picks up", () => {
+  const state = makeTimeoutState();
+  const bot = state.players.find((player) => player.id === "bot")!;
+  bot.hand = [
+    { id: "trouble-heart", rank: "A", suit: "hearts" },
+    { id: "fresh-club", rank: "2", suit: "clubs" }
+  ];
+  bot.botAvoidSuit = "hearts";
+  state.activePlayerId = bot.id;
+  state.trick = [];
+  state.leadSuit = undefined;
+  state.trickLeaderId = undefined;
+  state.openingLeadRequired = false;
+  state.recentPickup = {
+    playerId: "human",
+    cardIds: [],
+    leadSuit: "diamonds",
+    at: Date.now()
+  };
+
+  const move = chooseBotMove(state, bot.id, "hard");
+  assert.equal(move.type, "play");
+  assert.deepEqual(move.type === "play" ? move.cardIds : [], ["fresh-club"]);
+});
+
 test("second consecutive timeout enables temporary bot control on the human seat", () => {
   const state = makeTimeoutState();
   state.players[0]!.consecutiveTimeouts = 1;
@@ -150,6 +219,44 @@ test("completed matches receive a short cleanup window", () => {
     reason: "match_complete",
     message: "Match complete. The room closed automatically."
   });
+});
+
+test("all human players accept a rematch in the same room", async () => {
+  const db = new FakeDatabase();
+  const manager = new RoomManager(db, () => undefined, () => undefined, {
+    matchResultsMs: 5,
+    reconnectGraceMs: 5
+  });
+  const host = manager.createRoom({ username: "Host", avatar: "Aero", settings: { maxPlayers: 2 } });
+  const guest = manager.joinRoom({ roomCode: host.roomCode!, username: "Guest", avatar: "Bolt" });
+  const completed = db.snapshots.at(-1)!;
+  const originalMatchId = completed.matchId;
+  completed.status = "game_over";
+  completed.championId = host.playerId;
+  completed.updatedAt = Date.now();
+
+  const requested = manager.requestRematch(host.roomCode!, host.playerId!);
+  const invitation = manager.getPublicState(host.roomCode!, host.playerId!)?.rematch;
+
+  assert.equal(requested.ok, true);
+  assert.equal(invitation?.requestedById, host.playerId);
+  assert.deepEqual(invitation?.acceptedPlayerIds, [host.playerId]);
+  assert.equal(invitation?.requiredPlayerIds.length, 2);
+
+  const accepted = manager.requestRematch(host.roomCode!, guest.playerId!);
+  const restarted = manager.getPublicState(host.roomCode!, host.playerId!);
+
+  assert.equal(accepted.ok, true);
+  assert.equal(restarted?.roomCode, host.roomCode);
+  assert.equal(restarted?.status, "playing");
+  assert.equal(restarted?.round, 1);
+  assert.equal(restarted?.rematch, undefined);
+  assert.notEqual(restarted?.matchId, originalMatchId);
+  assert.deepEqual(restarted?.players.map((player) => player.id), [host.playerId, guest.playerId]);
+
+  manager.quitRoom(host.roomCode!, guest.playerId!, false);
+  manager.quitRoom(host.roomCode!, host.playerId!, false);
+  await wait(15);
 });
 
 test("an active tournament stage remains available for progression", () => {

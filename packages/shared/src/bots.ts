@@ -16,12 +16,14 @@ export function chooseBotMove(
     return { type: "draw" };
   }
 
+  const sensibleCards = avoidRecentPickupSuit(state, botId, playableCards);
+
   const card =
     difficulty === "easy"
-      ? randomItem(playableCards)
+      ? randomItem(sensibleCards)
       : difficulty === "normal"
-        ? chooseNormalCard(state, bot.hand, playableCards)
-        : chooseHardCard(state, bot.id, playableCards);
+        ? chooseNormalCard(state, bot.hand, sensibleCards)
+        : chooseHardCard(state, bot.id, sensibleCards);
 
   return {
     type: "play",
@@ -108,7 +110,25 @@ function chooseHardLead(state: GameState, botId: string, playableCards: Card[]):
 }
 
 function preferFreshCards(state: GameState, playerId: string | undefined, cards: Card[]): Card[] {
-  return avoidRecentlyPlayedKeys(state, playerId, avoidRecentPickup(state, playerId, cards));
+  return avoidRecentlyPlayedKeys(
+    state,
+    playerId,
+    avoidRecentPickup(state, playerId, avoidRecentPickupSuit(state, playerId, cards))
+  );
+}
+
+function avoidRecentPickupSuit(state: GameState, playerId: string | undefined, cards: Card[]): Card[] {
+  const player = state.players.find((candidate) => candidate.id === playerId);
+  const recentPickup = state.recentPickup;
+  const troubleSuit = player?.botAvoidSuit ?? (
+    recentPickup && recentPickup.playerId === playerId ? recentPickup.leadSuit : undefined
+  );
+  if (!troubleSuit || cards.length <= 1) {
+    return cards;
+  }
+
+  const alternatives = cards.filter((card) => card.suit !== troubleSuit);
+  return alternatives.length > 0 ? alternatives : cards;
 }
 
 function lowestFromShortestSuit(hand: Card[]): Card {

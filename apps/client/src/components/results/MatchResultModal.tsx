@@ -14,7 +14,9 @@ export function MatchResultModal({
   onClose,
   onRematch,
   onReturn,
-  primaryActionLabel = "Rematch"
+  primaryActionLabel = "Rematch",
+  primaryActionDisabled = false,
+  rematchMessage
 }: {
   open: boolean;
   result?: ShareableMatchResult;
@@ -22,6 +24,8 @@ export function MatchResultModal({
   onRematch: () => void;
   onReturn: () => void;
   primaryActionLabel?: string;
+  primaryActionDisabled?: boolean;
+  rematchMessage?: string;
 }) {
   const [image, setImage] = useState<Blob>();
   const [imageUrl, setImageUrl] = useState<string>();
@@ -107,12 +111,19 @@ export function MatchResultModal({
       </div>
 
       <div className="match-result-main-actions">
-        <button type="button" className="match-result-rematch" onClick={onRematch}>
+        <button
+          type="button"
+          className="match-result-rematch"
+          onClick={onRematch}
+          disabled={primaryActionDisabled}
+        >
           <RotateCcw size={20} />
           {primaryActionLabel}
         </button>
         <ShareResultActions result={result} image={image} playUrl={playUrl} onNotice={setNotice} />
       </div>
+
+      {rematchMessage ? <p className="match-result-rematch-message" role="status">{rematchMessage}</p> : null}
 
       <button type="button" className="match-result-return" onClick={onReturn}>
         <Home size={17} />

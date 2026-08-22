@@ -14270,6 +14270,20 @@ html body .game-table-main:has(.play-table-shell[class*="table-theme-"]) {
   border-color: rgba(242, 203, 104, 0.58);
 }
 
+.match-result-rematch:disabled {
+  cursor: wait;
+  opacity: 0.72;
+  transform: none;
+}
+
+.match-result-rematch-message {
+  margin: 0.7rem 0 0;
+  color: #9ff3d1;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-align: center;
+}
+
 .share-result-primary:disabled,
 .share-result-secondary button:disabled {
   cursor: wait;

@@ -59,7 +59,8 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
         <section>
           <h3 className="mb-2 text-base font-black text-slate-950 dark:text-white">Timer</h3>
           <p>
-            If the timer expires, the server safely plays the lowest legal card without skipping the turn. After two
+            If the timer expires, the server makes a legal automatic play; when Dhulla is unavoidable it chooses a
+            challenging card for the pickup player. After two
             consecutive timeouts, temporary Auto Play controls the same seat until the player returns and takes control.
           </p>
         </section>
