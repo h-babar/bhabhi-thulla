@@ -9,7 +9,11 @@ import type {
   UpdatePlayerProfileInput,
   UsernameAvailabilityResponse
 } from "@getaway-cards/shared";
-import { claimDailyReward as calculateDailyReward, getDailyRewardStatus } from "@getaway-cards/shared";
+import {
+  claimDailyReward as calculateDailyReward,
+  DEFAULT_PLAYER_AUDIO_PREFERENCES,
+  getDailyRewardStatus
+} from "@getaway-cards/shared";
 import {
   getRedirectResult,
   onIdTokenChanged,
@@ -381,9 +385,7 @@ function defaultPreferences(): PlayerPreferences {
   return {
     tableTheme: "casino",
     cardBack: "classic",
-    soundEnabled: true,
-    musicEnabled: true,
-    vibrationEnabled: true,
+    ...DEFAULT_PLAYER_AUDIO_PREFERENCES,
     reducedMotion: false,
     highContrast: false,
     language: "en",

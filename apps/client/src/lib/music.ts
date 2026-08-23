@@ -14,18 +14,29 @@ declare global {
 
 const MUSIC_SRC = "/audio/bhabhi-lounge-loop.wav";
 const PHASE_SETTINGS: Record<MusicPhase, { rate: number; gain: number }> = {
-  idle: { rate: 0.96, gain: 0.18 },
-  early: { rate: 0.98, gain: 0.24 },
-  mid: { rate: 1.02, gain: 0.29 },
-  end: { rate: 1.06, gain: 0.34 },
-  victory: { rate: 1.08, gain: 0.38 },
-  defeat: { rate: 0.92, gain: 0.2 }
+  idle: { rate: 0.96, gain: 0.68 },
+  early: { rate: 0.98, gain: 0.82 },
+  mid: { rate: 1.02, gain: 0.9 },
+  end: { rate: 1.06, gain: 1 },
+  victory: { rate: 1.08, gain: 1 },
+  defeat: { rate: 0.92, gain: 0.7 }
 };
 
 let currentOptions: MusicOptions | undefined;
 let unlockArmed = false;
+let duckFactor = 1;
+let voiceActive = false;
+let duckTimer: number | undefined;
+let volumeFrame: number | undefined;
 
-export function primeBackgroundMusic(): void {
+export function primeBackgroundMusic(volume?: number): void {
+  if (volume !== undefined) {
+    currentOptions = {
+      enabled: true,
+      volume: clamp(volume),
+      phase: currentOptions?.phase ?? "idle"
+    };
+  }
   if (currentOptions?.enabled) {
     updateBackgroundMusic(currentOptions);
   }
@@ -64,7 +75,7 @@ export function updateBackgroundMusic(options: MusicOptions): void {
   const phase = PHASE_SETTINGS[options.phase];
   audio.loop = true;
   audio.playbackRate = phase.rate;
-  audio.volume = clamp(options.volume) * phase.gain;
+  rampVolume(audio, targetVolume(options), 260);
 
   const play = audio.play();
   if (play) {
@@ -78,8 +89,23 @@ export function stopBackgroundMusic(): void {
     return;
   }
 
-  audio.pause();
-  audio.volume = 0;
+  rampVolume(audio, 0, 180, () => audio.pause());
+}
+
+export function duckBackgroundMusic(factor = 0.3, duration = 1500): void {
+  duckFactor = clamp(factor);
+  if (duckTimer) window.clearTimeout(duckTimer);
+  applyCurrentVolume(120);
+  duckTimer = window.setTimeout(() => {
+    duckFactor = 1;
+    applyCurrentVolume(420);
+  }, duration);
+}
+
+export function setMusicVoiceActivity(active: boolean): void {
+  if (voiceActive === active) return;
+  voiceActive = active;
+  applyCurrentVolume(active ? 140 : 500);
 }
 
 function ensureMusicElement(): HTMLAudioElement | undefined {
@@ -121,4 +147,34 @@ function getMusicElement(): HTMLAudioElement | undefined {
 
 function clamp(value: number): number {
   return Math.max(0, Math.min(1, value));
+}
+
+function targetVolume(options: MusicOptions): number {
+  const phase = PHASE_SETTINGS[options.phase];
+  return clamp(options.volume) * phase.gain * duckFactor * (voiceActive ? 0.38 : 1);
+}
+
+function applyCurrentVolume(duration: number): void {
+  const audio = getMusicElement();
+  if (!audio || !currentOptions?.enabled) return;
+  rampVolume(audio, targetVolume(currentOptions), duration);
+}
+
+function rampVolume(audio: HTMLAudioElement, target: number, duration: number, onDone?: () => void): void {
+  if (volumeFrame) window.cancelAnimationFrame(volumeFrame);
+  const startedAt = performance.now();
+  const start = audio.volume;
+  const end = clamp(target);
+  const tick = (now: number) => {
+    const progress = clamp((now - startedAt) / Math.max(1, duration));
+    const eased = 1 - Math.pow(1 - progress, 3);
+    audio.volume = clamp(start + (end - start) * eased);
+    if (progress < 1) {
+      volumeFrame = window.requestAnimationFrame(tick);
+    } else {
+      volumeFrame = undefined;
+      onDone?.();
+    }
+  };
+  volumeFrame = window.requestAnimationFrame(tick);
 }

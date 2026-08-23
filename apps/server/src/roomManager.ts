@@ -36,6 +36,7 @@ import {
   type RoomVisibility,
   type SettingsPayload,
   type StartTournamentPayload,
+  type ThullaEventPayload,
   type TournamentNation,
   type TournamentStage,
   type TournamentStageSlot
@@ -79,6 +80,7 @@ export interface ReservedProfileRoom {
 
 type RoomChangedHandler = (roomCode: string) => void | Promise<void>;
 type RoomClosedHandler = (payload: RoomClosedPayload) => void | Promise<void>;
+type ThullaEventHandler = (payload: ThullaEventPayload) => void | Promise<void>;
 type RoomDatabase = Pick<GameDatabase, "recordSnapshot" | "deleteRoomSnapshot"> & {
   getRelationship?: GameDatabase["getRelationship"];
 };
@@ -144,6 +146,34 @@ export function getRoomCleanupPlan(
   return undefined;
 }
 
+export function getThullaEvent(
+  roomCode: string,
+  previous: GameState,
+  next: GameState
+): ThullaEventPayload | undefined {
+  const resolved = next.lastTrick;
+  if (
+    !resolved?.hasThulla ||
+    !resolved.pickedUpById ||
+    resolved.id === previous.lastTrick?.id
+  ) {
+    return undefined;
+  }
+
+  return {
+    eventId: `thulla:${roomCode}:${resolved.id}`,
+    roomId: roomCode,
+    trickId: resolved.id,
+    turnId: previous.turnId ?? resolved.id,
+    giverPlayerId:
+      resolved.plays.find((play) => play.offSuit)?.playerId ??
+      resolved.plays.at(-1)?.playerId ??
+      resolved.winnerId,
+    receiverPlayerId: resolved.pickedUpById,
+    at: resolved.resolvedAt
+  };
+}
+
 export class RoomManager {
   private readonly rooms = new Map<string, ManagedRoom>();
   private readonly socketSeats = new Map<string, SocketSeat>();
@@ -152,7 +182,8 @@ export class RoomManager {
     private readonly db: RoomDatabase,
     private readonly onRoomChanged: RoomChangedHandler,
     private readonly onRoomClosed: RoomClosedHandler = () => undefined,
-    private readonly lifecycleOptions: RoomLifecycleOptions = {}
+    private readonly lifecycleOptions: RoomLifecycleOptions = {},
+    private readonly onThullaEvent: ThullaEventHandler = () => undefined
   ) {}
 
   createRoom(payload: CreateRoomPayload): RoomJoinResponse {
@@ -1190,9 +1221,12 @@ export class RoomManager {
       return;
     }
 
+    const thullaEvent = getThullaEvent(roomCode, room.state, state);
     room.state = state;
     this.advanceTournamentIfNeeded(room.state);
     this.commitExisting(roomCode);
+
+    if (thullaEvent) void this.onThullaEvent(thullaEvent);
   }
 
   private createSameRoomRematch(state: GameState, now: number): GameState {

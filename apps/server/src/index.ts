@@ -48,6 +48,10 @@ const roomManager = new RoomManager(
     io.in(payload.roomCode).socketsLeave(payload.roomCode);
     friendsService?.refreshAllPresence();
     emitRoomList();
+  },
+  {},
+  (payload) => {
+    io.to(payload.roomId).emit("game:thulla", payload);
   }
 );
 voiceSignaling = new VoiceSignalingService(io, roomManager, config.voice);

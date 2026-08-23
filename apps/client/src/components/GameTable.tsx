@@ -6,7 +6,8 @@ import {
   rankSortValue,
   type BotDifficulty,
   type Card,
-  type PublicGameState
+  type PublicGameState,
+  type ThullaEventPayload
 } from "@getaway-cards/shared";
 import clsx from "clsx";
 import { AnimatePresence, motion } from "framer-motion";
@@ -39,7 +40,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { stopBackgroundMusic, updateBackgroundMusic, type MusicPhase } from "../lib/music.js";
 import { buildShareableMatchResult } from "../lib/matchResults.js";
 import { playerInitials } from "../lib/playerInitials.js";
-import { playSound } from "../lib/sound.js";
+import { gameAudio, playSound } from "../lib/sound.js";
 import { useAuthStore } from "../store/authStore.js";
 import { useGameStore } from "../store/gameStore.js";
 import { CardView } from "./CardView.js";
@@ -82,7 +83,10 @@ export function GameTable() {
   const weatherTheme = useGameStore((store) => store.weatherTheme);
   const musicEnabled = useGameStore((store) => store.musicEnabled);
   const musicVolume = useGameStore((store) => store.musicVolume);
+  const masterVolume = useGameStore((store) => store.masterVolume);
   const muted = useGameStore((store) => store.muted);
+  const lastThullaEvent = useGameStore((store) => store.lastThullaEvent);
+  const voice = useVoiceChat();
   const guestProfile = useAuthStore((store) => store.guest);
   const registeredProfile = useAuthStore((store) => store.profile);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -105,6 +109,7 @@ export function GameTable() {
   const hurryTurnRef = useRef<string | undefined>(undefined);
   const lastPlayedSoundRef = useRef<string | undefined>(undefined);
   const lastTurnSoundRef = useRef<string | undefined>(undefined);
+  const lastEscapeOrderRef = useRef<string[] | undefined>(undefined);
   const capturedMatchResultRef = useRef<string | undefined>(undefined);
   const openedMatchResultRef = useRef<string | undefined>(undefined);
   const sharePreferences = registeredProfile?.preferences ?? guestProfile?.preferences;
@@ -202,7 +207,7 @@ export function GameTable() {
     }
 
     setLastCleanedTrickId(trickId);
-    const timeout = window.setTimeout(() => playSound("clear", muted), 3000);
+    const timeout = window.setTimeout(() => playSound("clear", muted, `clear:${trickId}`), 3000);
     return () => window.clearTimeout(timeout);
   }, [lastCleanedTrickId, muted, state?.lastTrick?.id]);
 
@@ -223,7 +228,7 @@ export function GameTable() {
     }
 
     lastPlayedSoundRef.current = soundKey;
-    playSound(latest.offSuit ? "thulla" : "play", muted);
+    playSound("play", muted, `card:${soundKey}`);
   }, [muted, state, state?.round, state?.trick]);
 
   if (!state) {
@@ -283,16 +288,40 @@ export function GameTable() {
     [state.escapeOrder, state.players]
   );
   const musicPhase = useMemo(() => getMusicPhase(state, playerId), [playerId, state]);
+  const anyoneSpeaking = Boolean(
+    voice.enabled &&
+    ((!voice.selfMuted && voice.inputLevel > voice.preferences.sensitivity) ||
+      voice.participants.some((participant) => participant.isSpeaking && !participant.isLocallyMuted))
+  );
 
   useEffect(() => {
     updateBackgroundMusic({
       enabled: !muted && musicEnabled && (state.status === "playing" || Boolean(state.winCelebration)),
-      volume: musicVolume,
+      volume: musicVolume * masterVolume,
       phase: musicPhase
     });
-  }, [musicEnabled, musicPhase, musicVolume, muted, state.status, state.winCelebration]);
+  }, [masterVolume, musicEnabled, musicPhase, musicVolume, muted, state.status, state.winCelebration]);
 
   useEffect(() => () => stopBackgroundMusic(), []);
+
+  useEffect(() => {
+    gameAudio.setVoiceSpeaking(anyoneSpeaking);
+    return () => gameAudio.setVoiceSpeaking(false);
+  }, [anyoneSpeaking]);
+
+  useEffect(() => {
+    if (!lastEscapeOrderRef.current) {
+      lastEscapeOrderRef.current = [...state.escapeOrder];
+      return;
+    }
+    const previous = new Set(lastEscapeOrderRef.current);
+    const escapedPlayerId = state.escapeOrder.find((id) => !previous.has(id));
+    lastEscapeOrderRef.current = [...state.escapeOrder];
+    if (!escapedPlayerId) return;
+    const isViewer = escapedPlayerId === playerId;
+    playSound(isViewer ? "escape-self" : "escape", muted, `escape:${state.roomCode}:${state.round}:${escapedPlayerId}`);
+    if (isViewer) gameAudio.duckForMajorEvent(1500);
+  }, [muted, playerId, state.escapeOrder, state.roomCode, state.round]);
 
   const showPhrase = (text: string, tone: "good" | "warn" | "rush" = "good"): void => {
     setTablePhrase({ id: Date.now(), text, tone });
@@ -310,7 +339,7 @@ export function GameTable() {
     }
 
     lastPhrasePlayRef.current = phraseKey;
-    showPhrase(latest.offSuit ? "Bad luck!" : "Nice move!", latest.offSuit ? "warn" : "good");
+    showPhrase("Nice move!", "good");
   }, [isDealPhase, state.trick]);
 
   useEffect(() => {
@@ -334,11 +363,12 @@ export function GameTable() {
       if (remaining > 0 && remaining <= 5000 && hurryTurnRef.current !== turnKey) {
         hurryTurnRef.current = turnKey;
         showPhrase("Hurry up!", "rush");
+        playSound("turn", muted, `turn-warning:${turnKey}`);
       }
     }, 350);
 
     return () => window.clearInterval(interval);
-  }, [isMyTurn, state.activePlayerId, state.round, state.turnEndsAt, state.turnStartedAt]);
+  }, [isMyTurn, muted, state.activePlayerId, state.round, state.turnEndsAt, state.turnStartedAt]);
 
   useEffect(() => {
     if (!isMyTurn || !state.activePlayerId || !state.turnStartedAt) {
@@ -523,7 +553,12 @@ export function GameTable() {
                 "game-felt table-shell play-table-shell relative min-h-[clamp(16.5rem,calc(100dvh-19rem),31rem)] min-w-0 overflow-hidden rounded-[2rem] p-2.5 text-white sm:p-3",
                 `table-theme-${tableTheme}`,
                 `table-layout-${tableLayout}`,
-                `weather-theme-${weatherTheme}`
+                `weather-theme-${weatherTheme}`,
+                lastThullaEvent && (
+                  lastThullaEvent.receiverPlayerId === playerId
+                    ? "thulla-table-receiver"
+                    : "thulla-table-celebration"
+                )
               )}
             >
               <div className="table-spotlight" />
@@ -543,7 +578,7 @@ export function GameTable() {
                 />
 
                 <div className="casino-table-stage relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] place-items-center">
-                  <CasinoSeats state={state} playerId={playerId} />
+                  <CasinoSeats state={state} playerId={playerId} thullaReceiverId={lastThullaEvent?.receiverPlayerId} />
                   <div className="trick-table-layer relative z-10 grid w-full min-w-0 place-items-center">
                     <TrickTable
                       state={state}
@@ -572,6 +607,7 @@ export function GameTable() {
               </div>
 
               <WinOverlay state={state} />
+              <ThullaEventOverlay event={lastThullaEvent} state={state} playerId={playerId} />
               <TablePhraseOverlay phrase={tablePhrase} />
               <AnimatePresence>
                 {isDealPhase ? (
@@ -939,10 +975,12 @@ function getTableSeatPlacement(playerCount: number, seatIndex: number): TableSea
 
 function CasinoSeats({
   state,
-  playerId
+  playerId,
+  thullaReceiverId
 }: {
   state: PublicGameState;
   playerId?: string;
+  thullaReceiverId?: string;
 }) {
   const orderedPlayers = useMemo(() => {
     const viewerIndex = state.players.findIndex((player) => player.id === playerId);
@@ -963,7 +1001,8 @@ function CasinoSeats({
             "casino-seat",
             `casino-seat-${index}`,
             `seat-placement-${getTableSeatPlacement(seatCount, index)}`,
-            player.id === playerId && "casino-seat-you"
+            player.id === playerId && "casino-seat-you",
+            player.id === thullaReceiverId && "casino-seat-thulla-receiver"
           )}
           initial={{ opacity: 0, y: index === 0 ? 22 : -12, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1638,6 +1677,43 @@ function TablePhraseOverlay({
           transition={{ type: "spring", stiffness: 320, damping: 24 }}
         >
           {phrase.text}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+function ThullaEventOverlay({
+  event,
+  state,
+  playerId
+}: {
+  event?: ThullaEventPayload;
+  state: PublicGameState;
+  playerId?: string;
+}) {
+  const receiver = event ? state.players.find((player) => player.id === event.receiverPlayerId) : undefined;
+  const giver = event ? state.players.find((player) => player.id === event.giverPlayerId) : undefined;
+  const isReceiver = event?.receiverPlayerId === playerId;
+
+  return (
+    <AnimatePresence>
+      {event ? (
+        <motion.div
+          key={event.eventId}
+          className={clsx("thulla-event-overlay", isReceiver ? "is-receiver" : "is-table")}
+          initial={{ opacity: 0, scale: 0.82, y: -8, x: "-50%" }}
+          animate={{ opacity: 1, scale: 1, y: 0, x: "-50%" }}
+          exit={{ opacity: 0, scale: 1.05, y: -10, x: "-50%" }}
+          transition={{ type: "spring", stiffness: 320, damping: 24 }}
+          aria-live="polite"
+        >
+          <span>{isReceiver ? "THULLA RECEIVED" : "THULLA!"}</span>
+          <strong>
+            {isReceiver
+              ? `${giver?.username ?? "A player"} caught you off-suit`
+              : `${receiver?.username ?? "Player"} picks up the trick`}
+          </strong>
         </motion.div>
       ) : null}
     </AnimatePresence>

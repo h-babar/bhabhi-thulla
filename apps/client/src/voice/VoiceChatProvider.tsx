@@ -35,7 +35,7 @@ const emptySnapshot: VoiceSnapshot = {
     noiseSuppression: true,
     echoCancellation: true,
     autoGainControl: true,
-    masterVolume: 0.8
+    masterVolume: 0.9
   }
 };
 
@@ -44,6 +44,10 @@ const VoiceContext = createContext<VoiceContextValue | undefined>(undefined);
 export function VoiceChatProvider({ children }: { children: ReactNode }) {
   const state = useGameStore((store) => store.state);
   const playerId = useGameStore((store) => store.playerId);
+  const voiceEnabled = useGameStore((store) => store.voiceEnabled);
+  const voiceVolume = useGameStore((store) => store.voiceVolume);
+  const masterVolume = useGameStore((store) => store.masterVolume);
+  const muted = useGameStore((store) => store.muted);
   const [snapshot, setSnapshot] = useState<VoiceSnapshot>(emptySnapshot);
   const managerRef = useRef<VoiceChatManager | undefined>(undefined);
   const me = state?.players.find((player) => player.id === playerId);
@@ -53,6 +57,7 @@ export function VoiceChatProvider({ children }: { children: ReactNode }) {
     me &&
     !me.isBot &&
     state.settings.voiceEnabled &&
+    voiceEnabled &&
     state.roomMode !== "quick" &&
     state.roomMode !== "bots" &&
     state.tournament?.offline !== true
@@ -69,12 +74,19 @@ export function VoiceChatProvider({ children }: { children: ReactNode }) {
 
     const manager = new VoiceChatManager(socket, state.roomCode, playerId, setSnapshot);
     managerRef.current = manager;
+    void manager.updatePreferences({ masterVolume: muted ? 0 : voiceVolume * masterVolume });
     setSnapshot((current) => ({ ...current, status: "available" }));
     return () => {
       manager.destroy();
       if (managerRef.current === manager) managerRef.current = undefined;
     };
   }, [available, playerId, state?.roomCode]);
+
+  useEffect(() => {
+    void managerRef.current?.updatePreferences({
+      masterVolume: muted ? 0 : voiceVolume * masterVolume
+    });
+  }, [masterVolume, muted, voiceVolume]);
 
   const value = useMemo<VoiceContextValue>(() => ({
     ...snapshot,

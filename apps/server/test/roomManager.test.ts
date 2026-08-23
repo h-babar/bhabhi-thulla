@@ -10,7 +10,7 @@ import {
 } from "@getaway-cards/shared";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getRoomCleanupPlan, RoomManager } from "../src/roomManager.js";
+import { getRoomCleanupPlan, getThullaEvent, RoomManager } from "../src/roomManager.js";
 
 class FakeDatabase {
   readonly deletedRooms: string[] = [];
@@ -124,6 +124,24 @@ test("timeout Dhulla gives the pickup player the most troublesome legal card", (
   assert.equal(next.lastTrick?.hasThulla, true);
   assert.equal(next.lastTrick?.pickedUpById, bot.id);
   assert.equal(next.recentPickup?.leadSuit, "hearts");
+});
+
+test("resolved Dhulla creates one authoritative receiver-aware event", () => {
+  const state = makeTimeoutState();
+  const human = state.players.find((player) => player.id === "human")!;
+  human.hand = [
+    { id: "forced-thulla", rank: "A", suit: "clubs" },
+    { id: "spare-thulla", rank: "2", suit: "spades" }
+  ];
+  const next = applyTimeoutAutoPlay(state, "human", 2, Date.now());
+  const event = getThullaEvent(state.roomCode, state, next);
+
+  assert.equal(event?.roomId, state.roomCode);
+  assert.equal(event?.turnId, state.turnId);
+  assert.equal(event?.giverPlayerId, "human");
+  assert.equal(event?.receiverPlayerId, "bot");
+  assert.match(event?.eventId ?? "", /^thulla:AFK123:/);
+  assert.equal(getThullaEvent(state.roomCode, next, next), undefined);
 });
 
 test("bots avoid leading the suit that just caused their Dhulla pickup", () => {

@@ -14,7 +14,11 @@ import type {
   FriendRelationship,
   GameInviteStatus
 } from "@getaway-cards/shared";
-import { claimDailyReward, getDailyRewardStatus } from "@getaway-cards/shared";
+import {
+  claimDailyReward,
+  DEFAULT_PLAYER_AUDIO_PREFERENCES,
+  getDailyRewardStatus
+} from "@getaway-cards/shared";
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
@@ -943,14 +947,25 @@ export class GameDatabase {
   private writePreferences(userId: string, preferences: PlayerPreferences): void {
     this.db.prepare(
       `UPDATE player_preferences SET table_theme = ?, card_back = ?, sound_enabled = ?,
-       music_enabled = ?, vibration_enabled = ?, reduced_motion = ?, high_contrast = ?,
+       master_volume = ?, music_enabled = ?, music_volume = ?,
+       gameplay_sounds_enabled = ?, gameplay_sounds_volume = ?,
+       ui_sounds_enabled = ?, ui_sounds_volume = ?, voice_enabled = ?, voice_volume = ?,
+       vibration_enabled = ?, reduced_motion = ?, high_contrast = ?,
        language = ?, activity_visibility = ?, friend_online_notifications = ?,
        share_avatar_in_results = ?, share_username_in_results = ? WHERE user_id = ?`
     ).run(
       preferences.tableTheme,
       preferences.cardBack,
       boolInt(preferences.soundEnabled),
+      preferences.masterVolume,
       boolInt(preferences.musicEnabled),
+      preferences.musicVolume,
+      boolInt(preferences.gameplaySoundsEnabled),
+      preferences.gameplaySoundsVolume,
+      boolInt(preferences.uiSoundsEnabled),
+      preferences.uiSoundsVolume,
+      boolInt(preferences.voiceEnabled),
+      preferences.voiceVolume,
       boolInt(preferences.vibrationEnabled),
       boolInt(preferences.reducedMotion),
       boolInt(preferences.highContrast),
@@ -1068,7 +1083,15 @@ export class GameDatabase {
         table_theme TEXT NOT NULL DEFAULT 'casino',
         card_back TEXT NOT NULL DEFAULT 'classic',
         sound_enabled INTEGER NOT NULL DEFAULT 1,
+        master_volume REAL NOT NULL DEFAULT 1,
         music_enabled INTEGER NOT NULL DEFAULT 1,
+        music_volume REAL NOT NULL DEFAULT 0.1,
+        gameplay_sounds_enabled INTEGER NOT NULL DEFAULT 1,
+        gameplay_sounds_volume REAL NOT NULL DEFAULT 0.9,
+        ui_sounds_enabled INTEGER NOT NULL DEFAULT 1,
+        ui_sounds_volume REAL NOT NULL DEFAULT 0.6,
+        voice_enabled INTEGER NOT NULL DEFAULT 1,
+        voice_volume REAL NOT NULL DEFAULT 0.9,
         vibration_enabled INTEGER NOT NULL DEFAULT 1,
         reduced_motion INTEGER NOT NULL DEFAULT 0,
         high_contrast INTEGER NOT NULL DEFAULT 0,
@@ -1186,6 +1209,14 @@ export class GameDatabase {
     this.ensureColumn("player_preferences", "friend_online_notifications", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("player_preferences", "share_avatar_in_results", "INTEGER NOT NULL DEFAULT 1");
     this.ensureColumn("player_preferences", "share_username_in_results", "INTEGER NOT NULL DEFAULT 1");
+    this.ensureColumn("player_preferences", "master_volume", "REAL NOT NULL DEFAULT 1");
+    this.ensureColumn("player_preferences", "music_volume", "REAL NOT NULL DEFAULT 0.1");
+    this.ensureColumn("player_preferences", "gameplay_sounds_enabled", "INTEGER NOT NULL DEFAULT 1");
+    this.ensureColumn("player_preferences", "gameplay_sounds_volume", "REAL NOT NULL DEFAULT 0.9");
+    this.ensureColumn("player_preferences", "ui_sounds_enabled", "INTEGER NOT NULL DEFAULT 1");
+    this.ensureColumn("player_preferences", "ui_sounds_volume", "REAL NOT NULL DEFAULT 0.6");
+    this.ensureColumn("player_preferences", "voice_enabled", "INTEGER NOT NULL DEFAULT 1");
+    this.ensureColumn("player_preferences", "voice_volume", "REAL NOT NULL DEFAULT 0.9");
     this.ensureColumn("users", "google_photo_url", "TEXT");
     this.ensureColumn("users", "custom_photo_url", "TEXT");
     this.ensureColumn("users", "custom_photo_key", "TEXT");
@@ -1261,9 +1292,31 @@ function preferencesFromRow(row: Record<string, unknown>): PlayerPreferences {
   return {
     tableTheme: String(row.table_theme ?? "casino"),
     cardBack: String(row.card_back ?? "classic"),
-    soundEnabled: Boolean(row.sound_enabled),
-    musicEnabled: Boolean(row.music_enabled),
-    vibrationEnabled: Boolean(row.vibration_enabled),
+    soundEnabled: row.sound_enabled === undefined
+      ? DEFAULT_PLAYER_AUDIO_PREFERENCES.soundEnabled
+      : Boolean(row.sound_enabled),
+    masterVolume: Number(row.master_volume ?? DEFAULT_PLAYER_AUDIO_PREFERENCES.masterVolume),
+    musicEnabled: row.music_enabled === undefined
+      ? DEFAULT_PLAYER_AUDIO_PREFERENCES.musicEnabled
+      : Boolean(row.music_enabled),
+    musicVolume: Number(row.music_volume ?? DEFAULT_PLAYER_AUDIO_PREFERENCES.musicVolume),
+    gameplaySoundsEnabled: row.gameplay_sounds_enabled === undefined
+      ? DEFAULT_PLAYER_AUDIO_PREFERENCES.gameplaySoundsEnabled
+      : Boolean(row.gameplay_sounds_enabled),
+    gameplaySoundsVolume: Number(
+      row.gameplay_sounds_volume ?? DEFAULT_PLAYER_AUDIO_PREFERENCES.gameplaySoundsVolume
+    ),
+    uiSoundsEnabled: row.ui_sounds_enabled === undefined
+      ? DEFAULT_PLAYER_AUDIO_PREFERENCES.uiSoundsEnabled
+      : Boolean(row.ui_sounds_enabled),
+    uiSoundsVolume: Number(row.ui_sounds_volume ?? DEFAULT_PLAYER_AUDIO_PREFERENCES.uiSoundsVolume),
+    voiceEnabled: row.voice_enabled === undefined
+      ? DEFAULT_PLAYER_AUDIO_PREFERENCES.voiceEnabled
+      : Boolean(row.voice_enabled),
+    voiceVolume: Number(row.voice_volume ?? DEFAULT_PLAYER_AUDIO_PREFERENCES.voiceVolume),
+    vibrationEnabled: row.vibration_enabled === undefined
+      ? DEFAULT_PLAYER_AUDIO_PREFERENCES.vibrationEnabled
+      : Boolean(row.vibration_enabled),
     reducedMotion: Boolean(row.reduced_motion),
     highContrast: Boolean(row.high_contrast),
     language: String(row.language ?? "en"),

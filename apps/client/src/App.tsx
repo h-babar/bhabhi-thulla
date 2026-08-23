@@ -6,7 +6,6 @@ import { HomeScreen } from "./components/HomeScreen.js";
 import { MatchLaunchOverlay } from "./components/MatchLaunchOverlay.js";
 import { TournamentsPage } from "./components/engagement/TournamentsPage.js";
 import { MatchResultModal } from "./components/results/MatchResultModal.js";
-import { installMusicUnlock } from "./lib/music.js";
 import { useGameStore } from "./store/gameStore.js";
 import { useAuthStore } from "./store/authStore.js";
 import type { CardStyle, TableTheme } from "./store/gameStore.js";
@@ -25,7 +24,16 @@ export function App() {
   const setTableTheme = useGameStore((store) => store.setTableTheme);
   const setCardStyle = useGameStore((store) => store.setCardStyle);
   const setMuted = useGameStore((store) => store.setMuted);
+  const setMasterVolume = useGameStore((store) => store.setMasterVolume);
   const setMusicEnabled = useGameStore((store) => store.setMusicEnabled);
+  const setMusicVolume = useGameStore((store) => store.setMusicVolume);
+  const setGameplaySoundsEnabled = useGameStore((store) => store.setGameplaySoundsEnabled);
+  const setGameplaySoundsVolume = useGameStore((store) => store.setGameplaySoundsVolume);
+  const setUiSoundsEnabled = useGameStore((store) => store.setUiSoundsEnabled);
+  const setUiSoundsVolume = useGameStore((store) => store.setUiSoundsVolume);
+  const setVoiceEnabled = useGameStore((store) => store.setVoiceEnabled);
+  const setVoiceVolume = useGameStore((store) => store.setVoiceVolume);
+  const setHapticsEnabled = useGameStore((store) => store.setHapticsEnabled);
   const lastMatchResult = useGameStore((store) => store.lastMatchResult);
   const matchRematchContext = useGameStore((store) => store.matchRematchContext);
   const matchResultOpen = useGameStore((store) => store.matchResultOpen);
@@ -68,7 +76,6 @@ export function App() {
 
   useEffect(() => {
     hydrateTheme();
-    installMusicUnlock();
   }, [hydrateTheme]);
 
   useEffect(() => {
@@ -93,10 +100,39 @@ export function App() {
       setTableTheme(profile.preferences.tableTheme as TableTheme);
       setCardStyle(profile.preferences.cardBack as CardStyle);
       setMuted(!profile.preferences.soundEnabled);
+      setMasterVolume(profile.preferences.masterVolume);
       setMusicEnabled(profile.preferences.musicEnabled);
+      setMusicVolume(profile.preferences.musicVolume);
+      setGameplaySoundsEnabled(profile.preferences.gameplaySoundsEnabled);
+      setGameplaySoundsVolume(profile.preferences.gameplaySoundsVolume);
+      setUiSoundsEnabled(profile.preferences.uiSoundsEnabled);
+      setUiSoundsVolume(profile.preferences.uiSoundsVolume);
+      setVoiceEnabled(profile.preferences.voiceEnabled);
+      setVoiceVolume(profile.preferences.voiceVolume);
+      setHapticsEnabled(profile.preferences.vibrationEnabled);
       connect();
     }
-  }, [authStatus, connect, guest, idToken, profile, setCardStyle, setMusicEnabled, setMuted, setTableTheme, syncIdentity]);
+  }, [
+    authStatus,
+    connect,
+    guest,
+    idToken,
+    profile,
+    setCardStyle,
+    setGameplaySoundsEnabled,
+    setGameplaySoundsVolume,
+    setHapticsEnabled,
+    setMasterVolume,
+    setMusicEnabled,
+    setMusicVolume,
+    setMuted,
+    setTableTheme,
+    setUiSoundsEnabled,
+    setUiSoundsVolume,
+    setVoiceEnabled,
+    setVoiceVolume,
+    syncIdentity
+  ]);
 
   useEffect(() => {
     if (screen === "home" && lastMatchResult && matchResultPending) {

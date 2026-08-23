@@ -98,6 +98,45 @@ test("share-card privacy preferences persist with safe defaults", () => {
   });
 });
 
+test("audio channel preferences persist across registered profile loads", () => {
+  withDatabase((database) => {
+    const profile = database.getOrCreateGoogleProfile({
+      providerUserId: "google-audio-preferences",
+      email: "audio@example.com",
+      displayName: "Audio Player"
+    });
+
+    assert.equal(profile.preferences.musicVolume, 0.1);
+    assert.equal(profile.preferences.gameplaySoundsVolume, 0.9);
+    assert.equal(profile.preferences.uiSoundsVolume, 0.6);
+
+    database.updatePlayerProfile(profile.id, {
+      preferences: {
+        masterVolume: 0.8,
+        musicEnabled: false,
+        musicVolume: 0.2,
+        gameplaySoundsEnabled: true,
+        gameplaySoundsVolume: 0.75,
+        uiSoundsEnabled: false,
+        uiSoundsVolume: 0.4,
+        voiceEnabled: true,
+        voiceVolume: 0.7,
+        vibrationEnabled: false
+      }
+    });
+
+    const restored = database.getPlayerProfile(profile.id);
+    assert.equal(restored?.preferences.masterVolume, 0.8);
+    assert.equal(restored?.preferences.musicEnabled, false);
+    assert.equal(restored?.preferences.musicVolume, 0.2);
+    assert.equal(restored?.preferences.gameplaySoundsVolume, 0.75);
+    assert.equal(restored?.preferences.uiSoundsEnabled, false);
+    assert.equal(restored?.preferences.uiSoundsVolume, 0.4);
+    assert.equal(restored?.preferences.voiceVolume, 0.7);
+    assert.equal(restored?.preferences.vibrationEnabled, false);
+  });
+});
+
 test("legacy custom images stay stored but resolve to a free profile source", () => {
   withDatabase((database) => {
     const profile = database.getOrCreateGoogleProfile({

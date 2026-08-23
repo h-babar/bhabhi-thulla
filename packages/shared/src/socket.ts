@@ -236,6 +236,16 @@ export interface RoomClosedPayload {
   message: string;
 }
 
+export interface ThullaEventPayload {
+  eventId: string;
+  roomId: string;
+  trickId: string;
+  turnId: string;
+  giverPlayerId: string;
+  receiverPlayerId: string;
+  at: number;
+}
+
 export interface ServerToClientEvents {
   "room:state": (state: PublicGameState) => void;
   "room:error": (message: string) => void;
@@ -243,6 +253,7 @@ export interface ServerToClientEvents {
   "room:list": (rooms: RoomListItem[]) => void;
   "chat:message": (message: ChatMessage) => void;
   "reaction:message": (reaction: ReactionMessage) => void;
+  "game:thulla": (payload: ThullaEventPayload) => void;
   "voice:participants": (payload: VoiceParticipantsPayload) => void;
   "voice:peer-left": (payload: VoicePeerStatePayload) => void;
   "voice:offer": (payload: VoiceForwardedSessionSignal) => void;

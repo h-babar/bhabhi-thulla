@@ -188,6 +188,9 @@ function parsePreferences(input: Partial<PlayerPreferences>): Partial<PlayerPref
   for (const key of [
     "soundEnabled",
     "musicEnabled",
+    "gameplaySoundsEnabled",
+    "uiSoundsEnabled",
+    "voiceEnabled",
     "vibrationEnabled",
     "reducedMotion",
     "highContrast",
@@ -195,6 +198,17 @@ function parsePreferences(input: Partial<PlayerPreferences>): Partial<PlayerPref
     "shareUsernameInResults"
   ] as const) {
     if (typeof input[key] === "boolean") preferences[key] = input[key];
+  }
+  for (const key of [
+    "masterVolume",
+    "musicVolume",
+    "gameplaySoundsVolume",
+    "uiSoundsVolume",
+    "voiceVolume"
+  ] as const) {
+    if (typeof input[key] === "number" && Number.isFinite(input[key])) {
+      preferences[key] = Math.max(0, Math.min(1, input[key]));
+    }
   }
   if (input.activityVisibility === "everyone" || input.activityVisibility === "friends" || input.activityVisibility === "nobody") {
     preferences.activityVisibility = input.activityVisibility;

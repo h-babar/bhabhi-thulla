@@ -3,6 +3,8 @@ import {
   Cloud,
   CloudRain,
   Flame,
+  Gamepad2,
+  Mic2,
   Moon,
   Music,
   Save,
@@ -11,8 +13,8 @@ import {
   Sparkles,
   Sun,
   UserRound,
+  Vibrate,
   Volume2,
-  VolumeX,
   X
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -91,8 +93,16 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
   const [saved, setSaved] = useState(false);
   const theme = useGameStore((store) => store.theme);
   const muted = useGameStore((store) => store.muted);
+  const masterVolume = useGameStore((store) => store.masterVolume);
   const musicEnabled = useGameStore((store) => store.musicEnabled);
   const musicVolume = useGameStore((store) => store.musicVolume);
+  const gameplaySoundsEnabled = useGameStore((store) => store.gameplaySoundsEnabled);
+  const gameplaySoundsVolume = useGameStore((store) => store.gameplaySoundsVolume);
+  const uiSoundsEnabled = useGameStore((store) => store.uiSoundsEnabled);
+  const uiSoundsVolume = useGameStore((store) => store.uiSoundsVolume);
+  const voiceEnabled = useGameStore((store) => store.voiceEnabled);
+  const voiceVolume = useGameStore((store) => store.voiceVolume);
+  const hapticsEnabled = useGameStore((store) => store.hapticsEnabled);
   const cardStyle = useGameStore((store) => store.cardStyle);
   const tableTheme = useGameStore((store) => store.tableTheme);
   const tableLayout = useGameStore((store) => store.tableLayout);
@@ -111,8 +121,16 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
   );
   const setTheme = useGameStore((store) => store.setTheme);
   const setMuted = useGameStore((store) => store.setMuted);
+  const setMasterVolume = useGameStore((store) => store.setMasterVolume);
   const setMusicEnabled = useGameStore((store) => store.setMusicEnabled);
   const setMusicVolume = useGameStore((store) => store.setMusicVolume);
+  const setGameplaySoundsEnabled = useGameStore((store) => store.setGameplaySoundsEnabled);
+  const setGameplaySoundsVolume = useGameStore((store) => store.setGameplaySoundsVolume);
+  const setUiSoundsEnabled = useGameStore((store) => store.setUiSoundsEnabled);
+  const setUiSoundsVolume = useGameStore((store) => store.setUiSoundsVolume);
+  const setVoiceEnabled = useGameStore((store) => store.setVoiceEnabled);
+  const setVoiceVolume = useGameStore((store) => store.setVoiceVolume);
+  const setHapticsEnabled = useGameStore((store) => store.setHapticsEnabled);
   const setCardStyle = useGameStore((store) => store.setCardStyle);
   const setTableTheme = useGameStore((store) => store.setTableTheme);
   const setTableLayout = useGameStore((store) => store.setTableLayout);
@@ -129,7 +147,16 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
       cardBack: cardStyle,
       tableTheme,
       soundEnabled: !muted,
+      masterVolume,
       musicEnabled,
+      musicVolume,
+      gameplaySoundsEnabled,
+      gameplaySoundsVolume,
+      uiSoundsEnabled,
+      uiSoundsVolume,
+      voiceEnabled,
+      voiceVolume,
+      vibrationEnabled: hapticsEnabled,
       shareAvatarInResults,
       shareUsernameInResults
     };
@@ -254,7 +281,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
           </div>
         </div>
 
-        <div className="settings-section settings-sound-section grid gap-3 sm:grid-cols-2">
+        <div className="settings-section settings-sound-section">
           <div className="appearance-toggle" role="group" aria-label="Page appearance">
             <button
               type="button"
@@ -275,37 +302,66 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
               Dark
             </button>
           </div>
-          <button
-            className="secondary-button justify-between rounded-2xl"
-            onClick={() => setMuted(!muted)}
-          >
-            <span>{muted ? "Sound muted" : "Sound on"}</span>
-            {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-          </button>
         </div>
 
-        <div className="settings-audio-panel rounded-2xl border border-slate-300/70 bg-white/60 p-3 dark:border-white/10 dark:bg-white/10">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm font-black text-slate-900 dark:text-white">
-              <Music size={18} />
-              Match music
-            </div>
-            <button className="secondary-button px-3 py-2" onClick={() => setMusicEnabled(!musicEnabled)}>
-              {musicEnabled ? "On" : "Off"}
-            </button>
-          </div>
-          <label className="grid gap-2 text-xs font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-300">
-            Music volume
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={musicVolume}
-              disabled={!musicEnabled}
-              onChange={(event) => setMusicVolume(Number(event.target.value))}
+        <div className="settings-audio-panel grid gap-3 rounded-2xl border border-slate-300/70 bg-white/60 p-3 dark:border-white/10 dark:bg-white/10">
+          <AudioChannelControl
+            icon={Volume2}
+            label="Master output"
+            detail="Overall game audio"
+            enabled={!muted}
+            volume={masterVolume}
+            onToggle={() => setMuted(!muted)}
+            onVolume={setMasterVolume}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <AudioChannelControl
+              icon={Music}
+              label="Match music"
+              detail="Calm background layer"
+              enabled={musicEnabled}
+              volume={musicVolume}
+              onToggle={() => setMusicEnabled(!musicEnabled)}
+              onVolume={setMusicVolume}
             />
-          </label>
+            <AudioChannelControl
+              icon={Gamepad2}
+              label="Game sounds"
+              detail="Cards, Thulla and results"
+              enabled={gameplaySoundsEnabled}
+              volume={gameplaySoundsVolume}
+              onToggle={() => setGameplaySoundsEnabled(!gameplaySoundsEnabled)}
+              onVolume={setGameplaySoundsVolume}
+            />
+            <AudioChannelControl
+              icon={Sparkles}
+              label="Interface sounds"
+              detail="Buttons and confirmations"
+              enabled={uiSoundsEnabled}
+              volume={uiSoundsVolume}
+              onToggle={() => setUiSoundsEnabled(!uiSoundsEnabled)}
+              onVolume={setUiSoundsVolume}
+            />
+            <AudioChannelControl
+              icon={Mic2}
+              label="Voice chat"
+              detail="Other players at the table"
+              enabled={voiceEnabled}
+              volume={voiceVolume}
+              onToggle={() => setVoiceEnabled(!voiceEnabled)}
+              onVolume={setVoiceVolume}
+            />
+          </div>
+          <button
+            type="button"
+            className="settings-privacy-toggle"
+            aria-pressed={hapticsEnabled}
+            onClick={() => setHapticsEnabled(!hapticsEnabled)}
+          >
+            <Vibrate size={18} />
+            <span><strong>Touch feedback</strong><small>Short mobile vibration for important table events.</small></span>
+            <b>{hapticsEnabled ? "On" : "Off"}</b>
+          </button>
         </div>
 
         <div className="settings-share-privacy settings-section">
@@ -345,5 +401,41 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+function AudioChannelControl({
+  icon: Icon,
+  label,
+  detail,
+  enabled,
+  volume,
+  onToggle,
+  onVolume
+}: {
+  icon: typeof Volume2;
+  label: string;
+  detail: string;
+  enabled: boolean;
+  volume: number;
+  onToggle: () => void;
+  onVolume: (volume: number) => void;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-300/70 bg-white/55 p-3 dark:border-white/10 dark:bg-slate-950/25">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2 text-slate-900 dark:text-white">
+          <Icon size={18} />
+          <span className="min-w-0"><strong className="block text-sm">{label}</strong><small className="block truncate text-slate-500 dark:text-slate-400">{detail}</small></span>
+        </div>
+        <button type="button" className="secondary-button px-3 py-2" onClick={onToggle} aria-pressed={enabled}>
+          {enabled ? "On" : "Off"}
+        </button>
+      </div>
+      <label className="grid grid-cols-[1fr_auto] items-center gap-3 text-xs font-black text-slate-500 dark:text-slate-300">
+        <input type="range" min={0} max={1} step={0.01} value={volume} disabled={!enabled} onChange={(event) => onVolume(Number(event.target.value))} />
+        <span className="w-10 text-right">{Math.round(volume * 100)}%</span>
+      </label>
+    </div>
   );
 }

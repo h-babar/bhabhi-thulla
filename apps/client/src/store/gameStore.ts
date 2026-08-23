@@ -14,15 +14,17 @@ import type {
   RoomMode,
   RoomVisibility,
   ServerToClientEvents,
-  Suit
+  Suit,
+  ThullaEventPayload
 } from "@getaway-cards/shared";
+import { DEFAULT_PLAYER_AUDIO_PREFERENCES } from "@getaway-cards/shared";
 import { io, type Socket } from "socket.io-client";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { API_URL } from "../lib/api.js";
 import type { ShareableMatchResult } from "../lib/matchResults.js";
 import { primeBackgroundMusic, stopBackgroundMusic } from "../lib/music.js";
-import { playSound } from "../lib/sound.js";
+import { configureGameAudio, gameAudio, playSound, primeGameAudio } from "../lib/sound.js";
 import { useEngagementStore } from "./engagementStore.js";
 
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -114,12 +116,21 @@ interface GameStore {
   matchRematchContext?: MatchRematchContext;
   matchResultOpen: boolean;
   matchResultPending: boolean;
+  lastThullaEvent?: ThullaEventPayload;
   rooms: RoomListItem[];
   error?: string;
   theme: ThemeMode;
   muted: boolean;
+  masterVolume: number;
   musicEnabled: boolean;
   musicVolume: number;
+  gameplaySoundsEnabled: boolean;
+  gameplaySoundsVolume: number;
+  uiSoundsEnabled: boolean;
+  uiSoundsVolume: number;
+  voiceEnabled: boolean;
+  voiceVolume: number;
+  hapticsEnabled: boolean;
   cardStyle: CardStyle;
   tableTheme: TableTheme;
   tableLayout: TableLayout;
@@ -141,8 +152,16 @@ interface GameStore {
   }) => void;
   setTheme: (theme: ThemeMode) => void;
   setMuted: (muted: boolean) => void;
+  setMasterVolume: (volume: number) => void;
   setMusicEnabled: (enabled: boolean) => void;
   setMusicVolume: (volume: number) => void;
+  setGameplaySoundsEnabled: (enabled: boolean) => void;
+  setGameplaySoundsVolume: (volume: number) => void;
+  setUiSoundsEnabled: (enabled: boolean) => void;
+  setUiSoundsVolume: (volume: number) => void;
+  setVoiceEnabled: (enabled: boolean) => void;
+  setVoiceVolume: (volume: number) => void;
+  setHapticsEnabled: (enabled: boolean) => void;
   setCardStyle: (style: CardStyle) => void;
   setTableTheme: (theme: TableTheme) => void;
   setTableLayout: (layout: TableLayout) => void;
@@ -196,6 +215,19 @@ export const useGameStore = create<GameStore>()(
     (set, get) => {
       let matchLaunchGeneration = 0;
 
+      const syncAudio = (overrides: Partial<GameStore> = {}): void => {
+        const current = { ...get(), ...overrides };
+        configureGameAudio({
+          muted: current.muted,
+          masterVolume: current.masterVolume,
+          gameplayEnabled: current.gameplaySoundsEnabled,
+          gameplayVolume: current.gameplaySoundsVolume,
+          uiEnabled: current.uiSoundsEnabled,
+          uiVolume: current.uiSoundsVolume,
+          hapticsEnabled: current.hapticsEnabled
+        });
+      };
+
       const expireRoomSession = (message?: string): void => {
         matchLaunchGeneration += 1;
         set({
@@ -209,7 +241,16 @@ export const useGameStore = create<GameStore>()(
         });
       };
 
+      const primeInteractiveAudio = (): void => {
+        syncAudio();
+        primeGameAudio();
+        if (get().musicEnabled && !get().muted) {
+          primeBackgroundMusic(get().musicVolume * get().masterVolume);
+        }
+      };
+
       const beginMatchLaunch = (kind: MatchLaunchKind): number => {
+        primeInteractiveAudio();
         matchLaunchGeneration += 1;
         const startedAt = Date.now();
         set({ matchLaunch: { kind, startedAt }, error: undefined });
@@ -257,7 +298,7 @@ export const useGameStore = create<GameStore>()(
           screen: "room",
           error: undefined
         });
-        playSound(response.state.status === "playing" ? "deal" : "click", get().muted);
+        playSound("click", get().muted);
       };
 
       const handleBasic = (response: BasicResponse, sound: "click" | "play" | "draw" | "none" = "click"): void => {
@@ -336,9 +377,8 @@ export const useGameStore = create<GameStore>()(
 
           socket.on("room:state", (state) => {
             const previous = get().state;
-            const becameWinner =
-              state.status !== previous?.status &&
-              (state.status === "round_over" || state.status === "game_over");
+            const becameGameOver =
+              state.status !== previous?.status && state.status === "game_over";
             const startedNewHand =
               state.status === "playing" &&
               (previous?.status !== "playing" || previous.round !== state.round);
@@ -360,12 +400,24 @@ export const useGameStore = create<GameStore>()(
             if (state.tournament?.eventId && state.tournament.offline) {
               useEngagementStore.getState().syncOfflineCup(state.tournament);
             }
-            if (startedNewHand) {
-              playSound("deal", get().muted);
+            if (becameGameOver) {
+              const outcome = state.bhabhiId === get().playerId ? "bhabhi" : "win";
+              playSound(outcome, get().muted, `outcome:${state.roomCode}:${state.round}:${state.status}`);
+              gameAudio.duckForMajorEvent(2200);
             }
-            if (becameWinner) {
-              playSound("win", get().muted);
-            }
+          });
+
+          socket.on("game:thulla", (payload) => {
+            if (payload.roomId !== get().roomCode) return;
+            const received = payload.receiverPlayerId === get().playerId;
+            playSound(received ? "thulla-received" : "thulla-given", get().muted, payload.eventId);
+            gameAudio.duckForMajorEvent(1700);
+            set({ lastThullaEvent: payload });
+            window.setTimeout(() => {
+              if (get().lastThullaEvent?.eventId === payload.eventId) {
+                set({ lastThullaEvent: undefined });
+              }
+            }, 1500);
           });
 
           socket.on("room:error", (message) => {
@@ -466,7 +518,6 @@ export const useGameStore = create<GameStore>()(
         const roomCode = get().roomCode;
         if (!roomCode) return;
         beginMatchLaunch(event === "startGame" ? "start" : "nextRound");
-        if (get().musicEnabled) primeBackgroundMusic();
         ensureSocket().emit(event, { roomCode }, (response) => {
           if (!response.ok) set({ matchLaunch: undefined });
           handleBasic(response, sound === "deal" ? "click" : sound);
@@ -483,9 +534,17 @@ export const useGameStore = create<GameStore>()(
         matchResultOpen: false,
         matchResultPending: false,
         theme: initialTheme,
-        muted: false,
-        musicEnabled: true,
-        musicVolume: 0.34,
+        muted: !DEFAULT_PLAYER_AUDIO_PREFERENCES.soundEnabled,
+        masterVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.masterVolume,
+        musicEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.musicEnabled,
+        musicVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.musicVolume,
+        gameplaySoundsEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.gameplaySoundsEnabled,
+        gameplaySoundsVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.gameplaySoundsVolume,
+        uiSoundsEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.uiSoundsEnabled,
+        uiSoundsVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.uiSoundsVolume,
+        voiceEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.voiceEnabled,
+        voiceVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.voiceVolume,
+        hapticsEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.vibrationEnabled,
         cardStyle: "classic",
         tableTheme: "casino",
         tableLayout: "compact",
@@ -505,6 +564,7 @@ export const useGameStore = create<GameStore>()(
             roomCode: undefined,
             playerId: undefined,
             state: undefined,
+            lastThullaEvent: undefined,
             activeGame: undefined,
             matchLaunch: undefined,
             error: "Network Problem. Try again."
@@ -564,26 +624,59 @@ export const useGameStore = create<GameStore>()(
         },
         setMuted: (muted) => {
           set({ muted });
+          syncAudio({ muted });
           if (muted) {
             stopBackgroundMusic();
           } else {
             playSound("click", false);
             if (get().musicEnabled && get().state?.status === "playing") {
-              primeBackgroundMusic();
+              primeBackgroundMusic(get().musicVolume * get().masterVolume);
             }
           }
+        },
+        setMasterVolume: (masterVolume) => {
+          const value = Math.max(0, Math.min(1, masterVolume));
+          set({ masterVolume: value });
+          syncAudio({ masterVolume: value });
         },
         setMusicEnabled: (musicEnabled) => {
           set({ musicEnabled });
           if (musicEnabled) {
-            primeBackgroundMusic();
+            primeBackgroundMusic(get().musicVolume * get().masterVolume);
           } else {
             stopBackgroundMusic();
           }
         },
         setMusicVolume: (musicVolume) => {
-          set({ musicVolume: Math.max(0, Math.min(1, musicVolume)) });
-          if (get().musicEnabled) primeBackgroundMusic();
+          const value = Math.max(0, Math.min(1, musicVolume));
+          set({ musicVolume: value });
+          if (get().musicEnabled && !get().muted) {
+            primeBackgroundMusic(value * get().masterVolume);
+          }
+        },
+        setGameplaySoundsEnabled: (gameplaySoundsEnabled) => {
+          set({ gameplaySoundsEnabled });
+          syncAudio({ gameplaySoundsEnabled });
+        },
+        setGameplaySoundsVolume: (gameplaySoundsVolume) => {
+          const value = Math.max(0, Math.min(1, gameplaySoundsVolume));
+          set({ gameplaySoundsVolume: value });
+          syncAudio({ gameplaySoundsVolume: value });
+        },
+        setUiSoundsEnabled: (uiSoundsEnabled) => {
+          set({ uiSoundsEnabled });
+          syncAudio({ uiSoundsEnabled });
+        },
+        setUiSoundsVolume: (uiSoundsVolume) => {
+          const value = Math.max(0, Math.min(1, uiSoundsVolume));
+          set({ uiSoundsVolume: value });
+          syncAudio({ uiSoundsVolume: value });
+        },
+        setVoiceEnabled: (voiceEnabled) => set({ voiceEnabled }),
+        setVoiceVolume: (voiceVolume) => set({ voiceVolume: Math.max(0, Math.min(1, voiceVolume)) }),
+        setHapticsEnabled: (hapticsEnabled) => {
+          set({ hapticsEnabled });
+          syncAudio({ hapticsEnabled });
         },
         setCardStyle: (cardStyle) => {
           set({ cardStyle });
@@ -637,13 +730,10 @@ export const useGameStore = create<GameStore>()(
         },
         hydrateTheme: () => {
           applyThemeToDocument(get().theme);
-          if (get().musicVolume > 0.36) {
-            set({ musicVolume: 0.34 });
-          }
+          syncAudio();
         },
         createRoom: (settings, visibility = "private") => {
           const launchGeneration = beginMatchLaunch("create");
-          if (get().musicEnabled) primeBackgroundMusic();
           ensureSocket().emit(
             "createRoom",
             {
@@ -656,7 +746,6 @@ export const useGameStore = create<GameStore>()(
         },
         joinRoom: (roomCode, asSpectator = false) => {
           const launchGeneration = beginMatchLaunch("join");
-          if (get().musicEnabled) primeBackgroundMusic();
           ensureSocket().emit(
             "joinRoom",
             {
@@ -669,7 +758,6 @@ export const useGameStore = create<GameStore>()(
         },
         quickPlay: (difficulty = "normal", settings) => {
           const launchGeneration = beginMatchLaunch("quick");
-          if (get().musicEnabled) primeBackgroundMusic();
           ensureSocket().emit(
             "room:quickPlay",
             {
@@ -682,7 +770,6 @@ export const useGameStore = create<GameStore>()(
         },
         playWithBots: (difficulty, botCount, settings) => {
           const launchGeneration = beginMatchLaunch("bots");
-          if (get().musicEnabled) primeBackgroundMusic();
           ensureSocket().emit(
             "room:playWithBots",
             {
@@ -696,7 +783,6 @@ export const useGameStore = create<GameStore>()(
         },
         startTournament: (nationCode, difficulty, options) => {
           const launchGeneration = beginMatchLaunch("tournament");
-          if (get().musicEnabled) primeBackgroundMusic();
           ensureSocket().emit(
             "room:startTournament",
             {
@@ -727,6 +813,7 @@ export const useGameStore = create<GameStore>()(
         playCards: (cardIds, declaredSuit) => {
           const roomCode = get().roomCode;
           if (!roomCode || cardIds.length === 0) return;
+          primeInteractiveAudio();
           ensureSocket().emit(
             "playCard",
             {
@@ -868,6 +955,7 @@ export const useGameStore = create<GameStore>()(
             roomCode: undefined,
             playerId: undefined,
             state: undefined,
+            lastThullaEvent: undefined,
             matchLaunch: undefined,
             error: undefined
           });
@@ -879,17 +967,26 @@ export const useGameStore = create<GameStore>()(
     {
       name: "getaway-cards-session",
       storage: createJSONStorage(() => localStorage),
-      version: 1,
+      version: 2,
       migrate: (persistedState, version) => {
         const state = persistedState as Partial<GameStore>;
-        if (version >= 1) return state;
+        if (version >= 2) return state;
 
         return {
           ...state,
-          theme: "dark",
-          cardStyle: "classic",
-          tableTheme: "casino",
-          tableLayout: "compact",
+          theme: state.theme ?? "dark",
+          cardStyle: state.cardStyle ?? "classic",
+          tableTheme: state.tableTheme ?? "casino",
+          tableLayout: state.tableLayout ?? "compact",
+          masterVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.masterVolume,
+          musicVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.musicVolume,
+          gameplaySoundsEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.gameplaySoundsEnabled,
+          gameplaySoundsVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.gameplaySoundsVolume,
+          uiSoundsEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.uiSoundsEnabled,
+          uiSoundsVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.uiSoundsVolume,
+          voiceEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.voiceEnabled,
+          voiceVolume: DEFAULT_PLAYER_AUDIO_PREFERENCES.voiceVolume,
+          hapticsEnabled: DEFAULT_PLAYER_AUDIO_PREFERENCES.vibrationEnabled,
           matchResultOpen: false,
           matchResultPending: false
         };
@@ -903,8 +1000,16 @@ export const useGameStore = create<GameStore>()(
         roomCode: state.roomCode,
         theme: state.theme,
         muted: state.muted,
+        masterVolume: state.masterVolume,
         musicEnabled: state.musicEnabled,
         musicVolume: state.musicVolume,
+        gameplaySoundsEnabled: state.gameplaySoundsEnabled,
+        gameplaySoundsVolume: state.gameplaySoundsVolume,
+        uiSoundsEnabled: state.uiSoundsEnabled,
+        uiSoundsVolume: state.uiSoundsVolume,
+        voiceEnabled: state.voiceEnabled,
+        voiceVolume: state.voiceVolume,
+        hapticsEnabled: state.hapticsEnabled,
         cardStyle: state.cardStyle,
         tableTheme: state.tableTheme,
         tableLayout: state.tableLayout,

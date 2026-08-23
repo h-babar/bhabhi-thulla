@@ -17,7 +17,15 @@ export interface PlayerPreferences {
   tableTheme: string;
   cardBack: string;
   soundEnabled: boolean;
+  masterVolume: number;
   musicEnabled: boolean;
+  musicVolume: number;
+  gameplaySoundsEnabled: boolean;
+  gameplaySoundsVolume: number;
+  uiSoundsEnabled: boolean;
+  uiSoundsVolume: number;
+  voiceEnabled: boolean;
+  voiceVolume: number;
   vibrationEnabled: boolean;
   reducedMotion: boolean;
   highContrast: boolean;
@@ -27,6 +35,35 @@ export interface PlayerPreferences {
   shareAvatarInResults: boolean;
   shareUsernameInResults: boolean;
 }
+
+export type AudioChannel = "music" | "gameplay" | "ui" | "voice";
+
+export const DEFAULT_PLAYER_AUDIO_PREFERENCES = {
+  soundEnabled: true,
+  masterVolume: 1,
+  musicEnabled: true,
+  musicVolume: 0.1,
+  gameplaySoundsEnabled: true,
+  gameplaySoundsVolume: 0.9,
+  uiSoundsEnabled: true,
+  uiSoundsVolume: 0.6,
+  voiceEnabled: true,
+  voiceVolume: 0.9,
+  vibrationEnabled: true
+} as const satisfies Pick<
+  PlayerPreferences,
+  | "soundEnabled"
+  | "masterVolume"
+  | "musicEnabled"
+  | "musicVolume"
+  | "gameplaySoundsEnabled"
+  | "gameplaySoundsVolume"
+  | "uiSoundsEnabled"
+  | "uiSoundsVolume"
+  | "voiceEnabled"
+  | "voiceVolume"
+  | "vibrationEnabled"
+>;
 
 export interface AchievementDefinition {
   id: string;
