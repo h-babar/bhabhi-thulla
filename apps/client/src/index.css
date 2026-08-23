@@ -19296,4 +19296,33 @@ html body .game-table-main:has(.play-table-shell[class*="table-theme-"]) {
     bottom: calc(100% + 0.55rem) !important;
     transform-origin: bottom right !important;
   }
+
+  /* Keep crowded five/six-player formations attached to the upper table rim. */
+  .play-table-shell .casino-seat-layer:is(.seat-count-5, .seat-count-6) :is(
+    .seat-placement-top-left,
+    .seat-placement-top-center,
+    .seat-placement-top-right
+  ) {
+    top: -2.15rem !important;
+  }
+
+  /* The local seat lives outside .play-table-shell on mobile, so mirror its badge finish. */
+  .mobile-local-seat .seat-count-bubble {
+    position: absolute;
+    right: -0.52rem;
+    bottom: -0.28rem;
+    display: grid;
+    min-width: 1.48rem;
+    height: 1.48rem;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(2, 6, 23, 0.94);
+    padding: 0 0.22rem;
+    color: #fff7ed;
+    font-size: 0.72rem;
+    font-weight: 950;
+    line-height: 1;
+    box-shadow: 0 0.55rem 1rem rgba(0, 0, 0, 0.34);
+  }
 }
