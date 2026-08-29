@@ -8,10 +8,22 @@ function numberFromEnv(name: string, fallback: number): number {
 
 function originsFromEnv(): string[] {
   const raw = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
-  return raw
+  const configured = raw
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+  // Expo's web preview commonly moves between these ports during local QA.
+  // Keep them available even when production CLIENT_ORIGIN values are set.
+  return [...new Set([
+    ...configured,
+    "http://localhost:5173",
+    "http://localhost:8081",
+    "http://localhost:8082",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:8081",
+    "http://127.0.0.1:8082"
+  ])];
 }
 
 function listFromEnv(name: string, fallback: string[] = []): string[] {
