@@ -109,7 +109,7 @@ export function createGameState(
     recentPlayedCardKeys: {},
     openingLeadRequired: false,
     escapeOrder: [],
-    direction: 1,
+    direction: -1,
     dealerIndex: -1,
     pendingDraw: 0,
     round: 0,
@@ -208,7 +208,7 @@ export function startRound(
   next.declaredSuit = undefined;
   next.dealEndsAt = now + DEAL_ANIMATION_MS;
   next.pendingDraw = 0;
-  next.direction = next.settings.funMode === "reverse" ? -1 : 1;
+  next.direction = next.settings.funMode === "reverse" ? 1 : -1;
   next.winnerId = undefined;
   next.bhabhiId = undefined;
   next.championId = undefined;

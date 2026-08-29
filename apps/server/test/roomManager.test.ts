@@ -1,4 +1,5 @@
 import {
+  applyMove,
   applyTemporaryBotMove,
   applyTimeoutAutoPlay,
   chooseBotMove,
@@ -35,6 +36,29 @@ function makeState(): GameState {
   }, now);
   return createGameState("ABC123", player, undefined, now);
 }
+
+test("classic turns advance anticlockwise around the player array", () => {
+  const state = makeState();
+  const players = ["north", "east", "south", "west"].map((id) => createPlayer({
+    id,
+    sessionId: `${id}-session`,
+    username: id,
+    avatar: "Aero"
+  }));
+  players.forEach((player, index) => {
+    player.hand = [{ id: `${player.id}-heart`, rank: String(index + 2) as Card["rank"], suit: "hearts" }];
+  });
+  state.players = players;
+  state.status = "playing";
+  state.activePlayerId = players[0]!.id;
+  state.openingLeadRequired = false;
+  state.dealEndsAt = undefined;
+
+  const next = applyMove(state, players[0]!.id, { type: "play", cardIds: [players[0]!.hand[0]!.id] });
+
+  assert.equal(state.direction, -1);
+  assert.equal(next.activePlayerId, players[3]!.id);
+});
 
 function makeTournament(status: TournamentState["status"]): TournamentState {
   const now = Date.now();
