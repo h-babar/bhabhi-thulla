@@ -442,6 +442,101 @@ test("registered players can recover an active seat from another device", async 
   await wait(15);
 });
 
+test("guests can rejoin a protected seat and automatically take control", () => {
+  const manager = new RoomManager(new FakeDatabase(), () => undefined);
+  const created = manager.createRoom({
+    username: "Guest",
+    avatar: "Aero",
+    accountType: "guest",
+    identityId: "guest-player",
+    sessionId: "guest-session",
+    settings: { maxPlayers: 2 }
+  });
+  manager.addBot(
+    { roomCode: created.roomCode!, difficulty: "normal" },
+    created.playerId!
+  );
+  manager.startGame(created.roomCode!, created.playerId!);
+
+  const protectedSeat = manager.quitRoom(created.roomCode!, created.playerId!, true);
+  const active = manager.findActiveGame(undefined, "guest-session");
+  assert.equal(protectedSeat.stayedAsSpectator, true);
+  assert.equal(active?.roomCode, created.roomCode);
+
+  const rejoined = manager.rejoinActive({
+    username: "Guest",
+    avatar: "Aero",
+    accountType: "guest",
+    identityId: "guest-player",
+    sessionId: "guest-session"
+  });
+  const restored = rejoined.state?.players.find((player) => player.isYou);
+  assert.equal(rejoined.ok, true);
+  assert.equal(restored?.id, created.playerId);
+  assert.equal(restored?.isBot, false);
+  assert.equal(restored?.controlState, "human");
+  assert.equal(rejoined.state?.spectators.length, 0);
+  manager.quitRoom(created.roomCode!, rejoined.playerId!, false);
+  const remaining = manager.getPublicState(created.roomCode!)?.players[0];
+  if (remaining) manager.quitRoom(created.roomCode!, remaining.id, false);
+});
+
+test("registered players reclaim a protected seat with a new device session", () => {
+  const manager = new RoomManager(new FakeDatabase(), () => undefined);
+  const created = manager.createRoom({
+    username: "Ali",
+    avatar: "Aero",
+    accountType: "registered",
+    identityId: "profile-ali",
+    profileId: "profile-ali",
+    sessionId: "old-device-session",
+    settings: { maxPlayers: 2 }
+  });
+  manager.addBot({ roomCode: created.roomCode!, difficulty: "normal" }, created.playerId!);
+  manager.startGame(created.roomCode!, created.playerId!);
+  manager.quitRoom(created.roomCode!, created.playerId!, true);
+
+  const rejoined = manager.rejoinActive({
+    username: "Ali",
+    avatar: "Aero",
+    accountType: "registered",
+    identityId: "profile-ali",
+    profileId: "profile-ali",
+    sessionId: "new-device-session"
+  });
+  assert.equal(rejoined.ok, true);
+  assert.equal(rejoined.state?.players.find((player) => player.isYou)?.isBot, false);
+  assert.equal(rejoined.state?.spectators.length, 0);
+
+  manager.quitRoom(created.roomCode!, rejoined.playerId!, false);
+  const remaining = manager.getPublicState(created.roomCode!)?.players[0];
+  if (remaining) manager.quitRoom(created.roomCode!, remaining.id, false);
+});
+
+test("fully quitting removes the game from recovery", () => {
+  const manager = new RoomManager(new FakeDatabase(), () => undefined);
+  const created = manager.createRoom({
+    username: "Guest",
+    avatar: "Aero",
+    accountType: "guest",
+    identityId: "guest-player",
+    sessionId: "finished-session"
+  });
+  manager.addBot({ roomCode: created.roomCode!, difficulty: "normal" }, created.playerId!);
+  manager.quitRoom(created.roomCode!, created.playerId!, false);
+
+  assert.equal(manager.findActiveGame(undefined, "finished-session"), undefined);
+  assert.equal(manager.rejoinActive({
+    username: "Guest",
+    avatar: "Aero",
+    accountType: "guest",
+    identityId: "guest-player",
+    sessionId: "finished-session"
+  }).ok, false);
+  const remaining = manager.getPublicState(created.roomCode!)?.players[0];
+  if (remaining) manager.quitRoom(created.roomCode!, remaining.id, false);
+});
+
 test("quick play is a single-hand match with a compact HUD", async () => {
   const db = new FakeDatabase();
   const manager = new RoomManager(

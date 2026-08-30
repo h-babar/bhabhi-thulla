@@ -243,11 +243,14 @@ io.on("connection", (socket) => {
   socket.on("player:findActiveGame", async (payload, ack) => {
     try {
       const trusted = await trustedPlayerPayload(db, payload);
-      if (trusted.accountType !== "registered" || !trusted.profileId) {
-        ack({ ok: false, error: "Sign in to recover games across devices." });
+      if (!trusted.profileId && !trusted.sessionId) {
+        ack({ ok: false, error: "No recovery identity was provided for this player." });
         return;
       }
-      ack({ ok: true, game: roomManager.findActiveGame(trusted.profileId) });
+      ack({
+        ok: true,
+        game: roomManager.findActiveGame(trusted.profileId, trusted.sessionId)
+      });
     } catch (error) {
       ack({ ok: false, error: error instanceof Error ? error.message : "Could not check active games." });
     }

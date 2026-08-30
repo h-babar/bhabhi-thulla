@@ -347,11 +347,15 @@ export class RoomManager {
         ? room.state.players.find((player) => player.sessionId === requestedSessionId)
         : undefined) ??
       (payload.profileId
-        ? room.state.players.find((player) => player.profileId === payload.profileId)
+        ? room.state.players.find((player) => !player.isBot && player.profileId === payload.profileId)
         : undefined);
-    const existingSpectator = requestedSessionId
-      ? room.state.spectators.find((spectator) => spectator.sessionId === requestedSessionId)
-      : undefined;
+    const existingSpectator =
+      (requestedSessionId
+        ? room.state.spectators.find((spectator) => spectator.sessionId === requestedSessionId)
+        : undefined) ??
+      (payload.profileId
+        ? room.state.spectators.find((spectator) => spectator.profileId === payload.profileId)
+        : undefined);
 
     if (existingPlayer) {
       if (existingPlayer.accountType === "registered" && existingPlayer.profileId !== payload.profileId) {
@@ -542,34 +546,46 @@ export class RoomManager {
       : undefined;
   }
 
-  findActiveGame(profileId: string): ActiveGameSummary | undefined {
+  findActiveGame(profileId?: string, sessionId?: string): ActiveGameSummary | undefined {
+    if (!profileId && !sessionId) return undefined;
+
     for (const room of this.rooms.values()) {
       if (room.state.status === "game_over") continue;
       const player = room.state.players.find(
-        (candidate) => !candidate.isBot && candidate.profileId === profileId
+        (candidate) => !candidate.isBot && this.matchesRecoveryIdentity(candidate, profileId, sessionId)
       );
-      if (!player) continue;
-      return {
-        roomCode: room.state.roomCode,
-        status: room.state.status,
-        playerCount: room.state.players.length,
-        maxPlayers: room.state.settings.maxPlayers,
-        controlState: player.controlState,
-        connectionState: player.connectionState
-      };
+      if (player) return this.activeGameSummary(room.state, player);
+
+      const protectedSpectator = room.state.spectators.find(
+        (candidate) => Boolean(candidate.replacedPlayerId)
+          && this.matchesRecoveryIdentity(candidate, profileId, sessionId)
+          && room.state.players.some(
+            (seat) => seat.id === candidate.replacedPlayerId && seat.isBot
+          )
+      );
+      if (!protectedSpectator?.replacedPlayerId) continue;
+      const protectedSeat = room.state.players.find(
+        (candidate) => candidate.id === protectedSpectator.replacedPlayerId
+      );
+      if (protectedSeat) return this.activeGameSummary(room.state, protectedSeat);
     }
     return undefined;
   }
 
   rejoinActive(payload: Omit<JoinRoomPayload, "roomCode">): RoomJoinResponse {
-    if (!payload.profileId) {
-      return { ok: false, error: "Sign in to recover an active game from another device." };
+    if (!payload.profileId && !payload.sessionId) {
+      return { ok: false, error: "No recovery identity was provided for this player." };
     }
-    const active = this.findActiveGame(payload.profileId);
+    const active = this.findActiveGame(payload.profileId, payload.sessionId);
     if (!active) {
       return { ok: false, error: "No active game was found for this account." };
     }
-    return this.joinRoom({ ...payload, roomCode: active.roomCode });
+    const joined = this.joinRoom({ ...payload, roomCode: active.roomCode });
+    const protectedSpectator = joined.state?.spectators.find(
+      (candidate) => candidate.isYou && candidate.replacedPlayerId
+    );
+    if (!joined.ok || !joined.playerId || !protectedSpectator) return joined;
+    return this.reclaimBotSeat(active.roomCode, joined.playerId);
   }
 
   getSocialRoomInfo(roomCode: string): SocialRoomInfo | undefined {
@@ -1957,6 +1973,31 @@ export class RoomManager {
     }
 
     tournament.updatedAt = now;
+  }
+
+  private matchesRecoveryIdentity(
+    candidate: { profileId?: string; sessionId?: string },
+    profileId?: string,
+    sessionId?: string
+  ): boolean {
+    return Boolean(
+      (profileId && candidate.profileId === profileId)
+      || (sessionId && candidate.sessionId === sessionId)
+    );
+  }
+
+  private activeGameSummary(
+    state: GameState,
+    player: GameState["players"][number]
+  ): ActiveGameSummary {
+    return {
+      roomCode: state.roomCode,
+      status: state.status,
+      playerCount: state.players.length,
+      maxPlayers: state.settings.maxPlayers,
+      controlState: player.controlState,
+      connectionState: player.connectionState
+    };
   }
 
   private findParticipant(
