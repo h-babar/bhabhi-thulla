@@ -7,6 +7,7 @@ import type {
   Card,
   ChatMessage,
   ClientToServerEvents,
+  GameState,
   GameSettings,
   PublicGameState,
   ReactionMessage,
@@ -15,6 +16,20 @@ import type {
   RoomVisibility,
   ServerToClientEvents,
   ThullaEventPayload
+} from "@getaway-cards/shared";
+import {
+  applyMove,
+  applyTakeNextPlayerCards,
+  applyTimeoutAutoPlay,
+  BOT_NAMES,
+  chooseBotMove,
+  cloneGameState,
+  createGameState,
+  createPlayer,
+  normalizeSettings,
+  startRound,
+  toPublicGameState,
+  TRICK_REVEAL_MS
 } from "@getaway-cards/shared";
 import { io, type Socket } from "socket.io-client";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
@@ -53,6 +68,7 @@ interface NativeGameStore {
   playerId?: string;
   activeRoomCode?: string;
   activeGame?: ActiveGameSummary;
+  localMatch: boolean;
   lastThulla?: ThullaEventPayload;
   initializeRealtime: () => Promise<void>;
   refreshRooms: () => Promise<void>;
@@ -89,7 +105,16 @@ interface NativeGameStore {
 }
 
 const ACTIVE_ROOM_KEY = "bhabhi-thulla.android.active-room.v1";
+const OFFLINE_ROOM_CODE = "OFFLINE";
+const OFFLINE_BOT_AVATARS = ["avatar_03", "avatar_04", "avatar_05", "avatar_02", "avatar_01"];
 let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
+let offlineGame: GameState | undefined;
+let offlinePlayerId: string | undefined;
+let offlineDifficulty: BotDifficulty = "hard";
+let offlinePlayerCount = 4;
+let offlineSettings: Partial<GameSettings> = {};
+let offlineTurnTimer: ReturnType<typeof setTimeout> | undefined;
+let lastOfflineThullaId: string | undefined;
 
 export function getNativeSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
   if (socket) return socket;
@@ -108,6 +133,7 @@ export function getNativeSocket(): Socket<ServerToClientEvents, ClientToServerEv
 
 function installSocketListeners(client: Socket<ServerToClientEvents, ClientToServerEvents>): void {
   const stateUpdate = (roomState: PublicGameState) => {
+    if (useNativeGameStore.getState().localMatch) return;
     const self = roomState.players.find((candidate) => candidate.isYou);
     void rememberRoom(roomState.roomCode);
     useNativeGameStore.setState({
@@ -116,6 +142,7 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
       playerId: self?.id ?? useNativeGameStore.getState().playerId,
       activeRoomCode: roomState.roomCode,
       activeGame: activeGameFromState(roomState),
+      localMatch: false,
       connectionState: "connected",
       connectionMessage: undefined,
       error: undefined
@@ -123,20 +150,24 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
   };
 
   client.on("connect", () => {
+    if (useNativeGameStore.getState().localMatch) return;
     useNativeGameStore.setState({ connectionState: "connected", connectionMessage: undefined });
     const roomCode = useNativeGameStore.getState().activeRoomCode;
     if (roomCode) void reconnectToRoom(roomCode);
   });
   client.on("disconnect", (reason) => {
+    if (useNativeGameStore.getState().localMatch) return;
     useNativeGameStore.setState({
       connectionState: reason === "io server disconnect" ? "error" : "reconnecting",
       connectionMessage: reason === "io server disconnect" ? "This session ended." : "Reconnecting. Your seat is protected."
     });
   });
   client.io.on("reconnect_attempt", () => {
+    if (useNativeGameStore.getState().localMatch) return;
     useNativeGameStore.setState({ connectionState: "reconnecting", connectionMessage: "Rejoining the table..." });
   });
   client.io.on("reconnect_error", () => {
+    if (useNativeGameStore.getState().localMatch) return;
     useNativeGameStore.setState({
       connectionState: "reconnecting",
       connectionMessage: "Slow connection. Your seat remains protected."
@@ -146,6 +177,7 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
   client.on("roomState", stateUpdate);
   client.on("privateHand", ({ hand, playerId }) => {
     const state = useNativeGameStore.getState();
+    if (state.localMatch) return;
     if (!state.playerId || state.playerId === playerId) useNativeGameStore.setState({ hand, playerId });
   });
   client.on("chat:message", (message) => appendChat(message));
@@ -162,6 +194,7 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
       playerId: undefined,
       activeRoomCode: undefined,
       activeGame: undefined,
+      localMatch: false,
       connectionState: "idle",
       notice: message
     });
@@ -170,6 +203,7 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
 
 export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = create<NativeGameStore>((set, get) => ({
   connectionState: "idle",
+  localMatch: false,
   roomState: null,
   lastCompletedState: null,
   hand: [],
@@ -187,13 +221,12 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     set({ rooms });
   },
   quickPlay: async (difficulty = "hard", settings) => {
-    set({ connectionState: "matching", connectionMessage: "Finding players...", error: undefined });
-    const response = await emitJoin("room:quickPlay", {
-      ...(await profilePayload()),
-      difficulty,
-      settings: { maxPlayers: 4, turnSeconds: 20, ...settings }
+    set({ connectionState: "matching", connectionMessage: "Preparing smart bots...", error: undefined });
+    return startOfflineBotMatch(difficulty, settings?.maxPlayers ?? 4, {
+      maxPlayers: 4,
+      turnSeconds: 20,
+      ...settings
     });
-    return applyJoinResponse(response);
   },
   cancelMatchmaking: () => set({ connectionState: socket?.connected ? "connected" : "idle", connectionMessage: undefined }),
   createRoom: async (settings, visibility) => {
@@ -209,10 +242,8 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     }));
   },
   playWithBots: async (difficulty, botCount, settings) => {
-    set({ connectionState: "connecting", connectionMessage: "Preparing the bot table...", error: undefined });
-    return applyJoinResponse(await emitJoin("room:playWithBots", {
-      ...(await profilePayload()), difficulty, botCount, settings
-    }));
+    set({ connectionState: "connecting", connectionMessage: "Preparing the offline table...", error: undefined });
+    return startOfflineBotMatch(difficulty, botCount + 1, settings);
   },
   startTournament: async (nationCode, difficulty, options = {}) => {
     set({ connectionState: "connecting", connectionMessage: "Entering the tournament...", error: undefined });
@@ -221,6 +252,7 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     }));
   },
   findActiveGame: async () => {
+    if (get().localMatch) return;
     const response = await ackEmit("player:findActiveGame", await profilePayload()) as ActiveGameResponse;
     if (!response.ok) return;
     const localGame = activeGameFromState(get().roomState);
@@ -247,12 +279,17 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
   addBot: async (difficulty) => roomBasic("room:addBot", { roomCode: requiredRoomCode(), difficulty }),
   setReady: async (ready) => roomBasic("playerReady", { roomCode: requiredRoomCode(), ready }),
   startGame: async () => roomBasic("startGame", roomAction()),
-  nextRound: async () => roomBasic("game:nextRound", roomAction()),
-  rematch: async () => roomBasic("game:rematch", roomAction()),
+  nextRound: async () => get().localMatch ? restartOfflineRound() : roomBasic("game:nextRound", roomAction()),
+  rematch: async () => get().localMatch ? restartOfflineMatch() : roomBasic("game:rematch", roomAction()),
   selectCard: (cardId) => set((state) => ({ selectedCardId: state.selectedCardId === cardId ? undefined : cardId })),
   playCard: async (cardId) => {
     const state = get();
     if (!state.roomState || !state.hand.some((candidate) => candidate.id === cardId)) return false;
+    if (state.localMatch) {
+      const ok = playOfflineCard(cardId);
+      if (ok) set({ selectedCardId: undefined });
+      return ok;
+    }
     const ok = await roomBasic("playCard", {
       roomCode: state.roomState.roomCode,
       cardId,
@@ -275,11 +312,12 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     if (!card) return false;
     return get().playCard(card.id);
   },
-  takeNextPlayerCards: async () => roomBasic("game:takeNextPlayerCards", roomAction()),
-  sendChat: async (body) => roomBasic("chat:send", { ...roomAction(), body: body.trim().slice(0, 180) }),
+  takeNextPlayerCards: async () => get().localMatch ? takeOfflineCards() : roomBasic("game:takeNextPlayerCards", roomAction()),
+  sendChat: async (body) => get().localMatch ? sendOfflineChat(body) : roomBasic("chat:send", { ...roomAction(), body: body.trim().slice(0, 180) }),
   sendReaction: async (emoji) => {
     const trimmed = emoji.trim().slice(0, 16);
     if (!trimmed) return false;
+    if (get().localMatch) return sendOfflineReaction(trimmed);
     const roomState = get().roomState;
     const actor = roomState?.players.find((candidate) => candidate.isYou)
       ?? roomState?.spectators.find((candidate) => candidate.isYou);
@@ -305,9 +343,9 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     }
     return ok;
   },
-  updateSettings: async (settings) => roomBasic("settings:update", { ...roomAction(), settings }),
-  setAutoPlay: async (enabled) => roomBasic("player:setAutoPlay", { ...roomAction(), enabled }),
-  takeControl: async () => roomBasic("player:takeControl", roomAction()),
+  updateSettings: async (settings) => get().localMatch ? updateOfflineSettings(settings) : roomBasic("settings:update", { ...roomAction(), settings }),
+  setAutoPlay: async (enabled) => get().localMatch ? setOfflineAutoPlay(enabled) : roomBasic("player:setAutoPlay", { ...roomAction(), enabled }),
+  takeControl: async () => get().localMatch ? setOfflineAutoPlay(false) : roomBasic("player:takeControl", roomAction()),
   reclaimSeat: async () => {
     const response = await ackEmit("room:reclaimSeat", roomAction());
     if (!response.ok || !response.state) {
@@ -317,6 +355,10 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     return applyJoinResponse(response);
   },
   quitMatch: async (replaceWithBot = false) => {
+    if (get().localMatch) {
+      clearActiveRoom();
+      return true;
+    }
     const roomCode = get().activeRoomCode;
     if (!roomCode) return true;
     const response = await ackEmit("room:quit", { roomCode, replaceWithBot });
@@ -340,19 +382,265 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
   clearRoom: clearActiveRoom,
   clearThulla: () => set({ lastThulla: undefined }),
   clearMessage: () => set({ error: undefined, notice: undefined, connectionMessage: undefined }),
-  setOffline: (offline) => set({
-    connectionState: offline ? "offline" : socket?.connected ? "connected" : "reconnecting",
-    connectionMessage: offline ? "You are offline. Your seat remains protected." : undefined
-  }),
-  leaveMatchForNetworkIssue: () => set({
-    roomState: null,
-    hand: [],
-    selectedCardId: undefined,
-    connectionState: "error",
-    connectionMessage: undefined,
-    notice: "Network problem. Your seat is protected; reconnect and try again."
-  })
+  setOffline: (offline) => {
+    if (get().localMatch) return;
+    set({
+      connectionState: offline ? "offline" : socket?.connected ? "connected" : "reconnecting",
+      connectionMessage: offline ? "You are offline. Your seat remains protected." : undefined
+    });
+  },
+  leaveMatchForNetworkIssue: () => {
+    if (get().localMatch) return;
+    set({
+      roomState: null,
+      hand: [],
+      selectedCardId: undefined,
+      connectionState: "error",
+      connectionMessage: undefined,
+      notice: "Network problem. Your seat is protected; reconnect and try again."
+    });
+  }
 }));
+
+function startOfflineBotMatch(
+  difficulty: BotDifficulty,
+  playerCountInput: number,
+  settings: Partial<GameSettings> = {}
+): boolean {
+  stopOfflineTurn();
+  const identity = getNativeIdentity();
+  const playerCount = Math.max(2, Math.min(6, Math.floor(playerCountInput || 4)));
+  const playerId = identity.identityId ?? identity.guestId ?? `offline-player-${Date.now()}`;
+  const host = createPlayer({
+    id: playerId,
+    username: identity.username,
+    avatar: identity.avatar ?? "avatar_01",
+    avatarUrl: identity.avatarUrl,
+    profileFrameId: identity.profileFrameId,
+    profileImageVisibility: identity.profileImageVisibility,
+    level: identity.level,
+    accountType: identity.accountType,
+    profileId: identity.profileId,
+    rankBadge: identity.rankBadge
+  });
+  host.ready = true;
+
+  let game = createGameState(OFFLINE_ROOM_CODE, host, {
+    ...settings,
+    maxPlayers: playerCount,
+    targetScore: 1,
+    allowSpectators: false,
+    voiceEnabled: false
+  });
+  game.roomMode = "bots";
+  for (let index = 0; index < playerCount - 1; index += 1) {
+    const botName = BOT_NAMES[index] ?? `Table ${index + 1}`;
+    game.players.push(createPlayer({
+      id: `offline-bot-${index}-${Date.now()}`,
+      username: `${botName} Bot`,
+      avatar: OFFLINE_BOT_AVATARS[index] ?? "avatar_03",
+      isBot: true,
+      botDifficulty: difficulty,
+      accountType: "bot"
+    }));
+  }
+
+  offlineDifficulty = difficulty;
+  offlinePlayerCount = playerCount;
+  offlineSettings = { ...settings, maxPlayers: playerCount, targetScore: 1, voiceEnabled: false };
+  offlinePlayerId = playerId;
+  lastOfflineThullaId = undefined;
+  offlineGame = startRound(game);
+  void rememberRoom(undefined);
+  publishOfflineGame(true);
+  scheduleOfflineTurn();
+  return true;
+}
+
+function publishOfflineGame(resetCompleted = false): void {
+  if (!offlineGame || !offlinePlayerId) return;
+  const state = toPublicGameState(offlineGame, offlinePlayerId);
+  const player = offlineGame.players.find((candidate) => candidate.id === offlinePlayerId);
+  const current = useNativeGameStore.getState();
+  const trick = offlineGame.lastTrick;
+  let lastThulla = current.lastThulla;
+  if (trick?.hasThulla && trick.id !== lastOfflineThullaId && trick.pickedUpById) {
+    const giver = trick.plays.find((play) => play.offSuit)?.playerId ?? trick.plays.at(-1)?.playerId;
+    if (giver) {
+      lastOfflineThullaId = trick.id;
+      lastThulla = {
+        eventId: `offline-${trick.id}`,
+        roomId: offlineGame.roomCode,
+        trickId: trick.id,
+        turnId: offlineGame.turnId ?? trick.id,
+        giverPlayerId: giver,
+        receiverPlayerId: trick.pickedUpById,
+        at: trick.resolvedAt
+      };
+    }
+  }
+  useNativeGameStore.setState({
+    roomState: state,
+    lastCompletedState: state.status === "game_over"
+      ? state
+      : resetCompleted
+        ? null
+        : current.lastCompletedState,
+    hand: player?.hand.map((card) => ({ ...card })) ?? [],
+    selectedCardId: undefined,
+    playerId: offlinePlayerId,
+    activeRoomCode: offlineGame.roomCode,
+    activeGame: undefined,
+    localMatch: true,
+    lastThulla,
+    connectionState: "connected",
+    connectionMessage: undefined,
+    error: undefined,
+    notice: "Offline bot match - no internet required."
+  });
+}
+
+function scheduleOfflineTurn(): void {
+  stopOfflineTurn();
+  const game = offlineGame;
+  if (!game || game.status !== "playing" || !game.activePlayerId) return;
+  const active = game.players.find((player) => player.id === game.activePlayerId);
+  if (!active) return;
+  const now = Date.now();
+  const availableAt = Math.max(
+    now,
+    game.dealEndsAt ?? 0,
+    game.lastTrick ? game.lastTrick.resolvedAt + TRICK_REVEAL_MS : 0
+  );
+  const turnId = game.turnId;
+  const automated = active.isBot || active.id !== offlinePlayerId || active.autoPlayEnabled || active.controlState !== "human";
+  const runAt = automated
+    ? availableAt + 650
+    : Math.max(availableAt, game.turnDeadline ?? now + game.settings.turnSeconds * 1_000);
+
+  offlineTurnTimer = setTimeout(() => {
+    const current = offlineGame;
+    if (!current || current.status !== "playing" || current.turnId !== turnId || current.activePlayerId !== active.id) return;
+    try {
+      offlineGame = automated
+        ? applyMove(current, active.id, chooseBotMove(current, active.id, active.botDifficulty ?? offlineDifficulty), Date.now())
+        : applyTimeoutAutoPlay(current, active.id, 2, Date.now());
+      publishOfflineGame();
+      scheduleOfflineTurn();
+    } catch (error) {
+      useNativeGameStore.setState({ error: error instanceof Error ? error.message : "The offline turn could not be completed." });
+      scheduleOfflineTurn();
+    }
+  }, Math.max(80, runAt - now));
+}
+
+function stopOfflineTurn(): void {
+  if (offlineTurnTimer) clearTimeout(offlineTurnTimer);
+  offlineTurnTimer = undefined;
+}
+
+function playOfflineCard(cardId: string): boolean {
+  if (!offlineGame || !offlinePlayerId) return false;
+  try {
+    offlineGame = applyMove(offlineGame, offlinePlayerId, { type: "play", cardIds: [cardId] });
+    publishOfflineGame();
+    scheduleOfflineTurn();
+    return true;
+  } catch (error) {
+    useNativeGameStore.setState({ error: error instanceof Error ? error.message : "That card could not be played." });
+    return false;
+  }
+}
+
+function takeOfflineCards(): boolean {
+  if (!offlineGame || !offlinePlayerId) return false;
+  try {
+    offlineGame = applyTakeNextPlayerCards(offlineGame, offlinePlayerId);
+    publishOfflineGame();
+    scheduleOfflineTurn();
+    return true;
+  } catch (error) {
+    useNativeGameStore.setState({ error: error instanceof Error ? error.message : "Those cards cannot be taken now." });
+    return false;
+  }
+}
+
+function sendOfflineChat(bodyInput: string): boolean {
+  if (!offlineGame || !offlinePlayerId) return false;
+  const body = bodyInput.trim().slice(0, 180);
+  const player = offlineGame.players.find((candidate) => candidate.id === offlinePlayerId);
+  if (!body || !player) return false;
+  const next = cloneGameState(offlineGame);
+  next.chatMessages = [...next.chatMessages, {
+    id: `offline-chat-${Date.now()}`,
+    at: Date.now(),
+    playerId: player.id,
+    username: player.username,
+    avatar: player.avatar,
+    body
+  }].slice(-80);
+  next.updatedAt = Date.now();
+  offlineGame = next;
+  publishOfflineGame();
+  return true;
+}
+
+function sendOfflineReaction(emoji: string): boolean {
+  if (!offlineGame || !offlinePlayerId) return false;
+  const player = offlineGame.players.find((candidate) => candidate.id === offlinePlayerId);
+  if (!player) return false;
+  const next = cloneGameState(offlineGame);
+  next.reactions = [{
+    id: `offline-reaction-${Date.now()}`,
+    at: Date.now(),
+    playerId: player.id,
+    username: player.username,
+    emoji
+  }, ...next.reactions].slice(0, 20);
+  next.updatedAt = Date.now();
+  offlineGame = next;
+  publishOfflineGame();
+  return true;
+}
+
+function updateOfflineSettings(settings: Partial<GameSettings>): boolean {
+  if (!offlineGame) return false;
+  offlineGame = { ...offlineGame, settings: normalizeSettings({ ...offlineGame.settings, ...settings, voiceEnabled: false }) };
+  publishOfflineGame();
+  return true;
+}
+
+function setOfflineAutoPlay(enabled: boolean): boolean {
+  if (!offlineGame || !offlinePlayerId) return false;
+  const next = cloneGameState(offlineGame);
+  const player = next.players.find((candidate) => candidate.id === offlinePlayerId);
+  if (!player) return false;
+  player.autoPlayEnabled = enabled;
+  player.controlState = enabled ? "auto-play" : "human";
+  player.connectionState = "online";
+  offlineGame = next;
+  publishOfflineGame();
+  scheduleOfflineTurn();
+  return true;
+}
+
+function restartOfflineRound(): boolean {
+  if (!offlineGame) return false;
+  try {
+    offlineGame = startRound(offlineGame);
+    lastOfflineThullaId = undefined;
+    publishOfflineGame();
+    scheduleOfflineTurn();
+    return true;
+  } catch (error) {
+    useNativeGameStore.setState({ error: error instanceof Error ? error.message : "The next offline hand could not start." });
+    return false;
+  }
+}
+
+function restartOfflineMatch(): boolean {
+  return startOfflineBotMatch(offlineDifficulty, offlinePlayerCount, offlineSettings);
+}
 
 function connectSocket() {
   const client = getNativeSocket();
@@ -427,6 +715,7 @@ function applyJoinResponse(response: RoomJoinResponse): boolean {
     playerId: response.playerId,
     activeRoomCode: response.roomCode,
     activeGame: activeGameFromState(response.state),
+    localMatch: false,
     connectionState: "connected",
     connectionMessage: undefined,
     error: undefined
@@ -477,6 +766,10 @@ function appendReaction(reaction: ReactionMessage): void {
 }
 
 function clearActiveRoom(): void {
+  stopOfflineTurn();
+  offlineGame = undefined;
+  offlinePlayerId = undefined;
+  lastOfflineThullaId = undefined;
   void rememberRoom(undefined);
   useNativeGameStore.setState({
     roomState: null,
@@ -484,6 +777,7 @@ function clearActiveRoom(): void {
     playerId: undefined,
     activeRoomCode: undefined,
     activeGame: undefined,
+    localMatch: false,
     selectedCardId: undefined,
     lastThulla: undefined,
     connectionState: socket?.connected ? "connected" : "idle"

@@ -237,7 +237,7 @@ export function MatchScreen() {
           wins={stats?.wins ?? 0}
           rewardProgress={(stats?.gamesPlayed ?? 0) % 4}
           friends={friends}
-          onViewFriends={() => router.push("/(tabs)/social" as never)}
+          onViewFriends={() => router.push({ pathname: "/(tabs)/social", params: { fromMatch: "1" } } as never)}
         />
       )}
 
@@ -293,7 +293,7 @@ export function MatchScreen() {
 
       <Modal animationType="fade" transparent visible={socialOpen} onRequestClose={() => setSocialOpen(false)}>
         <Pressable style={styles.socialShade} onPress={() => setSocialOpen(false)}>
-          <ProgressSidebar rank={profile?.rank ?? "Rookie"} xp={profile?.xp ?? (stats?.gamesPlayed ?? 0) * 35} coins={profile?.coins ?? guest?.coins ?? 0} wins={stats?.wins ?? 0} rewardProgress={(stats?.gamesPlayed ?? 0) % 4} friends={friends} onViewFriends={() => { setSocialOpen(false); router.push("/(tabs)/social" as never); }} />
+          <ProgressSidebar rank={profile?.rank ?? "Rookie"} xp={profile?.xp ?? (stats?.gamesPlayed ?? 0) * 35} coins={profile?.coins ?? guest?.coins ?? 0} wins={stats?.wins ?? 0} rewardProgress={(stats?.gamesPlayed ?? 0) % 4} friends={friends} onViewFriends={() => { setSocialOpen(false); router.push({ pathname: "/(tabs)/social", params: { fromMatch: "1" } } as never); }} />
         </Pressable>
       </Modal>
 

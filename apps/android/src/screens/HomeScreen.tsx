@@ -68,7 +68,6 @@ export function HomeScreen() {
   }, [home.roomState, router, waitingForFriendRoom]);
 
   const startOnline = async () => {
-    if (home.offline) return;
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const ok = await home.quickPlay("hard", DEFAULT_SETTINGS);
     if (ok) router.push("/match");
@@ -84,9 +83,8 @@ export function HomeScreen() {
   };
 
   const startNewMatch = async () => {
-    if (home.offline) return;
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (home.activeGame) {
+    if (home.activeGame && !home.offline) {
       const recovered = await home.rejoinActiveGame();
       if (recovered && !(await home.quitMatch(false))) return;
       else home.clearRoom();
@@ -129,7 +127,6 @@ export function HomeScreen() {
   };
 
   const startPractice = async () => {
-    if (home.offline) return;
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const ok = await home.playWithBots(difficulty, players - 1, { ...DEFAULT_SETTINGS, maxPlayers: players });
     if (ok) {
@@ -339,12 +336,12 @@ function PracticeModal(props: { visible: boolean; busy: boolean; offline: boolea
   return (
     <Sheet visible={props.visible} onClose={props.onClose}>
       <SheetHeader icon="robot-outline" title="Bot practice" subtitle="A server-validated table with tactical bots" onClose={props.onClose} />
-      {props.offline && <OfflineMessage />}
+      <View style={styles.localReady}><MaterialCommunityIcons name="robot-happy-outline" size={20} color={colors.emerald} /><Text style={styles.localReadyText}>Bot practice works without an internet connection.</Text></View>
       <Text style={styles.sheetLabel}>BOT DIFFICULTY</Text>
       <View style={styles.choices}>{(["easy", "normal", "hard"] as const).map((item) => <Choice key={item} active={props.difficulty === item} label={item.toUpperCase()} onPress={() => props.onDifficulty(item)} />)}</View>
       <Text style={styles.sheetLabel}>PLAYERS</Text>
       <View style={styles.choices}>{[2, 3, 4, 5, 6].map((count) => <Choice key={count} active={props.players === count} label={String(count)} onPress={() => props.onPlayers(count)} />)}</View>
-      <Pressable accessibilityLabel="Start Practice" disabled={props.busy || props.offline} onPress={props.onStart} style={[styles.widePrimary, (props.busy || props.offline) && styles.disabled]}><MaterialCommunityIcons name="play" size={20} color={colors.ink} /><Text style={styles.widePrimaryText}>START PRACTICE</Text></Pressable>
+      <Pressable accessibilityLabel="Start Practice" disabled={props.busy} onPress={props.onStart} style={[styles.widePrimary, props.busy && styles.disabled]}><MaterialCommunityIcons name="play" size={20} color={colors.ink} /><Text style={styles.widePrimaryText}>START PRACTICE</Text></Pressable>
     </Sheet>
   );
 }
@@ -442,6 +439,8 @@ const styles = StyleSheet.create({
   widePrimaryText: { color: colors.ink, fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
   wideOutline: { minHeight: 48, borderRadius: 15, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: "rgba(56,226,159,0.38)" },
   wideOutlineText: { color: colors.ivory, fontSize: 10, fontWeight: "900" },
+  localReady: { minHeight: 44, borderRadius: 14, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(56,226,159,0.08)", borderWidth: 1, borderColor: "rgba(56,226,159,0.25)" },
+  localReadyText: { color: colors.emeraldSoft, fontSize: 9, fontWeight: "800" },
   offlineBox: { minHeight: 61, borderRadius: 15, padding: 11, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "rgba(239,108,132,0.08)", borderWidth: 1, borderColor: "rgba(239,108,132,0.3)" },
   offlineTitle: { color: colors.ivory, fontSize: 12, fontWeight: "900" },
   friendList: { maxHeight: 280 },

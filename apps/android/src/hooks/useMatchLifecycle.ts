@@ -9,6 +9,7 @@ import { useNativeGameStore } from "@/store/gameStore";
 
 export function useMatchLifecycle(): void {
   const router = useRouter();
+  const localMatch = useNativeGameStore((state) => state.localMatch);
   const setOffline = useNativeGameStore((state) => state.setOffline);
   const leaveMatchForNetworkIssue = useNativeGameStore((state) => state.leaveMatchForNetworkIssue);
 
@@ -34,10 +35,10 @@ export function useMatchLifecycle(): void {
         }, 30_000);
       }
     };
-    const networkSubscription = NetInfo.addEventListener((network) => {
+    const networkSubscription = localMatch ? undefined : NetInfo.addEventListener((network) => {
       updateNetwork(network.isConnected === false || network.isInternetReachable === false);
     });
-    const appStateSubscription = AppState.addEventListener("change", (nextState) => {
+    const appStateSubscription = localMatch ? undefined : AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") {
         void NetInfo.fetch().then((network) => {
           updateNetwork(network.isConnected === false || network.isInternetReachable === false);
@@ -46,13 +47,13 @@ export function useMatchLifecycle(): void {
     });
 
     return () => {
-      networkSubscription();
-      appStateSubscription.remove();
+      networkSubscription?.();
+      appStateSubscription?.remove();
       if (offlineTimer) clearTimeout(offlineTimer);
       if (Platform.OS !== "web") {
         deactivateKeepAwake(keepAwakeTag);
         void ScreenOrientation.unlockAsync();
       }
     };
-  }, [leaveMatchForNetworkIssue, router, setOffline]);
+  }, [leaveMatchForNetworkIssue, localMatch, router, setOffline]);
 }

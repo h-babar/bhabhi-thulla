@@ -27,7 +27,7 @@ interface PlayOnlineHeroProps {
 
 export function PlayOnlineHero(props: PlayOnlineHeroProps) {
   const primaryLabel = props.offline
-    ? "OFFLINE"
+    ? "PLAY OFFLINE"
     : props.activeRoomCode
       ? "REJOIN"
       : props.matching
@@ -45,22 +45,22 @@ export function PlayOnlineHero(props: PlayOnlineHeroProps) {
       </View>
       <View style={[styles.copy, props.compact && styles.copyCompact]}>
         {props.activeRoomCode && <View style={styles.activeBadge}><MaterialCommunityIcons name="cards-playing-outline" size={14} color={colors.goldBright} /><Text style={styles.activeBadgeText}>ACTIVE MATCH · {props.activeRoomCode}</Text></View>}
-        <Text style={[styles.title, props.compact && styles.titleCompact]}>PLAY <Text style={styles.gold}>ONLINE</Text></Text>
-        {!props.compact && <Text style={styles.subtitle}>Find a table instantly{"\n"}and start playing!</Text>}
+        <Text style={[styles.title, props.compact && styles.titleCompact]}>QUICK <Text style={styles.gold}>MATCH</Text></Text>
+        {!props.compact && <Text style={styles.subtitle}>Smart bots, full game rules.{"\n"}No internet required.</Text>}
         <View style={styles.actions}>
-          <Pressable accessibilityLabel={primaryLabel} disabled={props.offline} onPress={props.activeRoomCode ? props.onRejoin : props.onPlay} style={({ pressed }) => [styles.play, props.activeRoomCode && styles.playSplit, props.compact && styles.playCompact, props.activeRoomCode && props.compact && styles.playSplitCompact, props.offline && styles.playOffline, pressed && styles.pressed]}>
-            {props.matching ? <ActivityIndicator color={colors.ink} /> : <MaterialCommunityIcons name={props.offline ? "wifi-off" : props.activeRoomCode ? "table-chair" : "play"} size={props.compact ? 19 : 25} color={colors.ink} />}
+          <Pressable accessibilityLabel={primaryLabel} onPress={props.activeRoomCode && !props.offline ? props.onRejoin : props.onPlay} style={({ pressed }) => [styles.play, props.activeRoomCode && styles.playSplit, props.compact && styles.playCompact, props.activeRoomCode && props.compact && styles.playSplitCompact, props.offline && styles.playOffline, pressed && styles.pressed]}>
+            {props.matching ? <ActivityIndicator color={colors.ink} /> : <MaterialCommunityIcons name={props.activeRoomCode && !props.offline ? "table-chair" : "robot-happy-outline"} size={props.compact ? 19 : 25} color={colors.ink} />}
             <Text style={[styles.playText, props.compact && styles.playTextCompact]}>{primaryLabel}</Text>
           </Pressable>
           {props.activeRoomCode && (
-            <Pressable accessibilityLabel="Start New Match" disabled={props.offline} onPress={props.onPlay} style={({ pressed }) => [styles.newMatch, props.compact && styles.newMatchCompact, pressed && styles.pressed]}>
+            <Pressable accessibilityLabel="Start New Match" onPress={props.onPlay} style={({ pressed }) => [styles.newMatch, props.compact && styles.newMatchCompact, pressed && styles.pressed]}>
               <MaterialCommunityIcons name="plus" size={props.compact ? 17 : 20} color={colors.ivory} />
               <Text style={[styles.newMatchText, props.compact && styles.playTextCompact]}>NEW MATCH</Text>
             </Pressable>
           )}
         </View>
         {props.matching && <Pressable accessibilityLabel="Cancel Matchmaking" onPress={props.onCancel} style={styles.cancel}><Text style={styles.cancelText}>CANCEL</Text></Pressable>}
-        <View style={styles.live}><View style={[styles.liveDot, props.offline && styles.offlineDot]} /><Text numberOfLines={1} style={styles.liveText}>{props.offline ? "No internet connection" : props.publicRooms > 0 ? `${props.publicRooms} public ${props.publicRooms === 1 ? "table" : "tables"} open` : "Ready to play"}</Text></View>
+        <View style={styles.live}><View style={styles.liveDot} /><Text numberOfLines={1} style={styles.liveText}>{props.offline ? "Offline bots ready" : "Available online and offline"}</Text></View>
       </View>
       <View pointerEvents="none" style={[styles.deck, props.compact && styles.deckCompact]}>
         {HERO_CARDS.map((card, index) => (
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   newMatch: { minWidth: 126, height: 60, borderRadius: 20, marginTop: 15, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: "rgba(2,10,7,0.92)", borderWidth: 1, borderColor: "rgba(232,196,90,0.42)" },
   newMatchCompact: { minWidth: 88, height: 47, borderRadius: 16, marginTop: 12, paddingHorizontal: 8 },
   newMatchText: { color: colors.ivory, fontSize: 10, fontWeight: "900", letterSpacing: 0.5 },
-  playOffline: { backgroundColor: "#65726c", borderColor: colors.whiteLine, opacity: 0.62 },
+  playOffline: { backgroundColor: colors.emerald, borderColor: colors.emeraldSoft },
   playText: { color: colors.ink, fontSize: 17, fontWeight: "900", letterSpacing: 0.7 },
   playTextCompact: { fontSize: 11 },
   cancel: { position: "absolute", left: 275, top: 143, height: 36, borderRadius: 18, paddingHorizontal: 12, justifyContent: "center", borderWidth: 1, borderColor: colors.whiteLine },
