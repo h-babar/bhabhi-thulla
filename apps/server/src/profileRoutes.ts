@@ -32,6 +32,26 @@ export function createProfileRouter(db: GameDatabase): Router {
     response.json({ ok: true, profile });
   });
 
+  router.post("/notifications/register", requireAuth(), (request: AuthenticatedRequest, response) => {
+    const profile = db.findProfileByProviderUserId(request.authUser!.uid) ?? profileForDecodedUser(db, request.authUser!);
+    const token = typeof request.body?.token === "string" ? request.body.token.trim() : "";
+    const deviceId = typeof request.body?.deviceId === "string" ? request.body.deviceId.trim().slice(0, 100) : "";
+    const platform = typeof request.body?.platform === "string" ? request.body.platform.trim().slice(0, 20) : "android";
+    if (!/^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$/.test(token) || !deviceId) {
+      response.status(400).json({ ok: false, error: "This device notification token is invalid." });
+      return;
+    }
+    db.registerPushToken(profile.id, token, deviceId, platform);
+    response.json({ ok: true });
+  });
+
+  router.post("/notifications/unregister", requireAuth(), (request: AuthenticatedRequest, response) => {
+    const profile = db.findProfileByProviderUserId(request.authUser!.uid) ?? profileForDecodedUser(db, request.authUser!);
+    const token = typeof request.body?.token === "string" ? request.body.token.trim() : "";
+    if (token) db.removePushToken(profile.id, token);
+    response.json({ ok: true });
+  });
+
   router.get("/profile/me", requireAuth(), (request: AuthenticatedRequest, response: Response<AuthProfileResponse>) => {
     const profile = db.findProfileByProviderUserId(request.authUser!.uid) ?? profileForDecodedUser(db, request.authUser!);
     response.json({ ok: true, profile });

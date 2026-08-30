@@ -17,6 +17,41 @@ Bhabhi Thulla is a full-stack, real-time multiplayer card game built with React,
 - Light/dark mode, sound toggle, escape board, game history, and round summaries
 - SQLite persistence for room snapshots, events, and completed rounds
 - Deployment configs for Vercel frontend and Render/Railway backend
+- Native Expo Android app with secure guest identity, cross-platform Socket.IO play, and dedicated 2-6 player landscape layouts
+
+## Android App
+
+The native client lives in `apps/android`. It is a real Expo/React Native application, not a WebView wrapper. It shares the typed game contracts and authoritative Socket.IO backend with the web game while providing native navigation, secure storage, haptics, audio, notifications, sharing, deep links, WebRTC voice, and dedicated 2-6 player landscape layouts.
+
+```bash
+pnpm install
+cp apps/android/.env.example apps/android/.env
+pnpm --filter @getaway-cards/android typecheck
+pnpm --filter @getaway-cards/android exec expo run:android
+```
+
+The app uses native WebRTC and notification modules, so use an Android development build rather than Expo Go. `expo run:android` installs a local development build on an emulator or USB-connected device. For a shared development build, run `npx eas-cli@latest init` once and then `npx eas-cli@latest build --platform android --profile development` from `apps/android`.
+
+The match route locks to landscape, respects cutouts and system insets, keeps the screen awake, persists guest identity securely, and reconnects to the same server-controlled room after an interruption. Auth, profiles, friends, rooms, bot modes, practice, tournaments, challenges, rewards, chat, reactions, voice, results, rematches, and share-card export are native screens and services.
+
+Useful Android commands:
+
+```bash
+pnpm --filter @getaway-cards/android typecheck
+pnpm build:android
+cd apps/android && npx eas-cli@latest build --platform android --profile preview     # APK
+cd apps/android && npx eas-cli@latest build --platform android --profile production  # Play Store AAB
+```
+
+Set `EXPO_PUBLIC_API_URL` from `apps/android/.env.example` when using a different backend. Production defaults to the deployed Render API.
+
+Before a signed release:
+
+1. Run `npx eas-cli@latest init` and set `EXPO_PUBLIC_EAS_PROJECT_ID`.
+2. Set the Firebase public values and Android/Web Google OAuth client IDs in EAS environment variables.
+3. Register the EAS Android signing SHA-1 in Firebase Authentication for Google sign-in.
+4. Configure `VOICE_TURN_URLS` and `VOICE_TURN_REST_SECRET` on the backend for cross-network voice.
+5. Test notifications and voice on two physical Android devices, including Wi-Fi-to-mobile-data.
 
 ## Real-Time Multiplayer
 
@@ -96,6 +131,7 @@ If audio is silent, check the browser's site microphone permission, operating-sy
 ```text
 getaway-cards/
   apps/
+    android/         Expo/React Native Android client
     client/          React + Vite + Tailwind frontend
     server/          Express + Socket.IO backend
   packages/

@@ -111,6 +111,12 @@ export interface RecentPlayerRecord {
   gameMode: string;
 }
 
+export interface PushTokenRecord {
+  token: string;
+  deviceId: string;
+  platform: string;
+}
+
 export const FRIEND_LIMITS = Object.freeze({
   maxFriends: 250,
   maxPendingOutgoing: 50,
@@ -751,6 +757,30 @@ export class GameDatabase {
     this.db.close();
   }
 
+  registerPushToken(userId: string, token: string, deviceId: string, platform: string): void {
+    this.db.prepare(
+      `INSERT INTO push_tokens (token, user_id, device_id, platform, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, device_id = excluded.device_id,
+         platform = excluded.platform, updated_at = excluded.updated_at`
+    ).run(token, userId, deviceId, platform, Date.now());
+  }
+
+  removePushToken(userId: string, token: string): void {
+    this.db.prepare("DELETE FROM push_tokens WHERE user_id = ? AND token = ?").run(userId, token);
+  }
+
+  removePushTokenEverywhere(token: string): void {
+    this.db.prepare("DELETE FROM push_tokens WHERE token = ?").run(token);
+  }
+
+  listPushTokens(userId: string): PushTokenRecord[] {
+    const rows = this.db.prepare(
+      "SELECT token, device_id, platform FROM push_tokens WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8"
+    ).all(userId) as Array<{ token: string; device_id: string; platform: string }>;
+    return rows.map((row) => ({ token: row.token, deviceId: row.device_id, platform: row.platform }));
+  }
+
   private recordEvent(roomCode: string, event: GameEvent): void {
     this.db
       .prepare(
@@ -1190,12 +1220,21 @@ export class GameDatabase {
         game_mode TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS push_tokens (
+        token TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        device_id TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_match_history_user_completed
         ON match_history (user_id, completed_at DESC);
 
       CREATE INDEX IF NOT EXISTS idx_friendships_users ON friendships (requester_user_id, addressee_user_id, status);
       CREATE INDEX IF NOT EXISTS idx_game_invites_recipient ON game_invites (recipient_user_id, status, expires_at);
       CREATE INDEX IF NOT EXISTS idx_recent_players_owner ON recent_players (owner_user_id, played_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_push_tokens_user ON push_tokens (user_id, updated_at DESC);
 
       INSERT OR IGNORE INTO achievements (id, name, description, icon, requirement, metric) VALUES
         ('first_table', 'First Table', 'Complete your first match.', 'cards', 1, 'gamesPlayed'),

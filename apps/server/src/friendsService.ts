@@ -25,6 +25,7 @@ import type { RoomManager, SocialRoomInfo } from "./roomManager.js";
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 type GameServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type AttachRoom = (socketId: string, roomCode?: string, participantId?: string) => void;
+type PushNotifier = (userId: string, notification: FriendNotification) => void;
 interface SocialAuthToken { uid: string; email?: string; name?: string; picture?: string }
 type SocialTokenVerifier = (token: string) => Promise<SocialAuthToken>;
 
@@ -50,7 +51,8 @@ export class FriendsService {
     private readonly db: GameDatabase,
     private readonly roomManager: RoomManager,
     private readonly attachRoom: AttachRoom,
-    private readonly verifyToken: SocialTokenVerifier = verifyFirebaseToken
+    private readonly verifyToken: SocialTokenVerifier = verifyFirebaseToken,
+    private readonly pushNotifier?: PushNotifier
   ) {}
 
   async authenticate(socket: GameSocket, authToken: string): Promise<FriendsAuthResponse> {
@@ -468,6 +470,7 @@ export class FriendsService {
           createdAt: Date.now()
         };
         this.io.to(this.socialRoom(friendId)).emit("friends:notification", notification);
+        this.pushNotifier?.(friendId, notification);
       }
       this.presenceMemory.set(memoryKey, presence.status);
     }
@@ -487,6 +490,7 @@ export class FriendsService {
     const payload: FriendNotification = { ...notification, id: randomUUID(), createdAt: Date.now() };
     this.io.to(this.socialRoom(userId)).emit(event, payload);
     this.io.to(this.socialRoom(userId)).emit("friends:notification", payload);
+    this.pushNotifier?.(userId, payload);
   }
 
   private runAction(socket: GameSocket, action: (userId: string) => FriendActionResponse): FriendActionResponse {

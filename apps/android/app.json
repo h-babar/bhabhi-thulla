@@ -1,0 +1,79 @@
+{
+  "expo": {
+    "name": "Bhabhi Thulla",
+    "slug": "bhabhi-thulla",
+    "version": "1.0.0",
+    "description": "Native multiplayer Bhabhi Thulla with private rooms, tactical bots, tournaments, friends, rewards, voice chat and shareable results.",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "scheme": "bhabhithulla",
+    "newArchEnabled": true,
+    "icon": "./assets/bt-premium-logo.png",
+    "splash": {
+      "image": "./assets/bt-premium-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#03110d"
+    },
+    "android": {
+      "package": "com.hamzababar.bhabhithulla",
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.CAMERA"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/bt-premium-logo.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png",
+        "backgroundColor": "#03110d"
+      },
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "bhabhi-thulla-alpha.vercel.app",
+              "pathPrefix": "/join"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-screen-orientation",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#03110d",
+          "image": "./assets/bt-premium-logo.png",
+          "imageWidth": 176
+        }
+      ],
+      "expo-web-browser",
+      "expo-audio",
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#38e29f"
+        }
+      ],
+      "@config-plugins/react-native-webrtc"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "https://bhabhi-thulla-api.onrender.com"
+    }
+  }
+}

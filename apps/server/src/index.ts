@@ -17,11 +17,13 @@ import { trustedPlayerPayload } from "./auth.js";
 import { RoomManager, normalizeRoomCode } from "./roomManager.js";
 import { VoiceSignalingService } from "./voiceSignaling.js";
 import { FriendsService } from "./friendsService.js";
+import { PushNotificationService } from "./pushNotifications.js";
 
 const app = express();
 app.set("trust proxy", 1);
 const httpServer = createServer(app);
 const db = new GameDatabase(config.sqlitePath);
+const pushNotifications = new PushNotificationService(db);
 
 if (config.seedDemo) {
   db.seedDemoHistory();
@@ -55,7 +57,9 @@ const roomManager = new RoomManager(
   }
 );
 voiceSignaling = new VoiceSignalingService(io, roomManager, config.voice);
-friendsService = new FriendsService(io, db, roomManager, attachIfJoined);
+friendsService = new FriendsService(io, db, roomManager, attachIfJoined, undefined, (userId, notification) => {
+  pushNotifications.sendFriendNotification(userId, notification);
+});
 
 app.use(
   cors({
