@@ -231,7 +231,7 @@ export interface MobileCardTheme {
 }
 
 export const MOBILE_CARD_THEMES: MobileCardTheme[] = [
-  { id: "classic", name: "Classic", description: "Warm ivory and traditional court", face: ["#fffdf5", "#f7f0df", "#e8ddc8"], red: "#b4202a", black: "#111820", border: "rgba(42,35,24,0.26)", accent: "#b38a2f", court: "#f2dfb6", courtInk: "#24303a", indexScale: 1, pipScale: 1, doubleIndex: true, ornament: "classic" },
+  { id: "classic", name: "Premium Classic", description: "Warm ivory stock and traditional two-way court", face: ["#fbf8ef", "#f6f1e7", "#ebe3d5"], red: "#b82424", black: "#111111", border: "rgba(83,68,45,0.32)", accent: "#a9812e", court: "#f6f1e7", courtInk: "#1b211f", indexScale: 1, pipScale: 1, doubleIndex: true, ornament: "classic" },
   { id: "modern", name: "Modern Clean", description: "Large indices and crisp open space", face: ["#fffef9", "#f8faf8", "#e9eeeb"], red: "#c82f3b", black: "#101923", border: "rgba(19,31,38,0.2)", accent: "#2b8d6c", court: "#edf4f0", courtInk: "#162a26", indexScale: 1.12, pipScale: 0.94, doubleIndex: false, ornament: "clean" },
   { id: "royal", name: "Royal Gold", description: "Ivory stock with restrained gold detailing", face: ["#fff9e8", "#f5e8c4", "#dfc986"], red: "#9e2030", black: "#201a14", border: "rgba(139,95,18,0.58)", accent: "#b98417", court: "#ead191", courtInk: "#33220b", indexScale: 1, pipScale: 0.96, doubleIndex: true, ornament: "regal" },
   { id: "black", name: "Black Prestige", description: "Near-black stock with ivory and gold", face: ["#202020", "#0e1011", "#050607"], red: "#ff7882", black: "#f2e9d0", border: "rgba(235,193,82,0.76)", accent: "#e5bc54", court: "#292515", courtInk: "#fff0bd", indexScale: 1.04, pipScale: 0.98, doubleIndex: true, ornament: "prestige" },
