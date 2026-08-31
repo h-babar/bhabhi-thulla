@@ -92,6 +92,11 @@ export function MatchScreen() {
     return () => clearTimeout(timer);
   }, [menuOpen]);
   useEffect(() => {
+    if (!themeOpen) return;
+    const timer = setTimeout(() => setThemeOpen(false), 10_000);
+    return () => clearTimeout(timer);
+  }, [currentTheme, themeOpen]);
+  useEffect(() => {
     if (!lastThulla) return;
     const timer = setTimeout(clearThulla, 1_800);
     return () => clearTimeout(timer);
@@ -124,7 +129,6 @@ export function MatchScreen() {
   const autoPlayActive = Boolean(localPlayer?.autoPlayEnabled || localPlayer?.controlState === "auto-play" || localPlayer?.controlState === "temporary-bot");
   const compact = height < 500 || width < 980;
   const showSidebar = width >= 1120 && height >= 620;
-  const showThemeSelector = width >= 1120 && height >= 620;
   const tableTop = insets.top + (compact ? 57 : 96);
   const tableBottom = insets.bottom + (compact ? 54 : 116);
   const tableLeft = insets.left + (showSidebar ? 194 : 12);
@@ -249,7 +253,7 @@ export function MatchScreen() {
         />
       )}
 
-      {(showThemeSelector || themeOpen) && <TableThemeSelector selected={currentTheme} onSelect={chooseTheme} />}
+      {themeOpen && <TableThemeSelector selected={currentTheme} onSelect={chooseTheme} onClose={() => setThemeOpen(false)} />}
 
       <LandscapeActionBar
         compact={compact}

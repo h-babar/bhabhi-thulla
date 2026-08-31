@@ -67,6 +67,12 @@ export function HomeScreen() {
     else router.push("/lobby");
   }, [home.roomState, router, waitingForFriendRoom]);
 
+  useEffect(() => {
+    if (!home.gameError && !home.notice && !home.connectionMessage) return;
+    const timer = setTimeout(home.clearMessage, 5_000);
+    return () => clearTimeout(timer);
+  }, [home.clearMessage, home.connectionMessage, home.gameError, home.notice]);
+
   const startOnline = async () => {
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const ok = await home.quickPlay("hard", DEFAULT_SETTINGS);

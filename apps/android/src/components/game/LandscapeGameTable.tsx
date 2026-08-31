@@ -50,6 +50,7 @@ function LandscapeGameTableComponent({
       );
   const theme = getTableTheme(themeId);
   const lightSurface = theme.id === "platinum";
+  const tableRadius = Math.min(height * 0.22, 92);
   const assignments = useMemo<PlayerSeatAssignment[]>(() => {
     if (!localPlayer) return [];
     return [
@@ -75,7 +76,7 @@ function LandscapeGameTableComponent({
         {
           width,
           height,
-          borderRadius: height / 2,
+          borderRadius: tableRadius,
           borderColor: theme.bodyEdge,
           shadowOpacity: effectsQuality === "off" ? 0.34 : effectsQuality === "low" ? 0.5 : 0.68,
           shadowRadius: effectsQuality === "high" ? 28 : 16,
@@ -83,44 +84,52 @@ function LandscapeGameTableComponent({
         }
       ]}
     >
-      <View style={[styles.tableDepth, { borderRadius: height / 2, backgroundColor: theme.bodyEdge }]} />
+      <View style={[styles.tableDepth, { borderRadius: tableRadius, backgroundColor: theme.bodyEdge }]} />
       <LinearGradient
         colors={theme.body}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[StyleSheet.absoluteFill, { borderRadius: height / 2 }]}
+        style={[StyleSheet.absoluteFill, { borderRadius: tableRadius }]}
       />
       <LinearGradient
         colors={theme.rail}
         start={{ x: 0.04, y: 0 }}
         end={{ x: 0.96, y: 1 }}
-        style={[styles.bodyRail, { borderRadius: height / 2 - 3, borderColor: theme.railHighlight }]}
+        style={[styles.bodyRail, { borderRadius: tableRadius - 3, borderColor: theme.railHighlight }]}
       />
       <LinearGradient
         colors={theme.metal}
         locations={[0, 0.32, 0.68, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.metalTrim, { borderRadius: height / 2 - 8 }]}
+        style={[styles.metalTrim, { borderRadius: tableRadius - 8 }]}
       />
       <LinearGradient
         colors={theme.rail}
         start={{ x: 0.1, y: 0 }}
         end={{ x: 0.9, y: 1 }}
-        style={[styles.paddedRail, { borderRadius: height / 2 - 12, borderColor: theme.railHighlight }]}
+        style={[styles.paddedRail, { borderRadius: tableRadius - 12, borderColor: theme.railHighlight }]}
       />
-      <View style={[styles.innerMetalLine, { borderRadius: height / 2 - 15, borderColor: theme.innerBorder }]} />
+      <View style={[styles.innerMetalLine, { borderRadius: tableRadius - 15, borderColor: theme.innerBorder }]} />
+      {effectsQuality !== "off" && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <View style={[styles.rimLight, styles.rimLightTopLeft, { backgroundColor: theme.metal[1], opacity: effectsQuality === "high" ? 0.92 : 0.48 }]} />
+          <View style={[styles.rimLight, styles.rimLightTopRight, { backgroundColor: theme.metal[1], opacity: effectsQuality === "high" ? 0.92 : 0.48 }]} />
+          {effectsQuality === "high" && <View style={[styles.rimLight, styles.rimLightBottomLeft, { backgroundColor: theme.metal[1] }]} />}
+          {effectsQuality === "high" && <View style={[styles.rimLight, styles.rimLightBottomRight, { backgroundColor: theme.metal[1] }]} />}
+        </View>
+      )}
       {effectsQuality !== "off" && (
         <LinearGradient
           pointerEvents="none"
           colors={["rgba(255,255,255,0.24)", "rgba(255,255,255,0.035)", "rgba(0,0,0,0.28)"]}
           locations={[0, 0.38, 1]}
-          style={[styles.railGloss, { borderRadius: height / 2 }]}
+          style={[styles.railGloss, { borderRadius: tableRadius }]}
         />
       )}
 
-      <View style={[styles.feltFrame, { borderRadius: height / 2 - 17, borderColor: theme.innerBorder }]}>
-        <View style={[styles.surfaceClip, { borderRadius: height / 2 - 18, backgroundColor: theme.surfaceEdge }]}>
+      <View style={[styles.feltFrame, { borderRadius: tableRadius - 17, borderColor: theme.innerBorder }]}>
+        <View style={[styles.surfaceClip, { borderRadius: tableRadius - 18, backgroundColor: theme.surfaceEdge }]}>
           <Animated.View key={theme.id} entering={FadeIn.duration(320)} style={StyleSheet.absoluteFill}>
             <LinearGradient
               colors={theme.surface}
@@ -138,7 +147,6 @@ function LandscapeGameTableComponent({
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
                 />
-                <View style={[styles.centerLight, { backgroundColor: theme.ambient, opacity: effectsQuality === "high" ? 1 : 0.55 }]} />
                 <SurfaceTexture theme={theme} high={effectsQuality === "high"} />
               </>
             )}
@@ -150,7 +158,7 @@ function LandscapeGameTableComponent({
             </View>
           </Animated.View>
         </View>
-        <View style={[styles.innerTrim, { borderRadius: height / 2 - 24, borderColor: theme.metalSoft }]} />
+        <View style={[styles.innerTrim, { borderRadius: Math.max(18, tableRadius - 24), borderColor: theme.metalSoft }]} />
         <Text pointerEvents="none" style={[styles.trickLabel, lightSurface && styles.trickLabelDark, compact && styles.trickLabelCompact]}>
           {state.lastTrick ? "TRICK RESULT" : state.openingLeadRequired ? "ACE OF SPADES OPENS" : "CURRENT TRICK"}
         </Text>
@@ -261,6 +269,20 @@ const styles = StyleSheet.create({
     margin: 15,
     borderWidth: 1
   },
+  rimLight: {
+    position: "absolute",
+    width: "11%",
+    height: 3,
+    borderRadius: 3,
+    shadowColor: "#ffd36a",
+    shadowOpacity: 0.82,
+    shadowRadius: 7,
+    elevation: 5
+  },
+  rimLightTopLeft: { left: "20%", top: 7 },
+  rimLightTopRight: { right: "20%", top: 7 },
+  rimLightBottomLeft: { left: "20%", bottom: 7 },
+  rimLightBottomRight: { right: "20%", bottom: 7 },
   railGloss: {
     ...StyleSheet.absoluteFill,
     margin: 4,
@@ -282,14 +304,6 @@ const styles = StyleSheet.create({
     margin: 9,
     borderWidth: 1,
     borderColor: "rgba(145, 242, 202, 0.32)"
-  },
-  centerLight: {
-    position: "absolute",
-    left: "20%",
-    top: "12%",
-    width: "60%",
-    height: "68%",
-    borderRadius: 999
   },
   feltVignette: {
     ...StyleSheet.absoluteFill,

@@ -2,7 +2,7 @@ import type { Card, Rank, Suit } from "@getaway-cards/shared";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo, useEffect, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -19,6 +19,8 @@ const SUIT_SYMBOL: Record<Suit, string> = {
   diamonds: "♦",
   clubs: "♣"
 };
+
+const COURT_ROYALS = require("../../../assets/court-royals-v1.png");
 
 const SUIT_NAME: Record<Suit, string> = {
   spades: "Spades",
@@ -206,27 +208,27 @@ function PipLayout({ rank, suit, color, width, scale }: { rank: Rank; suit: stri
 
 function CourtArtwork({ rank, suit, suitColor, palette, width }: { rank: Rank; suit: string; suitColor: string; palette: MobileCardTheme; width: number }) {
   const minimal = palette.ornament === "minimal";
+  const panel = rank === "K" ? 0 : rank === "Q" ? 1 : 2;
+  const artWidth = width * 0.66;
   return (
     <View pointerEvents="none" style={[styles.court, { borderColor: palette.accent, backgroundColor: palette.court }]}>
-      <View style={[styles.courtBand, { backgroundColor: palette.accent }]} />
-      <View style={styles.courtHalf}>
-        {!minimal && <Text style={[styles.courtCrown, { color: palette.accent, fontSize: width * 0.14 }]}>♛</Text>}
-        <View style={[styles.courtPortrait, { borderColor: palette.accent }]}>
-          <View style={[styles.courtHead, { borderColor: palette.courtInk }]} />
-          <View style={[styles.courtShoulders, { borderColor: palette.courtInk }]} />
-        </View>
-        <Text style={[styles.courtRank, { color: palette.courtInk, fontSize: width * 0.2 }]}>{rank}</Text>
-      </View>
+      <Image
+        source={COURT_ROYALS}
+        resizeMode="stretch"
+        style={[
+          styles.courtSprite,
+          {
+            width: artWidth * 3,
+            height: artWidth * 2,
+            left: -panel * artWidth,
+            top: -width * 0.08
+          }
+        ]}
+      />
+      <View style={[styles.courtThemeWash, { backgroundColor: palette.court, opacity: palette.ornament === "prestige" || palette.ornament === "digital" || palette.ornament === "galaxy" ? 0.34 : 0.08 }]} />
+      {!minimal && <View style={[styles.courtBand, { backgroundColor: palette.accent }]} />}
       <View style={[styles.courtMedallion, { borderColor: palette.accent, backgroundColor: palette.court }]}>
-        <Text style={[styles.courtSuit, { color: suitColor, fontSize: width * 0.2 }]}>{suit}</Text>
-      </View>
-      <View style={[styles.courtHalf, styles.courtHalfBottom]}>
-        {!minimal && <Text style={[styles.courtCrown, { color: palette.accent, fontSize: width * 0.14 }]}>♛</Text>}
-        <View style={[styles.courtPortrait, { borderColor: palette.accent }]}>
-          <View style={[styles.courtHead, { borderColor: palette.courtInk }]} />
-          <View style={[styles.courtShoulders, { borderColor: palette.courtInk }]} />
-        </View>
-        <Text style={[styles.courtRank, { color: palette.courtInk, fontSize: width * 0.2 }]}>{rank}</Text>
+        <Text style={[styles.courtSuit, { color: suitColor, fontSize: width * 0.19 }]}>{suit}</Text>
       </View>
     </View>
   );
@@ -302,17 +304,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     overflow: "hidden"
   },
-  courtBand: { position: "absolute", left: "44%", top: 0, bottom: 0, width: "12%", opacity: 0.24 },
-  courtHalf: { position: "absolute", left: 2, right: 2, top: 1, height: "43%", flexDirection: "row", alignItems: "center", justifyContent: "space-around" },
-  courtHalfBottom: { top: undefined, bottom: 1, transform: [{ rotate: "180deg" }] },
-  courtCrown: { fontWeight: "900" },
-  courtPortrait: { width: "29%", aspectRatio: 0.72, borderWidth: 1, borderRadius: 999, alignItems: "center", justifyContent: "flex-end" },
-  courtHead: { width: "42%", aspectRatio: 1, borderRadius: 999, borderWidth: 1, marginBottom: 1 },
-  courtShoulders: { width: "74%", height: "23%", borderTopLeftRadius: 999, borderTopRightRadius: 999, borderWidth: 1, borderBottomWidth: 0 },
+  courtSprite: { position: "absolute" },
+  courtThemeWash: { ...StyleSheet.absoluteFill },
+  courtBand: { position: "absolute", left: "46%", top: 0, bottom: 0, width: "8%", opacity: 0.18 },
   courtMedallion: { position: "absolute", width: "35%", aspectRatio: 1, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center", zIndex: 4 },
-  courtRank: {
-    fontWeight: "900"
-  },
   courtSuit: {
     fontWeight: "900"
   },
