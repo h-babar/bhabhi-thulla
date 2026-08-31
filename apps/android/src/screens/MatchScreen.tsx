@@ -29,8 +29,10 @@ import { VoiceDock } from "@/components/game/VoiceDock";
 import { useMatchLifecycle } from "@/hooks/useMatchLifecycle";
 import { useNativeVoice } from "@/hooks/useNativeVoice";
 import { useNativeAuthStore } from "@/store/authStore";
+import { useAppearanceStore } from "@/store/appearanceStore";
 import { useFriendsStore } from "@/store/friendsStore";
 import { useNativeGameStore } from "@/store/gameStore";
+import { getTableTheme } from "@/theme/gameAppearance";
 import { colors, radius, touchTarget, type } from "@/theme/tokens";
 
 export function MatchScreen() {
@@ -50,6 +52,11 @@ export function MatchScreen() {
   const guest = useNativeAuthStore((state) => state.guest);
   const updateProfile = useNativeAuthStore((state) => state.updateProfile);
   const updateGuestPreferences = useNativeAuthStore((state) => state.updateGuestPreferences);
+  const currentTheme = useAppearanceStore((state) => state.tableThemeId);
+  const cardFaceTheme = useAppearanceStore((state) => state.cardFaceThemeId);
+  const cardBackTheme = useAppearanceStore((state) => state.cardBackThemeId);
+  const effectsQuality = useAppearanceStore((state) => state.effectsQuality);
+  const setTableTheme = useAppearanceStore((state) => state.setTableTheme);
   const friends = useFriendsStore((state) => state.snapshot.friends);
   const selectCard = useNativeGameStore((state) => state.selectCard);
   const sortHand = useNativeGameStore((state) => state.sortHand);
@@ -70,7 +77,6 @@ export function MatchScreen() {
   const [chatBody, setChatBody] = useState("");
   const [tutorialVisible, setTutorialVisible] = useState(practice === "1");
   const [visibleReaction, setVisibleReaction] = useState<ReactionMessage>();
-  const [themeOverride, setThemeOverride] = useState<string>();
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string>();
@@ -125,7 +131,7 @@ export function MatchScreen() {
   const tableRight = insets.right + 12;
   const tableWidth = Math.max(320, width - tableLeft - tableRight);
   const tableHeight = Math.max(245, height - tableTop - tableBottom);
-  const currentTheme = themeOverride ?? preferences?.tableTheme ?? "casino";
+  const visualTheme = getTableTheme(currentTheme);
   const stats = profile?.stats ?? guest?.stats;
   const thullaReceiver = lastThulla
     ? state.players.find((player) => player.id === lastThulla.receiverPlayerId)
@@ -175,14 +181,14 @@ export function MatchScreen() {
   });
 
   const chooseTheme = (tableTheme: string) => {
-    setThemeOverride(tableTheme);
+    setTableTheme(tableTheme);
     if (profile) void updateProfile({ preferences: { tableTheme } });
     else updateGuestPreferences({ tableTheme });
   };
 
   return (
     <View style={styles.screen}>
-      <LinearGradient colors={["#010302", "#090805", "#020403"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={visualTheme.environment} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={[styles.loungeGlow, styles.loungeGlowLeft]} />
       <View style={[styles.loungeGlow, styles.loungeGlowCenter]} />
       <View style={[styles.loungeGlow, styles.loungeGlowRight]} />
@@ -198,7 +204,9 @@ export function MatchScreen() {
           height={tableHeight}
           selectedCardId={selectedCardId}
           themeId={currentTheme}
-          cardBackId={preferences?.cardBack}
+          cardFaceId={cardFaceTheme}
+          cardBackId={cardBackTheme}
+          effectsQuality={effectsQuality}
           onSelectCard={selectCard}
           onDoublePlayCard={(cardId) => void playCard(cardId)}
         />

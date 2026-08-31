@@ -10,6 +10,7 @@ import Animated, {
   withSpring
 } from "react-native-reanimated";
 
+import { getCardTheme, type MobileCardTheme } from "@/theme/gameAppearance";
 import { colors, radius } from "@/theme/tokens";
 
 const SUIT_SYMBOL: Record<Suit, string> = {
@@ -70,12 +71,12 @@ function PlayingCardComponent({
   const selection = useSharedValue(selected ? 1 : 0);
   const pressed = useSharedValue(0);
   const lastTap = useRef(0);
-  const height = width * 1.42;
+  const height = width * 1.4;
   const red = card.suit === "hearts" || card.suit === "diamonds";
-  const palette = CARD_STYLES[styleId] ?? CARD_STYLES.classic!;
+  const palette = getCardTheme(styleId);
   const suitColor = red ? palette.red : palette.black;
   const isFace = card.rank === "J" || card.rank === "Q" || card.rank === "K";
-  const minimal = styleId === "minimal";
+  const minimal = palette.ornament === "minimal";
 
   useEffect(() => {
     selection.value = withSpring(selected ? 1 : 0, { damping: 15, stiffness: 240 });
@@ -84,7 +85,7 @@ function PlayingCardComponent({
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
       { translateY: interpolate(selection.value, [0, 1], [0, -Math.max(8, width * 0.14)]) },
-      { scale: 1 - pressed.value * 0.025 },
+      { scale: interpolate(selection.value, [0, 1], [1, 1.035]) - pressed.value * 0.025 },
       { rotate: `${rotation}deg` }
     ]
   }));
@@ -106,7 +107,8 @@ function PlayingCardComponent({
     <Animated.View
       style={[
         styles.cardShadow,
-        { width, height, opacity: playable ? 1 : 0.54 },
+        { width, height, opacity: playable ? 1 : 0.72 },
+        selected && { shadowColor: palette.accent, shadowOpacity: 0.62, shadowRadius: 12, elevation: 12 },
         winning && styles.winningShadow,
         animatedStyle
       ]}
@@ -130,29 +132,33 @@ function PlayingCardComponent({
           locations={[0, 0.72, 1]}
           style={[
             styles.face,
-            { borderRadius: Math.max(radius.sm, width * 0.11), borderColor: palette.border },
-            selected && styles.selected,
+            {
+              borderRadius: Math.max(radius.sm, width * 0.1),
+              borderColor: selected ? palette.accent : palette.border,
+              borderWidth: selected ? 2 : 1
+            },
             winning && styles.winning
           ]}
         >
+          <CardStockTexture palette={palette} width={width} />
+          {palette.ornament !== "minimal" && <View pointerEvents="none" style={[styles.edgeInset, { borderColor: palette.accent }]} />}
           <View style={[styles.corner, { left: width * 0.1, top: width * 0.08 }]}>
-            <Text style={[styles.rank, { color: suitColor, fontSize: width * 0.25 }]}>{card.rank}</Text>
-            <Text style={[styles.cornerSuit, { color: suitColor, fontSize: width * 0.2 }]}>{SUIT_SYMBOL[card.suit]}</Text>
+            <Text style={[styles.rank, { color: suitColor, fontSize: width * 0.25 * palette.indexScale }]}>{card.rank}</Text>
+            <Text style={[styles.cornerSuit, { color: suitColor, fontSize: width * 0.19 * palette.indexScale }]}>{SUIT_SYMBOL[card.suit]}</Text>
           </View>
 
           {isFace ? (
-            <View style={[styles.court, { borderColor: palette.courtBorder, backgroundColor: palette.court }]}>
-              {!minimal && <Text style={[styles.courtCrown, { color: palette.accent }]}>♛</Text>}
-              <Text style={[styles.courtRank, { color: suitColor, fontSize: width * 0.35 }]}>{card.rank}</Text>
-              <Text style={[styles.courtSuit, { color: suitColor, fontSize: width * 0.34 }]}>{SUIT_SYMBOL[card.suit]}</Text>
+            <CourtArtwork rank={card.rank} suit={SUIT_SYMBOL[card.suit]} suitColor={suitColor} palette={palette} width={width} />
+          ) : card.rank === "A" ? (
+            <View style={styles.aceField}>
+              <Text style={[styles.aceSuit, { color: suitColor, fontSize: width * 0.62 * palette.pipScale }]}>{SUIT_SYMBOL[card.suit]}</Text>
+              {!minimal && <Text style={[styles.aceDetail, { color: palette.accent }]}>BT</Text>}
             </View>
           ) : (
-            <Text style={[styles.centerSuit, { color: suitColor, fontSize: width * 0.62 }]}>
-              {SUIT_SYMBOL[card.suit]}
-            </Text>
+            <PipLayout rank={card.rank} suit={SUIT_SYMBOL[card.suit]} color={suitColor} width={width} scale={palette.pipScale} />
           )}
 
-          {!minimal && (
+          {palette.doubleIndex && !minimal && (
             <View
               style={[
                 styles.corner,
@@ -160,8 +166,8 @@ function PlayingCardComponent({
                 { right: width * 0.1, bottom: width * 0.08, transform: [{ rotate: "180deg" }] }
               ]}
             >
-              <Text style={[styles.rank, { color: suitColor, fontSize: width * 0.25 }]}>{card.rank}</Text>
-              <Text style={[styles.cornerSuit, { color: suitColor, fontSize: width * 0.2 }]}>{SUIT_SYMBOL[card.suit]}</Text>
+              <Text style={[styles.rank, { color: suitColor, fontSize: width * 0.25 * palette.indexScale }]}>{card.rank}</Text>
+              <Text style={[styles.cornerSuit, { color: suitColor, fontSize: width * 0.19 * palette.indexScale }]}>{SUIT_SYMBOL[card.suit]}</Text>
             </View>
           )}
         </LinearGradient>
@@ -172,52 +178,69 @@ function PlayingCardComponent({
 
 export const PlayingCard = memo(PlayingCardComponent);
 
-const CARD_STYLES: Record<string, {
-  face: [string, string, string];
-  red: string;
-  black: string;
-  border: string;
-  court: string;
-  courtBorder: string;
-  accent: string;
-}> = {
-  classic: {
-    face: ["#ffffff", colors.ivory, "#eee8db"],
-    red: colors.red,
-    black: colors.blackSuit,
-    border: "rgba(25, 35, 42, 0.2)",
-    court: "transparent",
-    courtBorder: "transparent",
-    accent: colors.gold
-  },
-  midnight: {
-    face: ["#17243a", "#0a1426", "#040914"],
-    red: "#ff8992",
-    black: "#dce9ff",
-    border: "rgba(137, 190, 255, 0.68)",
-    court: "rgba(112, 164, 230, 0.13)",
-    courtBorder: "rgba(150, 205, 255, 0.35)",
-    accent: "#9edfff"
-  },
-  royal: {
-    face: ["#fff6d5", "#ead18c", "#bd8f3f"],
-    red: "#8e1f2d",
-    black: "#24180c",
-    border: "rgba(111, 65, 12, 0.72)",
-    court: "rgba(255, 247, 211, 0.3)",
-    courtBorder: "rgba(106, 61, 10, 0.38)",
-    accent: "#8a5510"
-  },
-  minimal: {
-    face: ["#ffffff", "#f5f7f5", "#e7ece9"],
-    red: "#c82f36",
-    black: "#111916",
-    border: "rgba(17, 25, 22, 0.24)",
-    court: "transparent",
-    courtBorder: "transparent",
-    accent: "#6f7b75"
-  }
+const PIP_ROWS: Partial<Record<Rank, number[]>> = {
+  "2": [1, 1],
+  "3": [1, 1, 1],
+  "4": [2, 2],
+  "5": [2, 1, 2],
+  "6": [2, 2, 2],
+  "7": [2, 2, 1, 2],
+  "8": [2, 2, 2, 2],
+  "9": [2, 2, 1, 2, 2],
+  "10": [2, 2, 2, 2, 2]
 };
+
+function PipLayout({ rank, suit, color, width, scale }: { rank: Rank; suit: string; color: string; width: number; scale: number }) {
+  const rows = PIP_ROWS[rank] ?? [1];
+  const size = Math.max(7, width * (rows.length >= 5 ? 0.12 : rows.length >= 4 ? 0.145 : 0.17) * scale);
+  return (
+    <View pointerEvents="none" style={styles.pipField}>
+      {rows.map((count, rowIndex) => (
+        <View key={`${rank}-${rowIndex}`} style={styles.pipRow}>
+          {Array.from({ length: count }, (_, index) => <Text key={index} style={{ color, fontSize: size, fontWeight: "800", lineHeight: size * 1.08 }}>{suit}</Text>)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function CourtArtwork({ rank, suit, suitColor, palette, width }: { rank: Rank; suit: string; suitColor: string; palette: MobileCardTheme; width: number }) {
+  const minimal = palette.ornament === "minimal";
+  return (
+    <View pointerEvents="none" style={[styles.court, { borderColor: palette.accent, backgroundColor: palette.court }]}>
+      <View style={[styles.courtBand, { backgroundColor: palette.accent }]} />
+      <View style={styles.courtHalf}>
+        {!minimal && <Text style={[styles.courtCrown, { color: palette.accent, fontSize: width * 0.14 }]}>♛</Text>}
+        <View style={[styles.courtPortrait, { borderColor: palette.accent }]}>
+          <View style={[styles.courtHead, { borderColor: palette.courtInk }]} />
+          <View style={[styles.courtShoulders, { borderColor: palette.courtInk }]} />
+        </View>
+        <Text style={[styles.courtRank, { color: palette.courtInk, fontSize: width * 0.2 }]}>{rank}</Text>
+      </View>
+      <View style={[styles.courtMedallion, { borderColor: palette.accent, backgroundColor: palette.court }]}>
+        <Text style={[styles.courtSuit, { color: suitColor, fontSize: width * 0.2 }]}>{suit}</Text>
+      </View>
+      <View style={[styles.courtHalf, styles.courtHalfBottom]}>
+        {!minimal && <Text style={[styles.courtCrown, { color: palette.accent, fontSize: width * 0.14 }]}>♛</Text>}
+        <View style={[styles.courtPortrait, { borderColor: palette.accent }]}>
+          <View style={[styles.courtHead, { borderColor: palette.courtInk }]} />
+          <View style={[styles.courtShoulders, { borderColor: palette.courtInk }]} />
+        </View>
+        <Text style={[styles.courtRank, { color: palette.courtInk, fontSize: width * 0.2 }]}>{rank}</Text>
+      </View>
+    </View>
+  );
+}
+
+function CardStockTexture({ palette, width }: { palette: MobileCardTheme; width: number }) {
+  const dark = palette.ornament === "prestige" || palette.ornament === "digital" || palette.ornament === "galaxy";
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0)", dark ? "rgba(255,255,255,0.025)" : "rgba(91,67,31,0.04)"]} style={StyleSheet.absoluteFill} />
+      {[0.22, 0.53, 0.79].map((left, index) => <View key={left} style={[styles.paperGrain, { left: width * left, top: width * (0.28 + index * 0.34), backgroundColor: dark ? "rgba(255,255,255,0.08)" : "rgba(76,55,24,0.07)" }]} />)}
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   cardShadow: {
@@ -240,10 +263,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(25, 35, 42, 0.2)"
   },
-  selected: {
-    borderColor: colors.emerald,
-    borderWidth: 2
-  },
   winning: {
     borderColor: colors.goldBright,
     borderWidth: 2.5
@@ -265,35 +284,37 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     marginTop: -5
   },
-  centerSuit: {
-    position: "absolute",
-    alignSelf: "center",
-    top: "29%",
-    fontWeight: "800"
-  },
+  edgeInset: { ...StyleSheet.absoluteFill, margin: 3, borderRadius: 6, borderWidth: 0.6, opacity: 0.28 },
+  aceField: { position: "absolute", left: "24%", top: "26%", width: "52%", height: "50%", alignItems: "center", justifyContent: "center" },
+  aceSuit: { fontWeight: "800" },
+  aceDetail: { position: "absolute", bottom: 1, fontSize: 6, fontWeight: "900", letterSpacing: 1.5, opacity: 0.68 },
+  pipField: { position: "absolute", left: "24%", top: "18%", width: "52%", height: "64%", justifyContent: "space-evenly" },
+  pipRow: { minHeight: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   court: {
     position: "absolute",
     alignSelf: "center",
-    top: "25%",
-    width: "54%",
-    height: "48%",
-    borderWidth: 0,
-    borderRadius: 7,
+    top: "21%",
+    width: "57%",
+    height: "58%",
+    borderWidth: 1,
+    borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "transparent"
+    overflow: "hidden"
   },
-  courtCrown: {
-    position: "absolute",
-    top: -8,
-    fontSize: 14
-  },
+  courtBand: { position: "absolute", left: "44%", top: 0, bottom: 0, width: "12%", opacity: 0.24 },
+  courtHalf: { position: "absolute", left: 2, right: 2, top: 1, height: "43%", flexDirection: "row", alignItems: "center", justifyContent: "space-around" },
+  courtHalfBottom: { top: undefined, bottom: 1, transform: [{ rotate: "180deg" }] },
+  courtCrown: { fontWeight: "900" },
+  courtPortrait: { width: "29%", aspectRatio: 0.72, borderWidth: 1, borderRadius: 999, alignItems: "center", justifyContent: "flex-end" },
+  courtHead: { width: "42%", aspectRatio: 1, borderRadius: 999, borderWidth: 1, marginBottom: 1 },
+  courtShoulders: { width: "74%", height: "23%", borderTopLeftRadius: 999, borderTopRightRadius: 999, borderWidth: 1, borderBottomWidth: 0 },
+  courtMedallion: { position: "absolute", width: "35%", aspectRatio: 1, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center", zIndex: 4 },
   courtRank: {
-    fontWeight: "900",
-    lineHeight: undefined
+    fontWeight: "900"
   },
   courtSuit: {
-    fontWeight: "900",
-    marginTop: -8
-  }
+    fontWeight: "900"
+  },
+  paperGrain: { position: "absolute", width: 2, height: 2, borderRadius: 1 }
 });
