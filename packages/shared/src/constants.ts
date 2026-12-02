@@ -30,7 +30,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 export const DEAL_ANIMATION_MS = 3000;
 
-export const TRICK_REVEAL_MS = 4200;
+export const TRICK_REVIEW_MS = 4_000;
+// Review the full trick, then allow the cleanup animation to finish before the turn starts.
+export const TRICK_REVEAL_MS = TRICK_REVIEW_MS + 2_200;
 
 export const RANK_POINTS: Record<Rank, number> = {
   A: 14,

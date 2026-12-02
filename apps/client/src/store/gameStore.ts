@@ -17,7 +17,7 @@ import type {
   Suit,
   ThullaEventPayload
 } from "@getaway-cards/shared";
-import { DEFAULT_PLAYER_AUDIO_PREFERENCES } from "@getaway-cards/shared";
+import { DEFAULT_PLAYER_AUDIO_PREFERENCES, OnlineMatchmakingClient, type OnlineSearchState } from "@getaway-cards/shared";
 import { io, type Socket } from "socket.io-client";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -98,6 +98,9 @@ export interface MatchRematchContext {
 }
 
 interface GameStore {
+  onlineSearch?: OnlineSearchState;
+  cancelOnlineSearch: () => void;
+  finishOnlineSearch: () => void;
   socketStatus: SocketStatus;
   matchLaunch?: MatchLaunchState;
   screen: Screen;
@@ -214,6 +217,18 @@ export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => {
       let matchLaunchGeneration = 0;
+      let online: OnlineMatchmakingClient | undefined;
+      const onlineController = () => {
+        if (online) return online;
+        const client = ensureSocket();
+        online = new OnlineMatchmakingClient({
+          connected: () => client.connected,
+          connect: () => { client.connect(); },
+          join: (payload, ack) => client.emit("matchmaking:join", payload, ack),
+          leave: (payload, ack) => client.emit("matchmaking:leave", payload, ack)
+        }, onlineSearch => set({ onlineSearch }), found => handleJoinResponse(found.room));
+        return online;
+      };
 
       const syncAudio = (overrides: Partial<GameStore> = {}): void => {
         const current = { ...get(), ...overrides };
@@ -320,6 +335,7 @@ export const useGameStore = create<GameStore>()(
           });
 
           socket.on("connect", () => {
+            online?.connected();
             set({ socketStatus: "online", error: undefined });
             const {
               roomCode,
@@ -366,6 +382,7 @@ export const useGameStore = create<GameStore>()(
           });
 
           socket.on("disconnect", () => {
+            online?.disconnected();
             set({ socketStatus: "offline" });
           });
 
@@ -406,6 +423,17 @@ export const useGameStore = create<GameStore>()(
               gameAudio.duckForMajorEvent(2200);
             }
           });
+
+          socket.on("matchmaking:update", update => online?.update(update));
+          socket.on("matchmaking:rematch", ({ roomCode, requestId }) => {
+            if (get().roomCode === roomCode && get().state?.roomMode === "online_quick_match") {
+              const controller = onlineController();
+              controller.prepare(profilePayload());
+              controller.resumeRematch(requestId);
+            }
+          });
+          socket.on("matchmaking:found", found => online?.found(found));
+          socket.on("matchmaking:error", ({ requestId, error }) => online?.error(requestId, error));
 
           socket.on("game:thulla", (payload) => {
             if (payload.roomId !== get().roomCode) return;
@@ -525,6 +553,8 @@ export const useGameStore = create<GameStore>()(
       };
 
       return {
+        cancelOnlineSearch: () => online?.cancel(),
+        finishOnlineSearch: () => online?.finish(),
         socketStatus: "offline",
         screen: "home",
         username: "Guest",
@@ -757,16 +787,8 @@ export const useGameStore = create<GameStore>()(
           );
         },
         quickPlay: (difficulty = "normal", settings) => {
-          const launchGeneration = beginMatchLaunch("quick");
-          ensureSocket().emit(
-            "room:quickPlay",
-            {
-              ...profilePayload(),
-              difficulty,
-              settings
-            },
-            (response) => handleJoinResponse(response, { launchGeneration })
-          );
+          primeInteractiveAudio();
+          onlineController().start(profilePayload());
         },
         playWithBots: (difficulty, botCount, settings) => {
           const launchGeneration = beginMatchLaunch("bots");

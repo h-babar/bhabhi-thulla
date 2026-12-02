@@ -1,5 +1,7 @@
 import {
   AVATAR_PRESETS,
+  ONLINE_QUICK_MATCH_PLAYER_COUNT,
+  type PlayerProfilePayload,
   BOT_NAMES,
   NATION_OPTIONS,
   TRICK_REVEAL_MS,
@@ -175,6 +177,16 @@ export function getThullaEvent(
 }
 
 export class RoomManager {
+  private onlineRematch?: (roomCode: string) => void;
+  setOnlineRematchHandler(handler: (roomCode: string) => void): void { this.onlineRematch = handler; }
+  getOnlineRematchPlayers(roomCode: string): Array<{ socketId: string; profile: PlayerProfilePayload }> {
+    const state = this.rooms.get(roomCode)?.state;
+    if (state?.roomMode !== "online_quick_match" || state.status !== "game_over") return [];
+    return state.players.filter(p => !p.isBot && p.connected && state.rematch?.acceptedPlayerIds.includes(p.id)).flatMap(p => {
+      const socketId = [...this.socketSeats].find(([, seat]) => seat.roomCode === roomCode && seat.participantId === p.id)?.[0];
+      return socketId ? [{ socketId, profile: { identityId: p.id, accountType: p.accountType === "registered" ? "registered" : "guest", sessionId: p.sessionId, profileId: p.profileId, username: p.username, avatar: p.avatar, avatarUrl: p.avatarUrl, profileImageVisibility: p.profileImageVisibility, profileFrameId: p.profileFrameId, level: p.level, rankBadge: p.rankBadge } }] : [];
+    });
+  }
   private readonly rooms = new Map<string, ManagedRoom>();
   private readonly socketSeats = new Map<string, SocketSeat>();
 
@@ -249,6 +261,50 @@ export class RoomManager {
     this.commitState(response.roomCode, startRound(room.state));
 
     return this.joinResponse(response.roomCode, response.playerId, response.sessionId);
+  }
+
+  createOnlineMatch(profiles: PlayerProfilePayload[], startsAt = Date.now()): RoomJoinResponse[] {
+    if (
+      !profiles.length
+      || profiles.length > ONLINE_QUICK_MATCH_PLAYER_COUNT
+      || new Set(profiles.map(p => p.identityId)).size !== profiles.length
+      || new Set(profiles.map(p => p.sessionId)).size !== profiles.length
+    ) throw new Error("Invalid online group.");
+    if (profiles.some(p => this.findActiveGame(p.profileId, p.sessionId))) throw new Error("Player already in a match.");
+    const now = Date.now();
+    const players = profiles.map(p => createPlayer({ ...p, id: p.identityId!, sessionId: p.sessionId! }, now));
+    players.forEach(p => { p.ready = true; });
+    const roomCode = this.generateUniqueRoomCode();
+    const state = createGameState(roomCode, players[0]!, { maxPlayers: ONLINE_QUICK_MATCH_PLAYER_COUNT, targetScore: 1, turnSeconds: 20, voiceEnabled: true }, now);
+    state.players = [...players];
+    state.roomMode = "online_quick_match";
+    state.onlineStartsAt = startsAt;
+    this.addBotsToRoom(state, ONLINE_QUICK_MATCH_PLAYER_COUNT - players.length, "normal");
+    this.rooms.set(roomCode, { state, visibility: "private" });
+    this.commitExisting(roomCode);
+    return players.map(p => this.joinResponse(roomCode, p.id, p.sessionId));
+  }
+
+  startOnlineMatch(roomCode: string): void {
+    const room = this.rooms.get(roomCode);
+    if (!room || room.state.roomMode !== "online_quick_match" || room.state.status !== "lobby") return;
+    // Disconnected humans retain their original seat under the existing temporary
+    // bot control. Never start a table with no connected human participants.
+    if (!room.state.players.some(p => !p.isBot && p.connected)) return;
+    if (room.state.players.length !== ONLINE_QUICK_MATCH_PLAYER_COUNT) return;
+    this.commitState(roomCode, startRound(room.state));
+  }
+
+  abortOnlineMatch(roomCodeInput: string): boolean {
+    const roomCode = normalizeRoomCode(roomCodeInput);
+    const room = this.rooms.get(roomCode);
+    if (!room || room.state.roomMode !== "online_quick_match" || room.state.status !== "lobby") return false;
+    this.closeRoom(roomCode, {
+      roomCode,
+      reason: "abandoned",
+      message: "The online match closed because it could not start. Please try again."
+    });
+    return true;
   }
 
   playWithBots(payload: PlayWithBotsPayload): RoomJoinResponse {
@@ -478,6 +534,8 @@ export class RoomManager {
       roomCode,
       participantId
     });
+    const room = this.rooms.get(roomCode);
+    if (room?.state.roomMode === "online_quick_match" && (room.state.onlineStartsAt ?? Infinity) <= Date.now()) this.startOnlineMatch(roomCode);
   }
 
   disconnectSocket(socketId: string): string | undefined {
@@ -655,6 +713,7 @@ export class RoomManager {
 
   addBot(payload: AddBotPayload, actorId: string): BasicResponse {
     const room = this.rooms.get(normalizeRoomCode(payload.roomCode));
+    if (room?.state.roomMode === "online_quick_match") return { ok: false, error: "Online seats are managed by matchmaking." };
     if (!room) {
       return { ok: false, error: "Room not found." };
     }
@@ -709,6 +768,7 @@ export class RoomManager {
   startGame(roomCodeInput: string, actorId: string): BasicResponse {
     const roomCode = normalizeRoomCode(roomCodeInput);
     const room = this.rooms.get(roomCode);
+    if (room?.state.roomMode === "online_quick_match") return { ok: false, error: "Online matches start automatically." };
     if (!room) {
       return { ok: false, error: "Room not found." };
     }
@@ -827,6 +887,14 @@ export class RoomManager {
     if (!everyoneAccepted) {
       room.state.updatedAt = now;
       this.commitExisting(roomCode);
+      return { ok: true };
+    }
+
+    if (room.state.roomMode === "online_quick_match" && room.state.players.length < ONLINE_QUICK_MATCH_PLAYER_COUNT && this.onlineRematch) {
+      rematch.expiresAt = now + REMATCH_RESPONSE_MS;
+      this.clearCleanupTimer(room);
+      this.commitExisting(roomCode);
+      this.onlineRematch(roomCode);
       return { ok: true };
     }
 
@@ -965,6 +1033,7 @@ export class RoomManager {
 
   updateSettings(payload: SettingsPayload, actorId: string): BasicResponse {
     const room = this.rooms.get(normalizeRoomCode(payload.roomCode));
+    if (room?.state.roomMode === "online_quick_match") return { ok: false, error: "Online Match uses fixed four-player settings." };
     if (!room) {
       return { ok: false, error: "Room not found." };
     }
@@ -1075,6 +1144,23 @@ export class RoomManager {
     }
 
     const quitterName = player.username;
+    if (room.state.roomMode === "online_quick_match" && room.state.status !== "game_over") {
+      // A full quit releases the account but retains the cards and seat for a bot.
+      player.isBot = true;
+      player.accountType = "bot";
+      player.profileId = undefined;
+      player.sessionId = undefined;
+      player.username = `${quitterName.replace(/ Bot$/, "")} Bot`;
+      player.botDifficulty = "normal";
+      player.connected = true;
+      player.controlState = "human";
+      player.connectionState = "online";
+      player.reconnectDeadline = undefined;
+      this.removeSocketSeatsForParticipant(roomCode, actorId);
+      if (room.state.hostId === actorId) room.state.hostId = room.state.players.find(p => !p.isBot)?.id ?? actorId;
+      this.commitExisting(roomCode);
+      return { ok: true };
+    }
     room.state.players.splice(playerIndex, 1);
     room.state.escapeOrder = room.state.escapeOrder.filter((playerId) => playerId !== actorId);
     room.state.timedOutPlayerIds = (room.state.timedOutPlayerIds ?? []).filter((playerId) => playerId !== actorId);
@@ -1404,6 +1490,7 @@ export class RoomManager {
         }
 
         latest.state.lastTrick = undefined;
+        if (latest.state.status === "playing") this.resetTurnClock(latest.state, Date.now());
         latest.state.updatedAt = Date.now();
         this.commitExisting(roomCode);
       }, clearDelay);
@@ -1801,8 +1888,9 @@ export class RoomManager {
   }
 
   private resetTurnClock(state: GameState, now: number): void {
-    state.turnStartedAt = now;
-    state.turnDeadline = now + state.settings.turnSeconds * 1000;
+    const startAt = Math.max(now, state.dealEndsAt ?? 0, state.winCelebration?.endsAt ?? 0, state.lastTrick ? state.lastTrick.resolvedAt + TRICK_REVEAL_MS : 0);
+    state.turnStartedAt = startAt;
+    state.turnDeadline = startAt + state.settings.turnSeconds * 1000;
     state.turnEndsAt = state.turnDeadline;
     state.turnId = createId("turn");
   }

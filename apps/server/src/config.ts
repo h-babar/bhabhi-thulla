@@ -34,6 +34,10 @@ function listFromEnv(name: string, fallback: string[] = []): string[] {
 }
 
 export const config = {
+  matchmaking: {
+    botFillDelayMs: Math.max(1_000, numberFromEnv("ONLINE_BOT_FILL_DELAY_MS", 10_000)),
+    countdownMs: Math.max(0, numberFromEnv("ONLINE_MATCH_COUNTDOWN_MS", 2_500))
+  },
   port: numberFromEnv("PORT", 4000),
   clientOrigins: originsFromEnv(),
   sqlitePath: resolve(process.env.SQLITE_PATH ?? "./data/bhabhi-thulla.sqlite"),

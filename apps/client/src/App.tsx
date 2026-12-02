@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { GameTable } from "./components/GameTable.js";
 import { HomeScreen } from "./components/HomeScreen.js";
 import { MatchLaunchOverlay } from "./components/MatchLaunchOverlay.js";
+import { OnlineMatchmaking } from "./components/OnlineMatchmaking.js";
 import { TournamentsPage } from "./components/engagement/TournamentsPage.js";
 import { MatchResultModal } from "./components/results/MatchResultModal.js";
 import { useGameStore } from "./store/gameStore.js";
@@ -215,6 +216,7 @@ export function App() {
       />
 
       <MatchLaunchOverlay />
+      <OnlineMatchmaking />
 
       <AnimatePresence>
         {networkSecondsLeft !== undefined && screen === "room" ? (

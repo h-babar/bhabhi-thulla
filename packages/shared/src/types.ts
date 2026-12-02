@@ -21,7 +21,7 @@ export type GameStatus = "lobby" | "playing" | "round_over" | "game_over";
 
 export type FunMode = "classic" | "turbo" | "marathon" | "reverse";
 
-export type RoomMode = "private" | "quick" | "bots" | "tournament";
+export type RoomMode = "private" | "quick" | "bots" | "tournament" | "online_quick_match";
 
 export type RoomVisibility = "private" | "public";
 
@@ -207,6 +207,7 @@ export interface GameState {
   roomCode: string;
   matchId: string;
   roomMode?: RoomMode;
+  onlineStartsAt?: number;
   hostId: string;
   status: GameStatus;
   settings: GameSettings;

@@ -419,6 +419,7 @@ export class FriendsService {
 
   private presenceCandidate(socketId: string): PresenceCandidate {
     if (this.awaySockets.has(socketId)) return { status: "away", activity: "Away" };
+    if (this.matchmakingStatus(socketId)) return { status: "online", activity: "Searching for Match" };
     const room = this.roomForSocket(socketId);
     if (!room) return { status: "online", activity: "Available to Play" };
     if (room.roomMode === "tournament") return { status: "in_tournament", activity: "Playing Tournament", room };
@@ -436,6 +437,9 @@ export class FriendsService {
     const seat = this.roomManager.getSocketSeat(socketId);
     return seat ? this.roomManager.getSocialRoomInfo(seat.roomCode) : undefined;
   }
+
+  private matchmakingStatus: (socketId: string) => boolean = () => false;
+  setMatchmakingStatusProvider(provider: (socketId: string) => boolean): void { this.matchmakingStatus = provider; }
 
   private roomForUser(userId: string): SocialRoomInfo | undefined {
     for (const socketId of this.userSockets.get(userId) ?? []) {
@@ -557,6 +561,7 @@ function presenceWeight(status: FriendPresence["status"]): number {
 }
 
 function formatMode(mode: SocialRoomInfo["roomMode"]): string {
+  if (mode === "online_quick_match") return "Online Match";
   if (!mode || mode === "quick") return "Classic";
   return mode.charAt(0).toUpperCase() + mode.slice(1);
 }

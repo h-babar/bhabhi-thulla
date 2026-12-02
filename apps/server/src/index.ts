@@ -18,6 +18,8 @@ import { RoomManager, normalizeRoomCode } from "./roomManager.js";
 import { VoiceSignalingService } from "./voiceSignaling.js";
 import { FriendsService } from "./friendsService.js";
 import { PushNotificationService } from "./pushNotifications.js";
+import { MatchmakingService } from "./matchmaking.js";
+import { installMatchmakingSocket } from "./matchmakingSockets.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -67,6 +69,18 @@ app.use(
     credentials: true
   })
 );
+const matchmaking = new MatchmakingService(roomManager, {
+  ...config.matchmaking,
+  connected: id => Boolean(io.sockets.sockets.get(id)?.connected),
+  update: (id, payload) => { io.to(id).emit("matchmaking:update", payload); friendsService.refreshAllPresence(); },
+  found: (id, payload) => io.to(id).emit("matchmaking:found", payload),
+  error: (id, requestId, error) => io.to(id).emit("matchmaking:error", { requestId, error }),
+  attach: (id, roomCode, playerId) => attachIfJoined(id, roomCode, playerId),
+  rematch: (id, roomCode, requestId) => io.to(id).emit("matchmaking:rematch", { roomCode, requestId }),
+  log: (event, details) => console.info(`[matchmaking] ${event}`, details)
+});
+friendsService.setMatchmakingStatusProvider(id => matchmaking.isSearching(id));
+roomManager.setOnlineRematchHandler(code => matchmaking.requeueRematch(code));
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
 app.use(morgan(config.nodeEnv === "production" ? "combined" : "dev"));
@@ -91,6 +105,7 @@ app.get("/api/history", (_request, response) => {
 app.use("/api", createProfileRouter(db));
 
 io.on("connection", (socket) => {
+  installMatchmakingSocket(socket, matchmaking, db);
   const withGameError = <T extends { ok: boolean; error?: string }>(response: T): T => {
     if (!response.ok) {
       socket.emit("gameError", response.error ?? "Action failed.");
@@ -103,7 +118,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("room:quickPlay", async (payload, ack) => {
-    await handlePlayerEntry(payload, ack, (trusted) => roomManager.quickPlay({ ...payload, ...trusted }));
+    ack({ ok: false, error: "Update your app to use real-time Online Match matchmaking." });
   });
 
   socket.on("room:playWithBots", async (payload, ack) => {
@@ -137,7 +152,15 @@ io.on("connection", (socket) => {
     legacy = false
   ): Promise<void> {
     try {
+      if (matchmaking.isSearching(socket.id)) throw new Error("Cancel matchmaking before joining another room.");
       const trusted = await trustedPlayerPayload(db, payload);
+      if (!socket.connected) return;
+      if (matchmaking.isSearching(socket.id)) throw new Error("Cancel matchmaking before joining another room.");
+      const active = roomManager.findActiveGame(trusted.profileId, trusted.sessionId);
+      if (active && roomManager.getPublicState(active.roomCode)?.roomMode === "online_quick_match"
+        && (!("roomCode" in payload) || normalizeRoomCode(String(payload.roomCode)) !== active.roomCode)) {
+        throw new Error("Finish or leave your current Online Match before joining another room.");
+      }
       const result = action(trusted);
       attachIfJoined(socket.id, result.roomCode, result.playerId);
       ack(legacy ? withGameError(result) : result);
@@ -500,7 +523,8 @@ io.on("connection", (socket) => {
 });
 
 httpServer.listen(config.port, () => {
-  console.log(`Bhabhi Thulla API listening on http://localhost:${config.port}`);
+  const address = httpServer.address();
+  console.log(`Bhabhi Thulla API listening on http://localhost:${typeof address === "object" && address ? address.port : config.port}`);
   console.log(`Allowed client origins: ${config.clientOrigins.join(", ")}`);
 });
 
@@ -626,6 +650,7 @@ function emitRoomList(): void {
 }
 
 function shutdown(): void {
+  matchmaking.dispose();
   db.close();
   httpServer.close(() => {
     process.exit(0);

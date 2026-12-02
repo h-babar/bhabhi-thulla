@@ -50,6 +50,7 @@ const modeLabels: Record<PublicGameState["settings"]["funMode"], string> = {
 };
 
 const roomLabels: Record<NonNullable<PublicGameState["roomMode"]>, string> = {
+  online_quick_match: "Online Match",
   private: "Private Room",
   quick: "Quick Match",
   bots: "Bot Table",

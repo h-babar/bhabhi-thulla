@@ -28,6 +28,7 @@
     "@types/express": "^5.0.1",
     "@types/morgan": "^1.9.9",
     "@types/node": "^24.0.3",
+    "socket.io-client": "4.8.3",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3"
   }

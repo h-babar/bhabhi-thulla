@@ -816,7 +816,7 @@ export class GameDatabase {
     if (state.bhabhiId && !positions.includes(state.bhabhiId)) positions.push(state.bhabhiId);
 
     for (const player of state.players) {
-      if (player.accountType !== "registered" || !player.profileId) continue;
+      if (player.isBot || player.accountType !== "registered" || !player.profileId) continue;
       const won = player.id === state.championId || (!state.championId && player.id !== state.bhabhiId);
       const tricksWon = state.history.filter(
         (event) => event.playerId === player.id && event.type === "play" && event.message.toLowerCase().includes("cleared")

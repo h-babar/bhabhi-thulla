@@ -1,4 +1,6 @@
 export * from "./bots.js";
+export * from "./matchmaking.js";
+export * from "./matchmakingClient.js";
 export * from "./avatar.js";
 export * from "./constants.js";
 export * from "./deck.js";

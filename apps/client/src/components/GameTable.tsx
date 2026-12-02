@@ -1,6 +1,7 @@
 import {
   DEAL_ANIMATION_MS,
   TRICK_REVEAL_MS,
+  TRICK_REVIEW_MS,
   SUIT_LABELS,
   isCardPlayableForState,
   rankSortValue,
@@ -1453,7 +1454,7 @@ function TrickTable({
     }
 
     setCleaningTrickId(undefined);
-    const timeout = window.setTimeout(() => setCleaningTrickId(state.lastTrick?.id), 3000);
+    const timeout = window.setTimeout(() => setCleaningTrickId(state.lastTrick?.id), Math.max(0, state.lastTrick.resolvedAt + TRICK_REVIEW_MS - Date.now()));
     return () => window.clearTimeout(timeout);
   }, [showingResult, state.lastTrick?.id]);
 

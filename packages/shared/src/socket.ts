@@ -14,6 +14,7 @@ import type {
   VoiceParticipantState
 } from "./types.js";
 import type { AccountType, ProfileImageVisibility } from "./profile.js";
+import type { MatchmakingJoinPayload, MatchmakingUpdate, MatchmakingFound, MatchmakingResponse } from "./matchmaking.js";
 import type {
   FriendActionResponse,
   FriendInviteActionPayload,
@@ -247,6 +248,10 @@ export interface ThullaEventPayload {
 }
 
 export interface ServerToClientEvents {
+  "matchmaking:rematch": (payload: { roomCode: string; requestId: string }) => void;
+  "matchmaking:update": (payload: MatchmakingUpdate) => void;
+  "matchmaking:found": (payload: MatchmakingFound) => void;
+  "matchmaking:error": (payload: { requestId: string; error: string }) => void;
   "room:state": (state: PublicGameState) => void;
   "room:error": (message: string) => void;
   "room:closed": (payload: RoomClosedPayload) => void;
@@ -277,6 +282,8 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
+  "matchmaking:join": (payload: MatchmakingJoinPayload, ack: (response: MatchmakingResponse) => void) => void;
+  "matchmaking:leave": (payload: { requestId: string; ticketId?: string }, ack: (response: MatchmakingResponse) => void) => void;
   "room:create": (payload: CreateRoomPayload, ack: (response: RoomJoinResponse) => void) => void;
   "room:join": (payload: JoinRoomPayload, ack: (response: RoomJoinResponse) => void) => void;
   "room:quickPlay": (payload: QuickPlayPayload, ack: (response: RoomJoinResponse) => void) => void;

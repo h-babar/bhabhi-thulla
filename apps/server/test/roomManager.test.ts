@@ -5,6 +5,8 @@ import {
   chooseBotMove,
   createGameState,
   createPlayer,
+  TRICK_REVIEW_MS,
+  TRICK_REVEAL_MS,
   type Card,
   type GameState,
   type TournamentState
@@ -250,6 +252,101 @@ test("temporary bot moves preserve the human seat control and reliability state"
   assert.equal(updated.connectionState, "afk");
   assert.equal(updated.consecutiveTimeouts, 2);
   assert.equal(updated.username, "Ali");
+});
+
+test("explicit Auto Play stays enabled through repeated turns and trick cleanup", () => {
+  let state = makeTimeoutState();
+  const human = state.players[0]!;
+  const bot = state.players[1]!;
+  human.hand = (["2", "4", "6", "8", "J", "K"] as Card["rank"][]).map((rank) => ({ id: `human-${rank}`, rank, suit: "hearts" }));
+  bot.hand = (["3", "5", "7", "9", "10", "Q"] as Card["rank"][]).map((rank) => ({ id: `bot-${rank}`, rank, suit: "hearts" }));
+  human.autoPlayEnabled = true;
+  human.controlState = "auto-play";
+  state.trick = [];
+  state.leadSuit = undefined;
+  state.trickLeaderId = undefined;
+  let automatedTurns = 0;
+  let now = Date.now();
+
+  for (let turn = 0; turn < 8; turn += 1) {
+    now = Math.max(now + 100, (state.lastTrick?.resolvedAt ?? 0) + TRICK_REVEAL_MS + 100);
+    const actor = state.players.find((player) => player.id === state.activePlayerId)!;
+    const move = chooseBotMove(state, actor.id, "normal");
+    state = actor.isBot ? applyMove(state, actor.id, move, now) : applyTemporaryBotMove(state, actor.id, move, now);
+    if (!actor.isBot) automatedTurns += 1;
+    const controlled = state.players.find((player) => player.id === human.id)!;
+    assert.equal(controlled.autoPlayEnabled, true);
+    assert.equal(controlled.controlState, "auto-play");
+    assert.equal(controlled.reliability.turnTimeouts, 0);
+  }
+  assert.equal(automatedTurns, 4);
+});
+
+test("Take Control cancels a scheduled Auto Play move", async () => {
+  const db = new FakeDatabase();
+  const manager = new RoomManager(db, () => undefined, () => undefined, { botActionDelayMs: 250, reconnectGraceMs: 1 });
+  const created = manager.createRoom({ username: "Human", avatar: "Aero" });
+  const state = db.snapshots.at(-1)!;
+  const human = state.players[0]!;
+  human.hand = [{ id: "manual-card", rank: "4", suit: "hearts" }, { id: "spare", rank: "7", suit: "clubs" }];
+  state.players.push(createPlayer({ id: "opponent", username: "Opponent", avatar: "Aero", isBot: true }));
+  state.players[1]!.hand = [{ id: "bot-card", rank: "6", suit: "hearts" }, { id: "bot-spare", rank: "8", suit: "clubs" }];
+  state.status = "playing";
+  state.activePlayerId = human.id;
+  state.turnId = "take-control-turn";
+  state.turnDeadline = Date.now() + 10_000;
+
+  try {
+    assert.equal(manager.setAutoPlay(created.roomCode!, human.id, true).ok, true);
+    assert.equal(manager.takeControl(created.roomCode!, human.id, state.turnId).ok, true);
+    await wait(320);
+    const resumed = manager.getPublicState(created.roomCode!, human.id)!;
+    const player = resumed.players.find((candidate) => candidate.id === human.id)!;
+    assert.equal(player.autoPlayEnabled, false);
+    assert.equal(player.controlState, "human");
+    assert.equal(player.handCount, 2);
+    assert.equal(resumed.trick.length, 0);
+  } finally {
+    manager.quitRoom(created.roomCode!, "opponent", false);
+    manager.quitRoom(created.roomCode!, human.id, false);
+    await wait(15);
+  }
+});
+
+test("a resolved trick reserves four seconds to review and a full turn after cleanup", () => {
+  const state = makeTimeoutState();
+  const now = Date.now();
+  const resolved = applyMove(state, "human", { type: "play", cardIds: ["high"] }, now);
+  assert.equal(TRICK_REVIEW_MS, 4_000);
+  assert.equal(resolved.lastTrick?.plays.length, 2);
+  assert.equal(resolved.turnStartedAt, now + TRICK_REVEAL_MS);
+  assert.equal(resolved.turnDeadline! - resolved.turnStartedAt!, state.settings.turnSeconds * 1_000);
+  const move = chooseBotMove(resolved, resolved.activePlayerId!, "normal");
+  assert.throws(() => applyMove(resolved, resolved.activePlayerId!, move, now + TRICK_REVIEW_MS), /trick|table|clearing/i);
+  assert.doesNotThrow(() => applyMove(resolved, resolved.activePlayerId!, move, resolved.turnStartedAt!));
+});
+
+test("Take Control during cleanup preserves the next player's full turn timer", async () => {
+  const db = new FakeDatabase();
+  const manager = new RoomManager(db, () => undefined, () => undefined, { reconnectGraceMs: 1 });
+  const created = manager.createRoom({ username: "Human", avatar: "Aero" });
+  const room = db.snapshots.at(-1)!;
+  const fixture = makeTimeoutState();
+  fixture.players[0]!.id = created.playerId!;
+  fixture.activePlayerId = created.playerId;
+  const now = Date.now();
+  const resolved = applyMove(fixture, created.playerId!, { type: "play", cardIds: ["high"] }, now);
+  Object.assign(room, resolved, { roomCode: created.roomCode, hostId: created.playerId });
+  try {
+    assert.equal(manager.takeControl(created.roomCode!, created.playerId!).ok, true);
+    const resumed = manager.getPublicState(created.roomCode!, created.playerId!)!;
+    assert.equal(resumed.turnStartedAt, now + TRICK_REVEAL_MS);
+    assert.equal(resumed.turnDeadline! - resumed.turnStartedAt!, fixture.settings.turnSeconds * 1_000);
+  } finally {
+    manager.quitRoom(created.roomCode!, "bot", false);
+    manager.quitRoom(created.roomCode!, created.playerId!, false);
+    await wait(15);
+  }
 });
 
 test("completed matches receive a short cleanup window", () => {
@@ -554,6 +651,41 @@ test("quick play is a single-hand match with a compact HUD", async () => {
   const quickState = manager.getPublicState(created.roomCode!, created.playerId!);
   assert.equal(quickState?.roomMode, "quick");
   assert.equal(quickState?.settings.targetScore, 1);
+  manager.quitRoom(created.roomCode!, created.playerId!, false);
+  await wait(25);
+  assert.equal(manager.getPublicState(created.roomCode!), undefined);
+});
+
+test("the Practice bot-table path starts an isolated two-player easy game", async () => {
+  const db = new FakeDatabase();
+  const manager = new RoomManager(
+    db,
+    () => undefined,
+    () => undefined,
+    { reconnectGraceMs: 10, matchResultsMs: 10, botActionDelayMs: 60_000 }
+  );
+  const created = manager.playWithBots({
+    username: "Practice Player",
+    avatar: "Aero",
+    identityId: "practice-player",
+    sessionId: "practice-session",
+    difficulty: "easy",
+    botCount: 1,
+    settings: { maxPlayers: 2, targetScore: 1, turnSeconds: 30 }
+  });
+
+  assert.equal(created.ok, true, created.error);
+  const state = manager.getPublicState(created.roomCode!, created.playerId!)!;
+  assert.equal(state.roomMode, "bots");
+  assert.equal(state.status, "playing");
+  assert.equal(state.players.length, 2);
+  assert.equal(state.settings.maxPlayers, 2);
+  assert.equal(state.settings.turnSeconds, 30);
+  assert.equal(state.players.filter((player) => player.isBot).length, 1);
+  assert.equal(state.players.find((player) => player.isBot)?.botDifficulty, "easy");
+  assert.equal(state.players.filter((player) => player.hand !== undefined).length, 1);
+  assert.equal(state.players.find((player) => player.isYou)?.hand?.length, 26);
+
   manager.quitRoom(created.roomCode!, created.playerId!, false);
   await wait(25);
   assert.equal(manager.getPublicState(created.roomCode!), undefined);
