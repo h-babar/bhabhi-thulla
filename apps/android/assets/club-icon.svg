@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="emerald" x2="0" y2="1"><stop stop-color="#12312A"/><stop offset="1" stop-color="#061713"/></linearGradient><linearGradient id="gold" x2="0" y2="1"><stop stop-color="#F3DDAE"/><stop offset="1" stop-color="#C29D5F"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="220" fill="url(#emerald)"/>
+  <rect x="78" y="78" width="868" height="868" rx="200" fill="none" stroke="#D9B878" stroke-opacity=".35" stroke-width="3"/>
+  <path transform="translate(0 72)" d="M512 228C484 305 357 338 331 414C280 534 401 599 477 532C475 596 455 629 427 650H597C569 629 549 596 547 532C623 599 744 534 693 414C667 338 540 305 512 228Z" fill="url(#gold)"/>
+  <text x="512" y="548" text-anchor="middle" font-family="Arial,sans-serif" font-size="62" font-weight="700" fill="#14352D">BT</text>
+</svg>
