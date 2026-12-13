@@ -139,7 +139,7 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
       if (!tracks.length && event.track) tracks.push(event.track as RemoteTrack);
       remoteStreamsRef.current.set(remoteId, streams);
       remoteTracksRef.current.set(remoteId, tracks);
-      const shouldMute = mutedRemoteIdsRef.current.has(remoteId);
+      const shouldMute = useVoiceOptions.getState().muteOthers || mutedRemoteIdsRef.current.has(remoteId);
       for (const track of tracks) {track.enabled = !shouldMute;track._setVolume?.(volumeRef.current);}
       setError(undefined);
       setStatus((current) => current === "muted" ? current : "connected");
@@ -263,21 +263,18 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
     const nextMuted = !mutedRemoteIdsRef.current.has(remoteId);
     if (nextMuted) mutedRemoteIdsRef.current.add(remoteId);
     else mutedRemoteIdsRef.current.delete(remoteId);
-    for (const track of remoteTracksRef.current.get(remoteId) ?? []) track.enabled = !nextMuted;
+    for (const track of remoteTracksRef.current.get(remoteId) ?? []) track.enabled = !useVoiceOptions.getState().muteOthers && !nextMuted;
     setMutedRemoteIds([...mutedRemoteIdsRef.current]);
   }, []);
 
-  const muteAll = useCallback(() => {
-    const remoteIds = participants
-      .filter((participant) => participant.playerId !== playerId)
-      .map((participant) => participant.playerId);
-    const shouldMute = remoteIds.some((id) => !mutedRemoteIdsRef.current.has(id));
-    mutedRemoteIdsRef.current = shouldMute ? new Set(remoteIds) : new Set();
-    for (const [remoteId, tracks] of remoteTracksRef.current) {
-      for (const track of tracks) track.enabled = !mutedRemoteIdsRef.current.has(remoteId);
+  useEffect(()=>{
+    for (const [id, tracks] of remoteTracksRef.current) {
+      for (const track of tracks) track.enabled = !options.muteOthers && !mutedRemoteIdsRef.current.has(id);
     }
-    setMutedRemoteIds([...mutedRemoteIdsRef.current]);
-  }, [participants, playerId]);
+  },[options.muteOthers]);
+  const muteAll = useCallback(()=>{
+    useVoiceOptions.setState(s=>({muteOthers:!s.muteOthers}));
+  },[]);
 
   useEffect(() => {
     const offer = async (payload: any) => {

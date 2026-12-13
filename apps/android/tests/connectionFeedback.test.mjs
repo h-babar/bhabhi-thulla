@@ -87,7 +87,7 @@ function loadStore({ respond, identity, rules = {}, clock = { setTimeout, clearT
   }, { filename: "gameStore.test.cjs" });
   const store = module.exports.useNativeGameStore;
   assert.equal(module.exports.getNativeSocket(), socket);
-  return { store, socket, manager, storage, emissions, mountOfflineDeal: module.exports.mountOfflineDeal, applyJoinResponse: module.exports.applyJoinResponse };
+  return { store, socket, manager, storage, emissions, returnToTable:module.exports.returnToTable, mountOfflineDeal: module.exports.mountOfflineDeal, applyJoinResponse: module.exports.applyJoinResponse };
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -493,4 +493,19 @@ test("a live pickup snapshot can deliver a missing Thulla and the socket echo do
   assert.equal(impact.receiverPlayerId,"me");
   app.socket.server("game:thulla", {...impact,eventId:"echo"});
   assert.equal(app.store.getState().lastThulla,impact);
+});
+
+test("Home reclaims the current bot seat without trying to create or enter another match",async()=>{
+  const app=protectedTable();
+  await app.store.getState().quitMatch(true);
+  assert.ok(await app.returnToTable(app.snapshot.roomCode.toLowerCase()));
+  assert.deepEqual(app.emissions.map(e=>e.event),["room:quit","room:reclaimSeat"]);
+  assert.equal(app.store.getState().awaySeat,undefined);
+});
+test("rejoining after a restart sends the exact room code before reclaiming",async()=>{
+  const app=protectedTable();
+  app.store.setState({activeRoomCode:undefined,roomState:null});
+  assert.ok(await app.returnToTable(app.snapshot.roomCode));
+  assert.deepEqual(app.emissions.map(e=>e.event),["room:join","room:reclaimSeat"]);
+  assert.ok(app.emissions.every(e=>e.payload.roomCode===app.snapshot.roomCode));
 });

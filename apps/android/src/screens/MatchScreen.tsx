@@ -125,6 +125,7 @@ export function MatchScreen() {
 
   const tablePhase = useTablePhase(state);
   const preferences = profile?.preferences ?? guest?.preferences;
+  const muted=useVoiceOptions(s=>s.muteOthers);
   const pushToTalk=useVoiceOptions(s=>s.pushToTalk);
   const voiceAllowed=Boolean(state?.settings.voiceEnabled && preferences?.voiceEnabled!==false);
   const voice = useNativeVoice(state?.roomCode, playerId, voiceAllowed,preferences?.voiceVolume);
@@ -334,6 +335,8 @@ export function MatchScreen() {
         <View style={[styles.quickMenu, { backgroundColor: sceneControls.base[2], borderColor: sceneControls.border, right: insets.right + 10, top: insets.top + (compact ? 54 : 72), maxHeight: height - insets.top - insets.bottom - (compact ? 66 : 84) }]}>
           <View style={styles.menuHeading}><MaterialCommunityIcons name="crown-outline" size={15} color={colors.goldBright} /><Text style={styles.menuHeadingText}>TABLE COMMANDS</Text></View>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 4 }}>
+          {voiceAllowed && !localMatch && <QuickMenuRow icon={muted?"volume-high":"volume-off"} label={muted?"Restore voices":"Mute other players"} onPress={voice.muteAll}/>}
+          {voice.participants.filter(p=>p.playerId!==playerId && !muted).map(p=><QuickMenuRow key={p.playerId} icon={voice.mutedRemoteIds.includes(p.playerId)?"volume-off":"volume-high"} label={(voice.mutedRemoteIds.includes(p.playerId)?"Unmute ":"Mute ")+p.displayName} onPress={()=>voice.muteParticipant(p.playerId)}/>)}
           <QuickMenuRow icon="book-open-variant" label="Rules" onPress={() => { setMenuOpen(false); router.push("/rules" as never); }} />
           {activeEvent && <QuickMenuRow icon="flag-checkered" label="Event journey" onPress={() => { setMenuOpen(false); router.push(`/event/${activeEvent.eventId}` as never); }} />}
           <QuickMenuRow icon="palette-outline" label="Table experience" onPress={() => { setThemeOpen("table"); setMenuOpen(false); }} />
@@ -385,7 +388,7 @@ export function MatchScreen() {
           <Pressable style={[styles.chatPanel, { paddingBottom: insets.bottom + 12 }]} onPress={() => undefined}>
             <View style={styles.chatHeader}><View><Text style={styles.microLabel}>TABLE CHAT</Text><Text style={styles.chatTitle}>Friends at the table</Text></View><Pressable onPress={() => setChatOpen(false)} style={styles.closeButton}><MaterialCommunityIcons name="close" size={22} color={colors.ivory} /></Pressable></View>
             <View style={styles.reactions}>{["👍", "🔥", "😮", "😂", "🎯", "🎉"].map((emoji) => <Pressable key={emoji} onPress={() => void sendReaction(emoji)} style={styles.reaction}><Text style={styles.reactionText}>{emoji}</Text></Pressable>)}</View>
-            {voice.status !== "off" && <View style={styles.voicePanel}><View style={styles.voicePanelHead}><View><Text style={styles.microLabel}>LIVE VOICE</Text><Text style={styles.voiceStatus}>{voice.status === "muted" ? "Your microphone is muted" : `${voice.participants.length} connected`}</Text></View><Pressable onPress={voice.muteAll} style={styles.voiceAll}><MaterialCommunityIcons name="volume-mute" size={18} color={colors.ivory} /><Text style={styles.voiceAllText}>MUTE ALL</Text></Pressable></View></View>}
+            {voice.status !== "off" && <View style={styles.voicePanel}><View style={styles.voicePanelHead}><View><Text style={styles.microLabel}>LIVE VOICE</Text><Text style={styles.voiceStatus}>{voice.status === "muted" ? "Your microphone is muted" : `${voice.participants.length} connected`}</Text></View><Pressable onPress={voice.muteAll} style={styles.voiceAll}><MaterialCommunityIcons name="volume-mute" size={18} color={colors.ivory} /><Text style={styles.voiceAllText}>{muted?"RESTORE":"MUTE ALL"}</Text></Pressable></View></View>}
             <ScrollView style={styles.messages} contentContainerStyle={styles.messageContent}>{state.chatMessages.length ? state.chatMessages.map((message) => <View key={message.id} style={styles.message}><Text style={styles.messageName}>{message.username}</Text><Text style={styles.messageBody}>{message.body}</Text></View>) : <Text style={styles.noMessages}>Chat is ready. Say hello.</Text>}</ScrollView>
             <View style={styles.composer}><TextInput maxLength={180} onChangeText={setChatBody} placeholder="Message the table" placeholderTextColor="#78857f" style={styles.composerInput} value={chatBody} /><Pressable onPress={() => { const body = chatBody.trim(); if (!body) return; setChatBody(""); void sendChat(body); }} style={styles.send}><MaterialCommunityIcons name="send" size={21} color={colors.ink} /></Pressable></View>
           </Pressable>

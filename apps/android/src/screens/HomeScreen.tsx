@@ -88,7 +88,7 @@ export function HomeScreen() {
 
   const startOnline = async () => {
     if(tables.length>=2) await refreshTables();
-    if(useTables.getState().games.length>=2) return Alert.alert("Two matches in progress","Please rejoin and complete one of your matches, or wait until a match finishes.");
+    if(useTables.getState().games.length>=2) return useNativeGameStore.setState({error:"Two matches in progress. Rejoin either table or wait for one to finish before starting a third."});
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push("/online-match" as never);
   };
@@ -97,7 +97,7 @@ export function HomeScreen() {
     if (home.offline) return;
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const ok = code ? await returnToTable(code).catch(()=>false) : await home.rejoinActiveGame();
-    if (!ok) { void refreshTables(); Alert.alert("Could not rejoin",useNativeGameStore.getState().error ?? "Check your connection and try again.");return; }
+    if (!ok) { void refreshTables(); if(!useNativeGameStore.getState().error) useNativeGameStore.setState({error:"Could not rejoin. Check your connection and try again."}); return; }
     const recovered = useNativeGameStore.getState().roomState;
     router.push(recovered?.status === "lobby" ? "/lobby" : "/match");
   };
@@ -120,18 +120,18 @@ export function HomeScreen() {
     if (amount && hapticsEnabled) await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
-  const joinPrivate = async () => {
-    const code = roomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const joinPrivate = async (input=roomCode) => {
+    const code = input.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (code.length !== 6) {
-      Alert.alert("Check the room code", "Enter the six-character code shared by the host.");
+      useNativeGameStore.setState({error:"Enter the six-character code shared by the host."});
       return;
     }
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const ok = await home.joinRoom(code);
+    const ok = tables.some(g=>g.roomCode===code) ? await returnToTable(code) : await home.joinRoom(code);
     if (ok) {
       setPrivateOpen(false);
       setRoomCode("");
-      router.push("/lobby");
+      router.push(useNativeGameStore.getState().roomState?.status==="playing"?"/match":"/lobby");
     }
   };
 
@@ -256,10 +256,10 @@ export function HomeScreen() {
         </View>
       )}
 
-      {!incomingInvite && (home.gameError || home.notice || home.connectionMessage) && (
+      {!privateOpen && !incomingInvite && (home.gameError || home.notice || home.connectionMessage) && (
         <Pressable accessibilityLabel="Dismiss connection message" onPress={home.clearMessage} style={[styles.notice, home.gameError && styles.noticeError]}>
           <MaterialCommunityIcons name={home.gameError ? "alert-circle-outline" : "information-outline"} size={17} color={home.gameError ? colors.danger : colors.emeraldSoft} />
-          <Text numberOfLines={2} style={styles.noticeText}>{friendlyError(home.gameError ?? home.notice ?? home.connectionMessage)}</Text>
+          <Text numberOfLines={4} style={styles.noticeText}>{friendlyError(home.gameError ?? home.notice ?? home.connectionMessage)}</Text>
           <MaterialCommunityIcons name="close" size={17} color={colors.ivoryMuted} />
         </Pressable>
       )}
@@ -270,6 +270,7 @@ export function HomeScreen() {
       </ScrollView>
 
       <PrivateTableModal
+        error={home.gameError}
         visible={privateOpen}
         busy={busy}
         offline={home.offline}
@@ -283,7 +284,7 @@ export function HomeScreen() {
         onClose={() => setPrivateOpen(false)}
         onJoin={() => void joinPrivate()}
         onCreate={() => void createPrivate()}
-        onJoinRoom={(code) => { setRoomCode(code); void home.joinRoom(code).then((ok) => { if (ok) { setPrivateOpen(false); router.push("/lobby"); } }); }}
+        onJoinRoom={(code) => {setRoomCode(code);void joinPrivate(code);}}
       />
       <PracticeModal visible={practiceOpen} busy={busy} offline={home.offline} players={players} difficulty={difficulty} onPlayers={setPlayers} onDifficulty={setDifficulty} onClose={() => setPracticeOpen(false)} onStart={() => void startPractice()} />
       <FriendsModal visible={friendsOpen} registered={registered} loading={home.friendsLoading || waitingForFriendRoom} friends={home.onlineFriends} onClose={() => setFriendsOpen(false)} onFriend={actOnFriend} onAll={() => { setFriendsOpen(false); router.push("/(tabs)/social" as never); }} />
@@ -305,12 +306,14 @@ function PrivateTableModal(props: {
   onClose: () => void;
   onJoin: () => void;
   onCreate: () => void;
+  error?:string;
   onJoinRoom: (code: string) => void;
 }) {
   return (
     <Sheet visible={props.visible} onClose={props.onClose}>
       <SheetHeader icon="shield-lock-outline" title="Private table" subtitle="Create a room or join with a code" onClose={props.onClose} />
       {props.offline ? <OfflineMessage /> : <>
+        {!!props.error && <Text accessibilityRole="alert" style={{color:"#ffd094",fontWeight:"700"}}>{friendlyError(props.error)}</Text>}
         <Text style={styles.sheetLabel}>JOIN WITH CODE</Text>
         <View style={styles.joinRow}>
           <TextInput autoCapitalize="characters" autoCorrect={false} maxLength={6} onChangeText={(value) => props.onCode(value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="ABC123" placeholderTextColor="#7B9687" style={styles.codeInput} value={props.roomCode} />

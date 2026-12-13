@@ -1,3 +1,4 @@
+import { useVoiceOptions } from "@/store/voiceOptions";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -16,11 +17,12 @@ interface VoiceDockProps {
 
 export function VoiceDock({ speaking,onTalk,status, enabled, onVoice, onMuteAll, onChat, onSettings }: VoiceDockProps) {
   const scene = useSceneControls();
+  const muted=useVoiceOptions(s=>s.muteOthers);
   return (
     <View style={[styles.root, scene && { backgroundColor: scene.base[2], borderRadius: scene.radius + 5 }]}>
       <ArenaPlate style={StyleSheet.absoluteFill} />
       {enabled && <DockButton icon={status === "muted" ? "microphone-off" : "microphone"} label={onTalk?"HOLD":"VOICE"} onTalk={onTalk} active={speaking} onPress={onVoice} />}
-      {enabled && <DockButton icon="volume-mute" label="MUTE ALL" onPress={onMuteAll} />}
+      {enabled && <DockButton icon={muted?"volume-high":"volume-mute"} label={muted?"RESTORE":"MUTE ALL"} active={muted} onPress={onMuteAll} />}
       <DockButton icon="message-text-outline" label="CHAT" onPress={onChat} />
       <DockButton icon="cog-outline" label="SETTINGS" onPress={onSettings} />
     </View>

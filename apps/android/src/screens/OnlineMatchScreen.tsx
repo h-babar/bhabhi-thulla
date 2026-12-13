@@ -59,14 +59,15 @@ function Searching(){
   const update = search?.update;
   const matched = search?.phase === "matched";
   const failed = search?.phase === "error";
+  const limit=failed && /two matches|two active/i.test(search?.error ?? "");
   const humans = update?.humansFound ?? 0;
   const remaining = search?.found ? Math.max(1, Math.ceil((search.found.startsAt - search.found.serverNow - (now - receivedAt(search.found))) / 1000)) : 0;
   return <AppScreen title="Online Match" eyebrow="YOUR NEXT HAND">
     <TablePreparation />
     <View style={[styles.layout, landscape && styles.layoutWide]}>
       <View style={[styles.main, compact && styles.mainCompact]}>
-        <View style={styles.topLine}><View style={[styles.statusDot, failed && styles.errorDot]} /><Text style={styles.eyebrow}>{matched ? "YOUR TABLE IS READY" : failed ? "LET’S GET YOU RECONNECTED" : "LIVE MATCHMAKING"}</Text>{!failed && !matched && <ActivityIndicator size="small" color={colors.gold} />}</View>
-        <Text style={[styles.title, compact && styles.titleCompact]}>{matched ? "A good hand starts here." : failed ? "A brief interruption." : "Finding your table."}</Text>
+        <View style={styles.topLine}><View style={[styles.statusDot, failed && styles.errorDot]} /><Text style={styles.eyebrow}>{matched ? "YOUR TABLE IS READY" : limit ? "TWO MATCHES IN PROGRESS" : failed ? "LET’S GET YOU RECONNECTED" : "LIVE MATCHMAKING"}</Text>{!failed && !matched && <ActivityIndicator size="small" color={colors.gold} />}</View>
+        <Text style={[styles.title, compact && styles.titleCompact]}>{matched ? "A good hand starts here." : limit ? "Rejoin a table from Home." : failed ? "A brief interruption." : "Finding your table."}</Text>
         <Text style={styles.description}>{search?.error ?? (search?.phase === "connecting" ? "Connecting to the card room…" : matched ? `${humans} real ${humans === 1 ? "player" : "players"} · ${4 - humans} ${4 - humans === 1 ? "bot" : "bots"}` : "Real players first. We’ll fill any empty seats when the search ends.")}</Text>
         <View style={[styles.seats, !landscape && styles.seatsWrap, compact && styles.seatsCompact]}>
           {Array.from({ length: 4 }, (_, index) => {

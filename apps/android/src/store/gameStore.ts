@@ -312,6 +312,7 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     catch (error) { return failOnlineJoin(error); }
   },
   joinRoom: async (roomCode, asSpectator = false) => {
+    if(!asSpectator && get().awaySeat?.game.roomCode===cleanRoomCode(roomCode)) return returnToTable(roomCode);
     onlineRoomGeneration++;
     set({ connectionState: "connecting", connectionMessage: "Joining the room...", error: undefined });
     try { return applyJoinResponse(await emitJoin("room:join", {
@@ -917,7 +918,7 @@ async function reconnectToRoom(roomCode?: string, reportError = false): Promise<
   try {
     const profile = await profilePayload();
     if (!isCurrent()) return false;
-    const response = await emitJoin("player:rejoinActive", profile);
+    const response = await emitJoin("player:rejoinActive", {...profile,targetRoomCode:roomCode});
     if (!isCurrent()) return false;
     if (response.ok) return applyJoinResponse(response);
     if (response.error === "No active game was found for this account." || response.error === "Room not found.") {
@@ -1072,6 +1073,28 @@ export async function listTables(): Promise<ActiveGameResponse> {
   return ackEmit("player:findActiveGame", await profilePayload());
 }
 
-export async function returnToTable(targetRoomCode:string) {
-  return applyJoinResponse(await emitJoin("player:rejoinActive", {...await profilePayload(), targetRoomCode}));
+let returning=false;
+export async function returnToTable(code:string) {
+  const roomCode=cleanRoomCode(code);
+  const store=useNativeGameStore;
+  if(returning || !roomCode) return false;
+  returning=true;
+  try {
+    const current=store.getState();
+    if(current.awaySeat?.game.roomCode===roomCode && current.activeRoomCode===roomCode &&
+       !current.localMatch && getNativeSocket().connected && await current.reclaimSeat()) return true;
+    // Older servers check roomCode before they accept a rejoin request.
+    const joined=await emitJoin("room:join",{...await profilePayload(),roomCode});
+    if(!joined.ok || !joined.state) return applyJoinResponse(joined);
+    if(joined.state.spectators.some(p=>p.isYou && p.replacedPlayerId)){
+      const restored=await ackEmit("room:reclaimSeat",{roomCode});
+      return applyJoinResponse(restored);
+    }
+    if(!joined.state.players.some(p=>p.isYou)) {
+      store.setState({error:"Your seat is no longer available."});
+      return false;
+    }
+    return applyJoinResponse(joined);
+  } catch(error){return failOnlineJoin(error);}
+  finally {returning=false;}
 }
