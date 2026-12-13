@@ -130,7 +130,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("room:join", async (payload, ack) => {
-    await handlePlayerEntry(payload, ack, (trusted) => roomManager.joinRoom({ ...payload, ...trusted }));
+    await handlePlayerEntry(payload, ack, (trusted) => roomManager.joinRoom({ ...payload, ...trusted }), false, false, true);
   });
 
   socket.on("createRoom", async (payload, ack) => {
@@ -138,28 +138,29 @@ io.on("connection", (socket) => {
   });
 
   socket.on("joinRoom", async (payload, ack) => {
-    await handlePlayerEntry(payload, ack, (trusted) => roomManager.joinRoom({ ...payload, ...trusted }), true);
+    await handlePlayerEntry(payload, ack, (trusted) => roomManager.joinRoom({ ...payload, ...trusted }), true, false, true);
   });
 
   socket.on("reconnectPlayer", async (payload, ack) => {
-    await handlePlayerEntry(payload, ack, (trusted) => roomManager.joinRoom({ ...payload, ...trusted }), true);
+    await handlePlayerEntry(payload, ack, (trusted) => roomManager.joinRoom({ ...payload, ...trusted }), true, false, true);
   });
 
   async function handlePlayerEntry(
     payload: Parameters<typeof trustedPlayerPayload>[1],
     ack: (response: ReturnType<RoomManager["createRoom"]>) => void,
     action: (trusted: Awaited<ReturnType<typeof trustedPlayerPayload>>) => ReturnType<RoomManager["createRoom"]>,
-    legacy = false
+    legacy = false, recovery = false, joining = false
   ): Promise<void> {
     try {
       if (matchmaking.isSearching(socket.id)) throw new Error("Cancel matchmaking before joining another room.");
       const trusted = await trustedPlayerPayload(db, payload);
       if (!socket.connected) return;
       if (matchmaking.isSearching(socket.id)) throw new Error("Cancel matchmaking before joining another room.");
-      const active = roomManager.findActiveGame(trusted.profileId, trusted.sessionId);
-      if (active && roomManager.getPublicState(active.roomCode)?.roomMode === "online_quick_match"
-        && (!("roomCode" in payload) || normalizeRoomCode(String(payload.roomCode)) !== active.roomCode)) {
-        throw new Error("Finish or leave your current Online Match before joining another room.");
+      if (!recovery) {
+        const games = roomManager.findActiveGames(trusted.profileId, trusted.sessionId);
+        const target = joining && "roomCode" in payload ? normalizeRoomCode(String(payload.roomCode)) : undefined;
+        const error = roomManager.entryError(trusted.profileId, trusted.sessionId, target);
+        if (error && (games.length >= 2 || games.some(g=>roomManager.getPublicState(g.roomCode)?.roomMode === "online_quick_match"))) throw new Error(error);
       }
       const result = action(trusted);
       attachIfJoined(socket.id, result.roomCode, result.playerId);
@@ -204,7 +205,7 @@ io.on("connection", (socket) => {
     }
 
     voiceSignaling.leaveSocket(socket.id);
-    const response = roomManager.quitRoom(payload.roomCode, seat.participantId, Boolean(payload.replaceWithBot));
+    const response = roomManager.leaveOnlineTable(seat.roomCode, seat.participantId, Boolean(payload.replaceWithBot));
     if (response.ok && response.stayedAsSpectator) {
       attachIfJoined(socket.id, response.roomCode, response.playerId);
     } else if (response.ok) {
@@ -222,7 +223,7 @@ io.on("connection", (socket) => {
     }
 
     voiceSignaling.leaveSocket(socket.id);
-    const response = roomManager.quitRoom(payload.roomCode, seat.participantId, Boolean(payload.replaceWithBot));
+    const response = roomManager.leaveOnlineTable(seat.roomCode, seat.participantId, Boolean(payload.replaceWithBot));
     if (response.ok && response.stayedAsSpectator) {
       attachIfJoined(socket.id, response.roomCode, response.playerId);
     } else if (response.ok) {
@@ -276,6 +277,9 @@ io.on("connection", (socket) => {
       }
       ack({
         ok: true,
+        games: roomManager.findActiveGames(trusted.profileId, trusted.sessionId),
+        receipts: db.tableReceipts(trusted.profileId, trusted.sessionId),
+        coins: trusted.profileId ? db.getPlayerProfile(trusted.profileId)?.coins : undefined,
         game: roomManager.findActiveGame(trusted.profileId, trusted.sessionId)
       });
     } catch (error) {
@@ -287,7 +291,7 @@ io.on("connection", (socket) => {
     await handlePlayerEntry(
       payload,
       ack,
-      (trusted) => roomManager.rejoinActive({ ...payload, ...trusted })
+      (trusted) => roomManager.rejoinActive({ ...payload, ...trusted }), false, true
     );
   });
 
@@ -540,10 +544,16 @@ async function broadcastRoom(roomCode: string): Promise<void> {
   const sockets = await io.in(roomCode).fetchSockets();
   for (const remoteSocket of sockets) {
     const seat = roomManager.getSocketSeat(remoteSocket.id);
-    const state = roomManager.getPublicState(roomCode, seat?.participantId);
+    if (seat?.roomCode !== roomCode) continue;
+    const state = roomManager.getPublicState(roomCode, seat.participantId);
     if (state) {
+      const protectedSeat = state.spectators.some(p => p.isYou && p.replacedPlayerId);
+      if (protectedSeat && state.status !== "game_over" && remoteSocket.handshake.auth?.backgroundResultsOnly === true) continue;
       remoteSocket.emit("room:state", state);
       remoteSocket.emit("roomState", toRoomStateEvent(state));
+      if (state.status === "game_over" && protectedSeat) {
+        void remoteSocket.leave(roomCode);
+      }
       const viewer = state.players.find((player) => player.isYou && player.hand);
       if (viewer?.hand) {
         remoteSocket.emit("privateHand", {
@@ -555,6 +565,7 @@ async function broadcastRoom(roomCode: string): Promise<void> {
     }
   }
 
+  roomManager.releaseFinishedSeats(roomCode);
   emitRoomList();
   friendsService?.refreshRoom(roomCode);
 }

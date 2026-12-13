@@ -1,116 +1,43 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { type DimensionValue, Image, Pressable, StyleSheet, Text, View } from "react-native";
-
+import { LinearGradient } from "expo-linear-gradient";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
-import { colors, radius, touchTarget } from "@/theme/tokens";
 
 interface HomeHeaderProps {
-  compact: boolean;
-  portrait?: boolean;
-  name: string;
-  rank: string;
-  level: number;
-  xp: number;
-  currentLevelXp: number;
-  nextLevelXp: number;
-  coins: number;
-  avatarUrl?: string;
-  avatarId?: string;
-  guest: boolean;
-  socialBadge: number;
-  notificationBadge: number;
-  onProfile: () => void;
-  onSaveProgress: () => void;
-  onSocial: () => void;
-  onNotifications: () => void;
-  onSettings: () => void;
+  compact: boolean; portrait?: boolean; name: string; rank: string; level: number; xp: number;
+  currentLevelXp: number; nextLevelXp: number; coins: number; avatarUrl?: string; avatarId?: string;
+  guest: boolean; socialBadge: number; notificationBadge: number;
+  onProfile: () => void; onSaveProgress: () => void; onSocial: () => void;
+  onNotifications: () => void; onSettings: () => void;
 }
-
 export function HomeHeader(props: HomeHeaderProps) {
-  const progress = `${Math.max(4, Math.min(100, props.currentLevelXp / props.nextLevelXp * 100))}%` as DimensionValue;
-  return (
-    <View style={[styles.root, props.compact && styles.rootCompact]}>
-      <View style={[styles.brand, props.compact && styles.brandCompact, props.portrait && styles.brandPortrait]}>
-        <Image accessibilityIgnoresInvertColors resizeMode="cover" source={require("../../../assets/bt-premium-logo.png")} style={[styles.logo, props.compact && styles.logoCompact]} />
-        {!props.portrait && <View>
-          <Text numberOfLines={1} style={[styles.brandName, props.compact && styles.brandNameCompact]}>BHABHI THULLA</Text>
-          {!props.compact && <Text style={styles.arena}>ONLINE CARD ARENA</Text>}
-        </View>}
-      </View>
-
-      <Pressable accessibilityLabel="Open Profile" onPress={props.onProfile} style={({ pressed }) => [styles.identity, props.compact && styles.identityCompact, props.portrait && styles.identityPortrait, pressed && styles.pressed]}>
-        <PlayerAvatar name={props.name} url={props.avatarUrl} avatarId={props.avatarId} size={props.compact ? 34 : 48} online />
-        <View style={styles.identityCopy}>
-          <Text numberOfLines={1} style={[styles.playerName, props.compact && styles.playerNameCompact]}>{props.name}</Text>
-          <Text numberOfLines={1} style={styles.rank}>{props.guest ? "GUEST PLAYER" : `${props.rank.toUpperCase()} · LEVEL ${props.level}`}</Text>
-          {!props.compact && (
-            <View style={styles.xpRow}>
-              <View style={styles.xpTrack}><View style={[styles.xpFill, { width: progress }]} /></View>
-              <Text style={styles.xpText}>{props.guest ? "Saved on this device" : `${props.xp.toLocaleString()} XP`}</Text>
-            </View>
-          )}
-        </View>
-      </Pressable>
-
-      <View style={[styles.actions, props.portrait && styles.actionsPortrait]}>
-        {props.guest && !props.compact && (
-          <Pressable accessibilityLabel="Save Progress" onPress={props.onSaveProgress} style={styles.saveProgress}>
-            <Text style={styles.saveProgressText}>SAVE PROGRESS</Text>
-          </Pressable>
-        )}
-        <View accessibilityLabel={`${props.coins} coins`} style={[styles.coinChip, props.compact && styles.coinChipCompact]}>
-          <MaterialCommunityIcons name="circle-multiple" size={props.compact ? 18 : 21} color={colors.goldBright} />
-          <Text style={styles.coinText}>{props.coins.toLocaleString()}</Text>
-        </View>
-        {!props.compact && <HeaderIcon accessibilityLabel="Open Friends" badge={props.socialBadge} icon="account-group" onPress={props.onSocial} />}
-        {!props.compact && <HeaderIcon accessibilityLabel="Open Notifications" badge={props.notificationBadge} icon="bell" onPress={props.onNotifications} />}
-        <HeaderIcon accessibilityLabel="Open Settings" icon="cog" compact={props.compact} onPress={props.onSettings} />
-      </View>
-    </View>
-  );
-}
-
-function HeaderIcon({ accessibilityLabel, icon, badge = 0, compact = false, onPress }: { accessibilityLabel: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; badge?: number; compact?: boolean; onPress: () => void }) {
-  return (
-    <Pressable accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [styles.iconButton, compact && styles.iconButtonCompact, pressed && styles.pressed]}>
-      <MaterialCommunityIcons name={icon} size={compact ? 20 : 23} color={colors.ivory} />
-      {badge > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{badge > 99 ? "99+" : badge}</Text></View>}
+  return <View style={[styles.root, props.compact && styles.compact]}>
+    <LinearGradient pointerEvents="none" colors={["#10383C", "#102C37", "#081A27"]} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+    <View pointerEvents="none" style={styles.headerLight} />
+    <Pressable accessibilityRole="button" accessibilityLabel="Open Profile" onPress={props.onProfile} style={({ pressed }) => [styles.identity, pressed && styles.pressed]}>
+      <PlayerAvatar name={props.name} url={props.avatarUrl} avatarId={props.avatarId} size={props.compact ? 42 : 54} />
+      <View style={styles.identityCopy}><View style={styles.rankLine}><Text numberOfLines={1} style={styles.rank}>{props.rank}</Text><Text style={styles.level}>LV {props.level}</Text></View><Text numberOfLines={1} style={[styles.name, props.compact && styles.nameCompact]}>{props.name}</Text>
+        <View accessibilityLabel={props.currentLevelXp + " of " + props.nextLevelXp + " XP"} style={{marginTop:3,width:88,height:3,borderRadius:2,backgroundColor:"#061923",overflow:"hidden"}}>
+          <LinearGradient colors={["#4CD9B8","#FFF0A6"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{height:3,width:Math.max(0,Math.min(88,88*props.currentLevelXp/Math.max(1,props.nextLevelXp)))}}/>
+        </View></View>
     </Pressable>
-  );
+    <View style={styles.actions}>
+      {props.guest && !props.compact && <Pressable accessibilityRole="button" onPress={props.onSaveProgress} style={styles.save}><MaterialCommunityIcons name="cloud-check-outline" size={17} color="#E8C589" /><Text style={styles.saveText}>Save progress</Text></Pressable>}
+      <View accessibilityLabel={`${props.coins} coins`} style={styles.balance}><LinearGradient colors={["#706044", "#3E4F53"]} style={StyleSheet.absoluteFill} /><View style={styles.coin}><MaterialCommunityIcons name="cards-spade" size={12} color="#3B2B16" /></View><Text style={styles.balanceText}>{props.coins.toLocaleString()}</Text></View>
+      {!props.portrait && <HeaderIcon label="Open invitations" icon="bell-outline" badge={props.notificationBadge} onPress={props.onNotifications} />}
+      <HeaderIcon label="Open settings" icon="cog-outline" onPress={props.onSettings} />
+    </View>
+  </View>;
 }
-
+function HeaderIcon({ label, icon, badge = 0, onPress }: { label: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; badge?: number; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.icon, pressed && styles.pressed]}><LinearGradient pointerEvents="none" colors={["#21525A", "#102F3E"]} style={[StyleSheet.absoluteFill, { borderRadius: 10 }]} /><View pointerEvents="none" style={styles.iconHighlight} /><MaterialCommunityIcons name={icon} size={21} color="#E5FAF7" />{badge > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text></View>}</Pressable>;
+}
 const styles = StyleSheet.create({
-  root: { minHeight: 86, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: "rgba(232,196,90,0.24)", backgroundColor: "rgba(1,5,4,0.92)", zIndex: 20 },
-  rootCompact: { minHeight: 55, paddingHorizontal: 8 },
-  brand: { width: "29%", flexDirection: "row", alignItems: "center", gap: 11 },
-  brandCompact: { width: "27%", gap: 7 },
-  brandPortrait: { width: 45 },
-  logo: { width: 58, height: 58, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.goldBright },
-  logoCompact: { width: 38, height: 38, borderRadius: 8 },
-  brandName: { color: colors.goldBright, fontFamily: "serif", fontSize: 22, fontWeight: "900" },
-  brandNameCompact: { fontSize: 13 },
-  arena: { color: colors.emerald, fontSize: 8, fontWeight: "900", letterSpacing: 2.4, marginTop: 3 },
-  identity: { flex: 1, minWidth: 250, maxWidth: 560, height: 69, borderRadius: radius.lg, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 11, backgroundColor: "rgba(4,15,12,0.78)", borderWidth: 1, borderColor: "rgba(232,196,90,0.15)" },
-  identityCompact: { minWidth: 190, height: 46, borderRadius: 15, paddingHorizontal: 6, gap: 7 },
-  identityPortrait: { minWidth: 0 },
-  identityCopy: { flex: 1 },
-  playerName: { color: colors.ivory, fontSize: 18, lineHeight: 21, fontWeight: "900" },
-  playerNameCompact: { fontSize: 12, lineHeight: 14 },
-  rank: { color: colors.goldBright, fontSize: 8, fontWeight: "900", letterSpacing: 0.7 },
-  xpRow: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 5 },
-  xpTrack: { flex: 1, height: 7, borderRadius: 4, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.09)" },
-  xpFill: { height: "100%", borderRadius: 4, backgroundColor: colors.gold },
-  xpText: { color: colors.ivoryMuted, fontSize: 8, fontWeight: "800" },
-  actions: { width: "31%", minWidth: 230, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8 },
-  actionsPortrait: { width: "auto", minWidth: 0, gap: 4 },
-  saveProgress: { height: 38, borderRadius: 19, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.emerald, alignItems: "center", justifyContent: "center" },
-  saveProgressText: { color: colors.emerald, fontSize: 8, fontWeight: "900" },
-  coinChip: { minWidth: 100, height: touchTarget, borderRadius: 24, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: "rgba(5,12,9,0.9)", borderWidth: 1, borderColor: "rgba(232,196,90,0.25)" },
-  coinChipCompact: { minWidth: 70, height: 40, paddingHorizontal: 8 },
-  coinText: { color: colors.ivory, fontSize: 12, fontWeight: "900" },
-  iconButton: { width: touchTarget, height: touchTarget, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(5,12,9,0.9)", borderWidth: 1, borderColor: "rgba(232,196,90,0.2)" },
-  iconButtonCompact: { width: 40, height: 40, borderRadius: 20 },
-  badge: { position: "absolute", right: -2, top: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 3, alignItems: "center", justifyContent: "center", backgroundColor: colors.danger, borderWidth: 1, borderColor: colors.ink },
-  badgeText: { color: colors.ivory, fontSize: 7, fontWeight: "900" },
-  pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] }
+  root: { minHeight: 88, paddingHorizontal: 30, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 18, backgroundColor: "#205263", borderBottomWidth: 1, borderBottomColor: "#80B7B2", overflow: "hidden" }, compact: { minHeight: 56, paddingHorizontal: 17 },
+  headerLight: { position: "absolute", top: 0, left: 0, right: 0, height: 1, backgroundColor: "rgba(195,255,238,0.46)" },
+  iconHighlight: { position: "absolute", top: 2, left: 8, right: 8, height: 1, backgroundColor: "#B8E8E2", opacity: 0.75 },
+  identity: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 11 }, identityCopy: { flex: 1, minWidth: 0 }, rankLine: { flexDirection: "row", alignItems: "center", gap: 7 }, rank: { color: "#FFE1A4", fontSize: 9, letterSpacing: 1.6, fontWeight: "800", textTransform: "uppercase" }, level: { color: "#C3E5E8", fontSize: 9, fontWeight: "600" },
+  name: { color: "#FFF7E7", fontSize: 23, fontWeight: "800", marginTop: 3, letterSpacing: -0.3 }, nameCompact: { fontSize: 17, marginTop: 1 },
+  actions: { flexDirection: "row", alignItems: "center", gap: 9 }, balance: { minHeight: 40, paddingHorizontal: 13, borderRadius: 9, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: "#625B3B" }, coin: { width: 23, height: 23, borderRadius: 12, backgroundColor: "#E8C589", borderWidth: 2, borderColor: "#BD9659", alignItems: "center", justifyContent: "center" }, balanceText: { color: "#F4DEC0", fontWeight: "700", fontSize: 13 },
+  icon: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: "#24566D", borderWidth: 1, borderBottomWidth: 3, borderColor: "#7CBBBF", borderBottomColor: "#143E51" }, badge: { position: "absolute", top: 0, right: 0, minWidth: 17, height: 17, paddingHorizontal: 3, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#C36267" }, badgeText: { fontSize: 9, color: "#fff", fontWeight: "800" }, save: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, minHeight: 44 }, saveText: { fontSize: 12, color: "#FFE1A4", fontWeight: "600" }, pressed: { opacity: 0.9, transform: [{ translateY: 1 }] }
 });

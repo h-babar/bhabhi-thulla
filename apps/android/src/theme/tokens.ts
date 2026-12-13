@@ -1,26 +1,32 @@
 import type { TextStyle, ViewStyle } from "react-native";
 
 export const colors = {
-  ink: "#020806",
-  inkRaised: "#07130f",
-  panel: "rgba(4, 18, 14, 0.9)",
-  panelSoft: "rgba(8, 29, 22, 0.74)",
-  feltDeep: "#073b2b",
-  felt: "#08734f",
-  feltLight: "#18a66f",
-  emerald: "#38e29f",
-  emeraldSoft: "#91f2ca",
-  gold: "#e8c45a",
-  goldBright: "#ffe38a",
-  ivory: "#fffaf0",
-  ivoryMuted: "#d9e2dc",
+  ink: "#07131F",
+  inkRaised: "#174756",
+  panel: "#205568",
+  panelSoft: "#2B6879",
+  feltDeep: "#09382F",
+  felt: "#145B47",
+  feltLight: "#277C61",
+  emerald: "#75DCC6",
+  emeraldSoft: "#C0EEE3",
+  gold: "#EDBF78",
+  goldBright: "#FFE3AB",
+  ivory: "#FFF8EB",
+  ivoryMuted: "#C8E2E7",
   red: "#c73538",
-  blackSuit: "#121a23",
-  danger: "#ef6c84",
-  cyan: "#44d9de",
-  line: "rgba(232, 196, 90, 0.35)",
-  whiteLine: "rgba(255, 255, 255, 0.12)",
-  shadow: "rgba(0, 0, 0, 0.62)"
+  blackSuit: "#14252E",
+  danger: "#FFD3D8",
+  cyan: "#9DDDD7",
+  line: "rgba(255, 225, 164, 0.4)",
+  whiteLine: "rgba(184, 232, 226, 0.27)",
+  shadow: "rgba(0, 0, 0, 0.4)"
+} as const;
+
+export const arenaPalette = {
+  screen: ["#0D3038", "#081D2A", "#050F19"],
+  header: ["#10383C", "#102C37", "#081A27"],
+  wash: ["rgba(115,237,215,0.08)", "rgba(96,205,223,0)", "rgba(249,199,100,0.08)"]
 } as const;
 
 export const spacing = {
@@ -37,7 +43,7 @@ export const radius = {
   sm: 8,
   md: 12,
   lg: 18,
-  panel: 24,
+  panel: 20,
   pill: 999
 } as const;
 
@@ -45,31 +51,34 @@ export const type = {
   label: {
     color: colors.ivoryMuted,
     fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.5,
+    fontWeight: "700",
+    letterSpacing: 1.8,
     textTransform: "uppercase"
   } satisfies TextStyle,
   body: {
     color: colors.ivory,
     fontSize: 15,
-    fontWeight: "600"
+    fontWeight: "500"
   } satisfies TextStyle,
   title: {
     color: colors.ivory,
     fontSize: 28,
-    fontWeight: "900"
+    fontWeight: "800"
   } satisfies TextStyle
 } as const;
 
 export const glassPanel: ViewStyle = {
-  backgroundColor: colors.panel,
-  borderColor: colors.whiteLine,
+  backgroundColor: "rgba(36,87,105,0.94)",
+  borderColor: "rgba(158,221,215,0.43)",
   borderWidth: 1,
-  shadowColor: "#000000",
-  shadowOffset: { width: 0, height: 10 },
-  shadowOpacity: 0.32,
-  shadowRadius: 18,
-  elevation: 8
+  borderTopColor: "rgba(203,245,231,0.62)",
+  borderBottomColor: "rgba(19,62,81,0.95)",
+  borderBottomWidth: 2,
+  shadowColor: "#123D4C",
+  shadowOffset: { width: 0, height: 5 },
+  shadowOpacity: 0.2,
+  shadowRadius: 12,
+  elevation: 3
 };
 
 export const motion = {

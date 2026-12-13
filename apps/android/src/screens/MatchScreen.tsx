@@ -1,10 +1,17 @@
+import { useVoiceOptions } from "@/store/voiceOptions";
+import { mountOfflineDeal } from "@/store/gameStore";
+import { useLayoutEffect } from "react";
+import { useOfflineWallet } from "@/store/offlineWallet";
+import { TableChange } from "@/components/game/TableChange";
+import type { TableAtmosphereId } from "@/theme/tableAtmosphere";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { isCardPlayableForState, type Card, type PublicGameState, type ReactionMessage } from "@getaway-cards/shared";
+import { isCardPlayableForState, TRICK_REVEAL_MS, type Card, type PublicGameState, type ReactionMessage } from "@getaway-cards/shared";
 import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+  BackHandler,
+  Platform,
   Modal,
   Pressable,
   ScrollView,
@@ -18,26 +25,40 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GameHUD } from "@/components/game/GameHUD";
+import { ArenaBackdrop } from "@/components/game/ArenaBackdrop";
+import { ArenaControl, ArenaPlate } from "@/components/game/ArenaControl";
+import { SceneControlsProvider, useSceneControls } from "@/components/game/SceneControls";
 import { LandscapeActionBar } from "@/components/game/LandscapeActionBar";
 import { LandscapeGameTable } from "@/components/game/LandscapeGameTable";
 import { MatchAudio } from "@/components/game/MatchAudio";
 import { MatchSoundEffects } from "@/components/game/MatchSoundEffects";
 import { ProgressSidebar } from "@/components/game/ProgressSidebar";
 import { ReactionTray } from "@/components/game/ReactionTray";
+import { ReactionBubble } from "@/components/game/ReactionBubble";
 import { TableThemeSelector } from "@/components/game/TableThemeSelector";
+import { THULLA_MOMENT_MS } from "@/game/tableMoments";
+import { TableMoments } from "@/components/game/TableMoments";
 import { VoiceDock } from "@/components/game/VoiceDock";
+import { TurnPrompt } from "@/components/game/TurnPrompt";
+import { isLocalHumanTurn } from "@/game/turnAttention";
 import { useMatchLifecycle } from "@/hooks/useMatchLifecycle";
+import { usePlayerEventProgress } from "@/hooks/useEventsProgress";
+import { useTablePhase } from "@/hooks/useTablePhase";
 import { useNativeVoice } from "@/hooks/useNativeVoice";
 import { useNativeAuthStore } from "@/store/authStore";
 import { useAppearanceStore } from "@/store/appearanceStore";
 import { useFriendsStore } from "@/store/friendsStore";
 import { useNativeGameStore } from "@/store/gameStore";
-import { getTableTheme } from "@/theme/gameAppearance";
+import { useOnlineMatchStore } from "@/store/onlineMatchStore";
 import { colors, radius, touchTarget, type } from "@/theme/tokens";
+import { getSceneControlTheme, getTableAtmosphere } from "@/theme/tableAtmosphere";
 
 export function MatchScreen() {
+  const wallet = useOfflineWallet();
   useMatchLifecycle();
   const router = useRouter();
+  const eventProgress = usePlayerEventProgress();
+  const pathname = usePathname();
   const { practice } = useLocalSearchParams<{ practice?: string }>();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -46,17 +67,22 @@ export function MatchScreen() {
   const hand = useNativeGameStore((state) => state.hand);
   const selectedCardId = useNativeGameStore((state) => state.selectedCardId);
   const connectionState = useNativeGameStore((state) => state.connectionState);
+  const localMatch = useNativeGameStore((state) => state.localMatch);
   const connectionMessage = useNativeGameStore((state) => state.connectionMessage);
+  const actionError = useNativeGameStore((state) => state.error);
+  const notice = useNativeGameStore((state) => state.notice);
+  const clearMessage = useNativeGameStore((state) => state.clearMessage);
   const lastThulla = useNativeGameStore((state) => state.lastThulla);
   const profile = useNativeAuthStore((state) => state.profile);
   const guest = useNativeAuthStore((state) => state.guest);
-  const updateProfile = useNativeAuthStore((state) => state.updateProfile);
-  const updateGuestPreferences = useNativeAuthStore((state) => state.updateGuestPreferences);
   const currentTheme = useAppearanceStore((state) => state.tableThemeId);
+  const playTaps = useAppearanceStore(state => state.playTaps);
   const cardFaceTheme = useAppearanceStore((state) => state.cardFaceThemeId);
   const cardBackTheme = useAppearanceStore((state) => state.cardBackThemeId);
   const effectsQuality = useAppearanceStore((state) => state.effectsQuality);
-  const setTableTheme = useAppearanceStore((state) => state.setTableTheme);
+  const atmosphereId = useAppearanceStore((state) => state.atmosphereId);
+  const sceneControls = getSceneControlTheme(atmosphereId);
+  const scenic = getTableAtmosphere(atmosphereId).surfaceMode === "scene";
   const friends = useFriendsStore((state) => state.snapshot.friends);
   const selectCard = useNativeGameStore((state) => state.selectCard);
   const sortHand = useNativeGameStore((state) => state.sortHand);
@@ -73,7 +99,8 @@ export function MatchScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
+  const [pendingTable, requestTable] = useState<TableAtmosphereId>();
+  const [themeOpen, setThemeOpen] = useState<"table" | "cards" | false>(false);
   const [chatBody, setChatBody] = useState("");
   const [tutorialVisible, setTutorialVisible] = useState(practice === "1");
   const [visibleReaction, setVisibleReaction] = useState<ReactionMessage>();
@@ -81,24 +108,42 @@ export function MatchScreen() {
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string>();
   const state = roomState;
-  const voice = useNativeVoice(state?.roomCode, playerId, Boolean(state?.settings.voiceEnabled));
+  useLayoutEffect(()=>{
+    if(localMatch && pathname==="/match" && roomState?.matchId) mountOfflineDeal(roomState.matchId,roomState.round);
+  },[localMatch,pathname,roomState?.matchId,roomState?.round]);
+  const activeEvent = eventProgress.run?.status === "playing" && eventProgress.run.matchId === state?.matchId ? eventProgress.run : undefined;
+  useEffect(() => {
+    if (Platform.OS !== "android" || pathname !== "/match") return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setMenuOpen(false);
+      if (themeOpen) setThemeOpen(false);
+      else setLeaveOpen(true);
+      return true;
+    });
+    return () => back.remove();
+  }, [pathname, themeOpen]);
+
+  const tablePhase = useTablePhase(state);
+  const preferences = profile?.preferences ?? guest?.preferences;
+  const pushToTalk=useVoiceOptions(s=>s.pushToTalk);
+  const voiceAllowed=Boolean(state?.settings.voiceEnabled && preferences?.voiceEnabled!==false);
+  const voice = useNativeVoice(state?.roomCode, playerId, voiceAllowed,preferences?.voiceVolume);
 
   useEffect(() => {
-    if (state?.status === "game_over") router.replace("/results");
-  }, [router, state?.status]);
+    if (state?.roomMode === "online_quick_match") void useOnlineMatchStore.getState().prepareRecovery();
+  }, [state?.roomMode]);
   useEffect(() => {
-    if (!menuOpen) return;
-    const timer = setTimeout(() => setMenuOpen(false), 5_000);
+    if (state?.status !== "game_over") return;
+    const completeAt = Math.max(
+      state.lastTrick ? state.lastTrick.resolvedAt + TRICK_REVEAL_MS : 0,
+      state.winCelebration?.endsAt ?? 0
+    );
+    const timer = setTimeout(() => router.replace("/results"), Math.max(0, completeAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [menuOpen]);
-  useEffect(() => {
-    if (!themeOpen) return;
-    const timer = setTimeout(() => setThemeOpen(false), 10_000);
-    return () => clearTimeout(timer);
-  }, [currentTheme, themeOpen]);
+  }, [router, state?.status, state?.lastTrick?.resolvedAt, state?.winCelebration?.endsAt]);
   useEffect(() => {
     if (!lastThulla) return;
-    const timer = setTimeout(clearThulla, 1_800);
+    const timer = setTimeout(clearThulla, THULLA_MOMENT_MS);
     return () => clearTimeout(timer);
   }, [clearThulla, lastThulla]);
   useEffect(() => {
@@ -118,29 +163,35 @@ export function MatchScreen() {
   }, [state?.reactions]);
 
   if (!state) {
-    return <View style={styles.screen}><View style={styles.emptyMatch}><Text style={styles.emptyTitle}>No active table</Text><Pressable onPress={() => router.replace("/(tabs)/play")} style={styles.emptyButton}><Text style={styles.emptyButtonText}>RETURN TO PLAY</Text></Pressable></View></View>;
+    const savedEvent = eventProgress.run && ["ready", "stage_complete"].includes(eventProgress.run.status);
+    return <View style={styles.screen}><View style={styles.emptyMatch}><Text style={styles.emptyTitle}>{savedEvent ? "Your event stage is saved" : "No active table"}</Text>{savedEvent ? <Text style={styles.emptyCopy}>Resume your journey from Events with a fresh hand.</Text> : (notice || actionError) && <Text accessibilityRole="alert" style={styles.emptyCopy}>{notice ?? actionError}</Text>}<Pressable accessibilityRole="button" onPress={() => { clearMessage(); router.replace(savedEvent ? "/(tabs)/events" : "/(tabs)/play"); }} style={styles.emptyButton}><Text style={styles.emptyButtonText}>{savedEvent ? "RETURN TO EVENTS" : "RETURN TO PLAY"}</Text></Pressable></View></View>;
   }
 
-  const preferences = profile?.preferences ?? guest?.preferences;
+
   const activePlayer = state.players.find((candidate) => candidate.id === state.activePlayerId);
   const localPlayer = state.players.find((candidate) => candidate.isYou);
   const selectedCard = hand.find((card) => card.id === selectedCardId);
+  const selectedPlayable = Boolean(selectedCard && isCardPlayableForState(state, hand, selectedCard));
   const isYourTurn = state.activePlayerId === localPlayer?.id;
+
+  const temporaryBotActive = localPlayer?.controlState === "temporary-bot";
   const autoPlayActive = Boolean(localPlayer?.autoPlayEnabled || localPlayer?.controlState === "auto-play" || localPlayer?.controlState === "temporary-bot");
-  const compact = height < 500 || width < 980;
-  const showSidebar = width >= 1120 && height >= 620;
-  const tableTop = insets.top + (compact ? 57 : 96);
-  const tableBottom = insets.bottom + (compact ? 54 : 116);
-  const tableLeft = insets.left + (showSidebar ? 194 : 12);
-  const tableRight = insets.right + 12;
+  const yourTurnReady = pathname === "/match" && (localMatch || connectionState === "connected") && isLocalHumanTurn(state, tablePhase);
+  const turnKey = `${state.matchId}:${state.turnId ?? state.turnDeadline ?? state.turnStartedAt ?? state.activePlayerId}`;
+  // Use logical height, including high-density phones, for the compact HUD.
+  const phoneLandscape = height <= 600;
+  const compact = phoneLandscape || width < 980;
+  const atmosphereGutter = Math.min(54, Math.max(24, width * 0.041));
+  const tableTop = insets.top + (compact ? 54 : 88);
+  const tableBottom = insets.bottom + (compact ? 12 : 116);
+  const tableLeft = insets.left + (phoneLandscape ? 8 : 12) + atmosphereGutter;
+  const tableRight = insets.right + (phoneLandscape ? 8 : 12) + atmosphereGutter;
   const tableWidth = Math.max(320, width - tableLeft - tableRight);
-  const tableHeight = Math.max(245, height - tableTop - tableBottom);
-  const visualTheme = getTableTheme(currentTheme);
+  const tableHeight = Math.max(180, height - tableTop - tableBottom);
   const stats = profile?.stats ?? guest?.stats;
-  const thullaReceiver = lastThulla
-    ? state.players.find((player) => player.id === lastThulla.receiverPlayerId)
-    : undefined;
   const firstPlayable = hand.find((card) => isYourTurn && isCardPlayableForState(state, hand, card));
+  const connectionInterrupted = !localMatch && state.status !== "game_over" && ["reconnecting", "offline", "error"].includes(connectionState);
+  const tableFeedback = actionError ?? (connectionInterrupted ? connectionMessage ?? (connectionState === "offline" ? "You are offline. Reconnect to return to your table." : connectionState === "error" ? "Your online session ended. Rejoin the table to continue." : "Connection lost. Reconnecting to your table...") : undefined);
 
   const exit = () => {
     setMenuOpen(false);
@@ -159,7 +210,7 @@ export function MatchScreen() {
       return;
     }
     setLeaveOpen(false);
-    router.replace("/(tabs)");
+    router.replace(activeEvent ? "/(tabs)/events" : "/(tabs)");
   };
 
   const leaveLocally = () => {
@@ -176,7 +227,7 @@ export function MatchScreen() {
 
   const toggleVoice = () => {
     if (voice.status === "off" || voice.status === "error") void voice.start();
-    else voice.toggleMute();
+    else if(!pushToTalk) voice.toggleMute();
   };
 
   const shareTable = () => void NativeShare.share({
@@ -184,19 +235,11 @@ export function MatchScreen() {
     message: `Join my Bhabhi Thulla table with room code ${state.roomCode}: https://bhabhi-thulla-alpha.vercel.app/join/${state.roomCode}`
   });
 
-  const chooseTheme = (tableTheme: string) => {
-    setTableTheme(tableTheme);
-    if (profile) void updateProfile({ preferences: { tableTheme } });
-    else updateGuestPreferences({ tableTheme });
-  };
-
   return (
-    <View style={styles.screen}>
-      <LinearGradient colors={visualTheme.environment} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={[styles.loungeGlow, styles.loungeGlowLeft]} />
-      <View style={[styles.loungeGlow, styles.loungeGlowCenter]} />
-      <View style={[styles.loungeGlow, styles.loungeGlowRight]} />
-      <View style={styles.floorShade} />
+    <SceneControlsProvider id={atmosphereId}><View style={styles.screen}>
+      <ArenaBackdrop id={atmosphereId} quality={effectsQuality} reducedMotion={preferences?.reducedMotion} active={pathname === "/match"} width={width} height={height} />
+      {pendingTable && <TableChange centerY={tableTop + tableHeight / 2} key={pendingTable} id={pendingTable} playKey={state.trick.at(-1)?.card.id} busy={!!tablePhase || !!lastThulla || pathname !== "/match" || state.status !== "playing"} reduced={!!preferences?.reducedMotion} done={requestTable} />}
+      {!scenic && <View style={styles.floorShade} />}
       {preferences && <MatchAudio state={state} preferences={preferences} ducked={Boolean(lastThulla) || voice.status === "connected"} />}
       {preferences && <MatchSoundEffects state={state} localPlayerId={localPlayer?.id} lastThulla={lastThulla} preferences={preferences} />}
 
@@ -204,64 +247,74 @@ export function MatchScreen() {
         <LandscapeGameTable
           state={state}
           hand={hand}
+          viewportWidth={width - insets.left - insets.right}
           width={tableWidth}
           height={tableHeight}
+          compact={compact}
           selectedCardId={selectedCardId}
           themeId={currentTheme}
           cardFaceId={cardFaceTheme}
           cardBackId={cardBackTheme}
           effectsQuality={effectsQuality}
-          onSelectCard={selectCard}
-          onDoublePlayCard={(cardId) => void playCard(cardId)}
+          atmosphereId={atmosphereId}
+          yourTurnReady={yourTurnReady}
+          reducedMotion={preferences?.reducedMotion}
+          active={pathname === "/match"}
+          onSelectCard={id => {
+            const card = hand.find(candidate => candidate.id === id);
+            if (!yourTurnReady || autoPlayActive || !card || !isCardPlayableForState(state, hand, card)) return;
+            if (playTaps === 1) void playCard(id);
+            else selectCard(id);
+          }}
+          onDoublePlayCard={yourTurnReady && !autoPlayActive && playTaps === 2 ? id => void playCard(id) : undefined}
         />
       </View>
 
       <GameHUD
         roomCode={state.roomCode}
+        tableLabel={activeEvent ? `EVENT · ${activeEvent.stageIndex + 1}/${activeEvent.event.stages.length}` : undefined}
+        tableName={activeEvent ? activeEvent.event.stages[activeEvent.stageIndex]?.goal === "first" ? "FIRST OUT" : "ESCAPE" : undefined}
         round={state.round}
         rounds={Math.max(1, state.settings.targetScore)}
         trickCount={state.trick.length}
         playerCount={state.players.length}
         turnDeadline={state.turnDeadline}
+        turnStartedAt={state.turnStartedAt}
+        turnSeconds={state.settings.turnSeconds}
         activeName={activePlayer?.username ?? "Player"}
-        isYourTurn={isYourTurn}
+        isYourTurn={yourTurnReady}
+        reducedMotion={preferences?.reducedMotion}
+        turnKey={turnKey}
+        tablePhase={tablePhase}
         compact={compact}
         profileName={localPlayer?.username ?? profile?.displayName ?? guest?.displayName ?? "Player"}
         profileUrl={localPlayer?.avatarUrl ?? profile?.photoUrl}
         profileAvatarId={localPlayer?.avatar ?? profile?.selectedAvatarId ?? guest?.avatarId}
-        voiceEnabled={state.settings.voiceEnabled}
-        voiceActive={voice.status === "connected" || voice.status === "muted"}
+        voiceEnabled={voiceAllowed}
+        voiceActive={voice.speaking || (pushToTalk && voice.status==="connected")}
         voiceMuted={voice.status === "muted"}
         chatUnread={state.chatMessages.length > 0}
         onMenu={() => setMenuOpen((open) => !open)}
         onRules={() => router.push("/rules" as never)}
         onShare={shareTable}
         onChat={() => setChatOpen(true)}
+        onTalk={pushToTalk && ["muted","connected"].includes(voice.status)?voice.toggleMute:undefined}
         onVoice={toggleVoice}
         onProfile={() => router.push("/(tabs)/profile" as never)}
       />
 
-      {showSidebar && (
-        <ProgressSidebar
-          rank={profile?.rank ?? "Rookie"}
-          xp={profile?.xp ?? (stats?.gamesPlayed ?? 0) * 35}
-          coins={profile?.coins ?? guest?.coins ?? 0}
-          wins={stats?.wins ?? 0}
-          rewardProgress={(stats?.gamesPlayed ?? 0) % 4}
-          friends={friends}
-          onViewFriends={() => router.push({ pathname: "/(tabs)/social", params: { fromMatch: "1" } } as never)}
-        />
-      )}
 
-      {themeOpen && <TableThemeSelector selected={currentTheme} onSelect={chooseTheme} onClose={() => setThemeOpen(false)} />}
+      {themeOpen && <>
+        <Pressable accessibilityLabel="Dismiss appearance" onPress={() => setThemeOpen(false)} style={[StyleSheet.absoluteFill, {zIndex: 97}]} />
+        <TableThemeSelector onChoose={id => { setThemeOpen(false); requestTable(id === atmosphereId ? undefined : id); }} cards={themeOpen === "cards"} onClose={() => setThemeOpen(false)} />
+      </>}
 
       <LandscapeActionBar
         compact={compact}
-        isYourTurn={isYourTurn}
-        canPlay={Boolean(selectedCard && isYourTurn)}
+        isYourTurn={yourTurnReady}
+        canPlay={selectedPlayable && yourTurnReady}
         autoPlayActive={autoPlayActive}
-        onSort={sortHand}
-        onGroup={sortHand}
+        playTaps={playTaps}
         onPlay={() => void play()}
         onAutoPlay={() => void setAutoPlay(true)}
         onHint={() => firstPlayable && selectCard(firstPlayable.id)}
@@ -269,31 +322,49 @@ export function MatchScreen() {
         onMore={() => setMenuOpen((open) => !open)}
       />
 
-      <ReactionTray compact={compact} onReact={(reaction) => void sendReaction(reaction)} />
+      <TurnPrompt playTaps={playTaps} active={yourTurnReady && !menuOpen && !chatOpen && !leaveOpen && !socialOpen && !themeOpen} turnKey={turnKey} compact={compact && width - insets.left - insets.right >= 660} selected={selectedPlayable} vibrationEnabled={preferences?.vibrationEnabled === true} left={insets.left + 58} bottom={insets.bottom + 6} />
+
+      <ReactionTray compact={compact || width < 1320} onReact={(reaction) => void sendReaction(reaction)} />
       {!compact && (
-        <VoiceDock status={voice.status} enabled={state.settings.voiceEnabled} onVoice={toggleVoice} onMuteAll={voice.muteAll} onChat={() => setChatOpen(true)} onSettings={() => router.push("/settings")} />
+        <VoiceDock status={voice.status} enabled={voiceAllowed} speaking={voice.speaking} onTalk={pushToTalk && ["muted","connected"].includes(voice.status)?voice.toggleMute:undefined} onVoice={toggleVoice} onMuteAll={voice.muteAll} onChat={() => setChatOpen(true)} onSettings={() => router.push("/settings")} />
       )}
 
+      {menuOpen && <Pressable accessibilityRole="button" accessibilityLabel="Close game menu" onPress={() => setMenuOpen(false)} style={[StyleSheet.absoluteFill, { zIndex: 99 }]} />}
       {menuOpen && (
-        <View style={[styles.quickMenu, { right: insets.right + 10, top: insets.top + (compact ? 54 : 72) }]}>
-          {!compact && <QuickMenuRow icon="sort" label="Sort hand" onPress={sortHand} />}
+        <View style={[styles.quickMenu, { backgroundColor: sceneControls.base[2], borderColor: sceneControls.border, right: insets.right + 10, top: insets.top + (compact ? 54 : 72), maxHeight: height - insets.top - insets.bottom - (compact ? 66 : 84) }]}>
+          <View style={styles.menuHeading}><MaterialCommunityIcons name="crown-outline" size={15} color={colors.goldBright} /><Text style={styles.menuHeadingText}>TABLE COMMANDS</Text></View>
+          <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 4 }}>
           <QuickMenuRow icon="book-open-variant" label="Rules" onPress={() => { setMenuOpen(false); router.push("/rules" as never); }} />
-          <QuickMenuRow icon="palette-outline" label="Table theme" onPress={() => { setThemeOpen((open) => !open); setMenuOpen(false); }} />
-          {!showSidebar && <QuickMenuRow icon="account-group-outline" label="Social & progress" onPress={() => { setSocialOpen(true); setMenuOpen(false); }} />}
+          {activeEvent && <QuickMenuRow icon="flag-checkered" label="Event journey" onPress={() => { setMenuOpen(false); router.push(`/event/${activeEvent.eventId}` as never); }} />}
+          <QuickMenuRow icon="palette-outline" label="Table experience" onPress={() => { setThemeOpen("table"); setMenuOpen(false); }} />
+          <QuickMenuRow icon="cards-playing-outline" label="Cards" onPress={() => { setThemeOpen("cards"); setMenuOpen(false); }} />
+          <QuickMenuRow icon="sort" label="Sort hand" onPress={() => { sortHand(); setMenuOpen(false); }} />
+          <QuickMenuRow icon="account-group-outline" label="Social & progress" onPress={() => { setSocialOpen(true); setMenuOpen(false); }} />
           <QuickMenuRow icon="cog-outline" label="Settings" onPress={() => { setMenuOpen(false); router.push("/settings"); }} />
-          <QuickMenuRow icon="robot-outline" label="Auto play" onPress={() => void setAutoPlay(true)} />
-          <QuickMenuRow icon="hand-back-left-outline" label="Take next cards" onPress={() => void takeNextPlayerCards()} />
+          <QuickMenuRow icon={autoPlayActive ? "account-reactivate-outline" : "robot-outline"} label={autoPlayActive ? "Take Control" : "Auto play"} onPress={() => { setMenuOpen(false); void (autoPlayActive ? takeControl() : setAutoPlay(true)); }} />
+          {!autoPlayActive && <QuickMenuRow icon="hand-back-left-outline" label="Take next cards" onPress={() => void takeNextPlayerCards()} />}
           <QuickMenuRow danger icon="exit-to-app" label="Leave table" onPress={exit} />
+          </ScrollView>
         </View>
       )}
 
-      {(connectionState === "reconnecting" || connectionState === "offline" || connectionState === "error") && (
-        <View style={[styles.connectionBanner, { top: insets.top + (compact ? 57 : 76) }]}><MaterialCommunityIcons name={connectionState === "offline" ? "wifi-off" : "cloud-sync-outline"} size={18} color={connectionState === "error" ? colors.danger : colors.goldBright} /><Text style={styles.connectionText}>{connectionMessage ?? "Reconnecting..."}</Text></View>
+      {tableFeedback && !leaveOpen && (
+        <View accessibilityRole="alert" style={[styles.connectionBanner, actionError && styles.actionErrorBanner, { top: insets.top + (compact ? 57 : 76) }]}><MaterialCommunityIcons name={actionError ? "alert-circle-outline" : connectionState === "offline" ? "wifi-off" : "cloud-sync-outline"} size={18} color={actionError || connectionState === "error" ? colors.danger : colors.goldBright} /><Text style={styles.connectionText}>{tableFeedback}</Text>{actionError && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss table message" onPress={clearMessage} style={styles.feedbackClose}><MaterialCommunityIcons name="close" size={17} color={colors.ivoryMuted} /></Pressable>}</View>
       )}
-      {voice.error && <View style={[styles.connectionBanner, { top: insets.top + (compact ? 99 : 118) }]}><MaterialCommunityIcons name="microphone-off" size={18} color={colors.danger} /><Text style={styles.connectionText}>{voice.error}</Text></View>}
+      {voice.error && <View style={[styles.connectionBanner, { top: insets.top + (compact ? 57 : 76) + (tableFeedback ? 42 : 0) }]}><MaterialCommunityIcons name="microphone-off" size={18} color={colors.danger} /><Text style={styles.connectionText}>{voice.error}</Text></View>}
 
-      {lastThulla && thullaReceiver && <View style={styles.thullaMoment}><Text style={styles.thullaEyebrow}>THULLA!</Text><Text style={styles.thullaName}>{thullaReceiver.username} takes the trick</Text></View>}
-      {visibleReaction && <View pointerEvents="none" style={styles.reactionBurst}><Text style={styles.reactionBurstEmoji}>{visibleReaction.emoji}</Text><Text numberOfLines={1} style={styles.reactionBurstName}>{visibleReaction.username}</Text></View>}
+      {temporaryBotActive && (
+        <View accessibilityRole="alert" style={[styles.botControlBanner, { bottom: insets.bottom + (compact ? 58 : 112) }]}>
+          <MaterialCommunityIcons name="robot-outline" size={21} color={colors.goldBright} />
+          <View style={styles.botControlCopy}><Text style={styles.botControlTitle}>BOT IS PLAYING FOR YOU</Text><Text style={styles.botControlText}>Your seat and cards are protected.</Text></View>
+          <Pressable accessibilityRole="button" onPress={() => void takeControl()} style={styles.botControlButton}><Text style={styles.botControlButtonText}>TAKE CONTROL</Text></Pressable>
+        </View>
+      )}
+
+      {(localMatch || connectionState === "connected") && <View pointerEvents="none" style={{position:"absolute", top:tableTop, left:tableLeft, width:tableWidth, height:tableHeight, zIndex:92}}>
+        <TableMoments state={state} lastThulla={lastThulla} localPlayerId={localPlayer?.id} reducedMotion={preferences?.reducedMotion} effectsQuality={effectsQuality} compact={compact} />
+      </View>}
+      {visibleReaction && <ReactionBubble key={visibleReaction.id} reaction={visibleReaction} compact={compact} />}
 
       {tutorialVisible && (
         <View style={[styles.tutorial, { left: insets.left + 14, bottom: insets.bottom + (compact ? 54 : 96) }]}>
@@ -305,7 +376,7 @@ export function MatchScreen() {
 
       <Modal animationType="fade" transparent visible={socialOpen} onRequestClose={() => setSocialOpen(false)}>
         <Pressable style={styles.socialShade} onPress={() => setSocialOpen(false)}>
-          <ProgressSidebar rank={profile?.rank ?? "Rookie"} xp={profile?.xp ?? (stats?.gamesPlayed ?? 0) * 35} coins={profile?.coins ?? guest?.coins ?? 0} wins={stats?.wins ?? 0} rewardProgress={(stats?.gamesPlayed ?? 0) % 4} friends={friends} onViewFriends={() => { setSocialOpen(false); router.push({ pathname: "/(tabs)/social", params: { fromMatch: "1" } } as never); }} />
+          <ProgressSidebar rank={profile?.rank ?? "Rookie"} xp={profile?.xp ?? (stats?.gamesPlayed ?? 0) * 35} coins={(profile?.coins ?? guest?.coins ?? 0) + (wallet?.coins ?? 0)} wins={stats?.wins ?? 0} rewardProgress={(stats?.gamesPlayed ?? 0) % 4} friends={friends} onViewFriends={() => { setSocialOpen(false); router.push({ pathname: "/(tabs)/social", params: { fromMatch: "1" } } as never); }} />
         </Pressable>
       </Modal>
 
@@ -323,27 +394,29 @@ export function MatchScreen() {
 
       <Modal animationType="fade" transparent visible={leaveOpen} onRequestClose={() => !leaving && setLeaveOpen(false)}>
         <Pressable style={styles.confirmShade} onPress={() => !leaving && setLeaveOpen(false)}>
-          <Pressable accessibilityRole="alert" style={styles.confirmCard} onPress={() => undefined}>
+          <Pressable accessibilityRole="alert" style={[styles.confirmCard,{backgroundColor:sceneControls.base[2],borderColor:sceneControls.border}]} onPress={() => undefined}>
             <View style={styles.confirmIcon}><MaterialCommunityIcons name="exit-to-app" size={27} color={colors.danger} /></View>
             <Text style={styles.confirmEyebrow}>LEAVE TABLE</Text>
-            <Text style={styles.confirmTitle}>What should happen to your seat?</Text>
-            <Text style={styles.confirmBody}>A temporary bot can protect your cards, or you can leave the room completely.</Text>
+            <Text style={styles.confirmTitle}>{localMatch ? "Leave this hand?" : "Return home?"}</Text>
+            <Text style={styles.confirmBody}>{activeEvent ? "Your stage progress stays saved. Resume this stage from Events with a fresh hand." : localMatch ? "This offline hand will end. You can start a fresh hand whenever you are ready." : "A bot will play for you. Leaving costs 5 coins once per match. A loss costs 20 coins, even with a bot. Rejoin from Home."}</Text>
             {leaveError && <Text style={styles.confirmError}>{leaveError}</Text>}
             <View style={styles.confirmActions}>
-              <Pressable disabled={leaving} onPress={() => void confirmLeave(true)} style={[styles.confirmSecondary, leaving && styles.confirmDisabled]}><Text style={styles.confirmSecondaryText}>USE TEMPORARY BOT</Text></Pressable>
-              <Pressable disabled={leaving} onPress={() => void confirmLeave(false)} style={[styles.confirmDanger, leaving && styles.confirmDisabled]}><Text style={styles.confirmDangerText}>{leaving ? "LEAVING..." : "LEAVE TABLE"}</Text></Pressable>
+              <ArenaControl disabled={leaving} icon="exit-to-app" label={leaving ? "Leaving…" : "Leave table"}
+                style={{flex:1}} onPress={() => void confirmLeave(!localMatch && !activeEvent && state.status !== "game_over")} />
+              <ArenaControl disabled={leaving} icon="cards-playing-outline" tone="gold" label="Stay at table"
+                style={{flex:1}} onPress={() => setLeaveOpen(false)} />
             </View>
             {leaveError && <Pressable onPress={leaveLocally} style={styles.leaveLocal}><Text style={styles.leaveLocalText}>EXIT THIS DEVICE ANYWAY</Text></Pressable>}
-            <Pressable disabled={leaving} onPress={() => setLeaveOpen(false)} style={styles.confirmCancel}><Text style={styles.confirmCancelText}>STAY AT TABLE</Text></Pressable>
           </Pressable>
         </Pressable>
       </Modal>
-    </View>
+    </View></SceneControlsProvider>
   );
 }
 
 function QuickMenuRow({ icon, label, danger = false, onPress }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; danger?: boolean; onPress: () => void }) {
-  return <Pressable onPress={onPress} style={styles.quickMenuRow}><MaterialCommunityIcons name={icon} size={20} color={danger ? colors.danger : colors.ivory} /><Text style={[styles.quickMenuText, danger && { color: colors.danger }]}>{label}</Text></Pressable>;
+  const scene = useSceneControls();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.quickMenuTouch, pressed && { opacity: 0.85, transform: [{ translateY: 1 }] }]}><ArenaPlate style={styles.quickMenuRow}><View style={[styles.menuIcon, danger && { borderColor: "rgba(240,112,102,0.4)" }]}><MaterialCommunityIcons name={icon} size={18} color={danger ? colors.danger : scene?.foreground ?? "#B4E6E9"} /></View><Text style={[styles.quickMenuText, { color: scene?.foreground ?? colors.ivory }, danger && { color: colors.danger }]}>{label}</Text><MaterialCommunityIcons name="chevron-right" size={14} color={danger ? colors.danger : scene?.accent ?? "#A98E63"} /></ArenaPlate></Pressable>;
 }
 
 function practiceHint(state: PublicGameState, hand: Card[], isYourTurn: boolean): string {
@@ -357,55 +430,51 @@ function practiceHint(state: PublicGameState, hand: Card[], isYourTurn: boolean)
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.ink, overflow: "hidden" },
   emptyMatch: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18 },
-  emptyTitle: { color: colors.ivory, fontSize: 25, fontWeight: "900" },
+  emptyTitle: { color: colors.ivory, fontSize: 25, fontWeight: "700" },
+  emptyCopy: { color: colors.ivoryMuted, fontSize: 13, lineHeight: 20, textAlign: "center", maxWidth: 420, paddingHorizontal: 20 },
   emptyButton: { height: 50, paddingHorizontal: 24, borderRadius: 25, backgroundColor: colors.emerald, alignItems: "center", justifyContent: "center" },
-  emptyButtonText: { color: colors.ink, fontWeight: "900" },
-  loungeGlow: { position: "absolute", borderRadius: 999, opacity: 0.14 },
-  loungeGlowLeft: { left: -120, top: -140, width: 430, height: 430, backgroundColor: "#d78b27" },
-  loungeGlowCenter: { left: "39%", top: -260, width: 340, height: 460, backgroundColor: "#ffbf56", opacity: 0.1 },
-  loungeGlowRight: { right: -150, bottom: -180, width: 480, height: 480, backgroundColor: "#b57327", opacity: 0.11 },
-  floorShade: { position: "absolute", left: "12%", right: "12%", bottom: -130, height: 240, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.58)" },
+  emptyButtonText: { color: colors.ink, fontWeight: "700" },
+  floorShade: { position: "absolute", left: "12%", right: "12%", bottom: 0, height: 100, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.25)" },
   tablePosition: { position: "absolute" },
-  quickMenu: { position: "absolute", zIndex: 100, width: 190, padding: 7, borderRadius: radius.lg, backgroundColor: "rgba(2,10,7,0.98)", borderWidth: 1, borderColor: "rgba(232,196,90,0.3)", shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 16, elevation: 18 },
-  quickMenuRow: { minHeight: touchTarget, borderRadius: radius.md, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 },
-  quickMenuText: { color: colors.ivory, fontSize: 12, fontWeight: "800" },
-  connectionBanner: { position: "absolute", zIndex: 110, alignSelf: "center", minHeight: 38, maxWidth: "68%", borderRadius: radius.pill, backgroundColor: "rgba(8,12,10,0.97)", borderWidth: 1, borderColor: colors.line, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", gap: 9 },
-  connectionText: { color: colors.ivory, fontSize: 11, fontWeight: "800" },
-  thullaMoment: { position: "absolute", alignSelf: "center", top: "39%", zIndex: 120, minWidth: 210, paddingHorizontal: 24, paddingVertical: 12, borderRadius: radius.pill, backgroundColor: "rgba(2,8,6,0.96)", borderWidth: 2, borderColor: colors.gold, alignItems: "center", shadowColor: colors.gold, shadowOpacity: 0.7, shadowRadius: 18 },
-  thullaEyebrow: { color: colors.goldBright, fontSize: 20, fontWeight: "900", letterSpacing: 2 },
-  thullaName: { color: colors.ivory, fontSize: 12, fontWeight: "800" },
-  reactionBurst: { position: "absolute", zIndex: 119, right: "22%", top: "24%", minWidth: 100, minHeight: 58, borderRadius: 21, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "rgba(239,249,244,0.96)", borderWidth: 1, borderColor: "rgba(56,226,159,0.45)", alignItems: "center", justifyContent: "center", shadowColor: colors.emerald, shadowOpacity: 0.4, shadowRadius: 12, elevation: 12 },
-  reactionBurstEmoji: { fontSize: 23 },
-  reactionBurstName: { color: colors.ink, fontSize: 8, fontWeight: "900", marginTop: 2, maxWidth: 92 },
-  tutorial: { position: "absolute", zIndex: 105, width: 330, minHeight: 66, borderRadius: 19, backgroundColor: "rgba(2,12,8,0.97)", borderWidth: 1, borderColor: colors.emerald, padding: 10, flexDirection: "row", alignItems: "center", gap: 10, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 16, elevation: 16 },
+  quickMenu: { position: "absolute", zIndex: 100, width: 220, padding: 7, gap: 4, borderTopLeftRadius: 5, borderTopRightRadius: 17, borderBottomLeftRadius: 17, borderBottomRightRadius: 5, backgroundColor: "#08131E", borderWidth: 1, borderColor: "#8C7857", shadowColor: "#000", shadowOpacity: 0.7, shadowRadius: 18, elevation: 18 },
+  menuHeading: { height: 24, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 6 },
+  menuHeadingText: { color: "#D9C49C", fontSize: 8, fontWeight: "900", letterSpacing: 1.4 },
+  quickMenuTouch: { minHeight: touchTarget },
+  quickMenuRow: { minHeight: touchTarget, paddingHorizontal: 9, flexDirection: "row", alignItems: "center", gap: 9 },
+  menuIcon: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(131,207,218,0.22)", backgroundColor: "rgba(2,13,21,0.65)" },
+  quickMenuText: { flex: 1, color: colors.ivory, fontSize: 11, fontWeight: "800" },
+  connectionBanner: { position: "absolute", zIndex: 110, alignSelf: "center", minHeight: 38, maxWidth: "68%", borderRadius: radius.pill, backgroundColor: colors.inkRaised, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", gap: 9 },
+  connectionText: { color: colors.ivory, fontSize: 11, fontWeight: "800", flexShrink: 1 },
+  actionErrorBanner: { borderColor: colors.danger },
+  feedbackClose: { minWidth: 36, minHeight: 38, alignItems: "center", justifyContent: "center", marginRight: -10 },
+  botControlBanner: { position: "absolute", zIndex: 112, alignSelf: "center", maxWidth: "88%", minHeight: 54, borderRadius: radius.pill, backgroundColor: colors.inkRaised, borderWidth: 1, borderColor: colors.gold, paddingLeft: 15, paddingRight: 6, flexDirection: "row", alignItems: "center", gap: 10, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 12, elevation: 15 },
+  botControlCopy: { flexShrink: 1 },
+  botControlTitle: { color: colors.goldBright, fontSize: 10, fontWeight: "700", letterSpacing: 0.7 },
+  botControlText: { color: colors.ivoryMuted, fontSize: 10, marginTop: 1 },
+  botControlButton: { minHeight: 40, borderRadius: radius.pill, paddingHorizontal: 13, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
+  botControlButtonText: { color: colors.ink, fontSize: 10, fontWeight: "700" },
+  tutorial: { position: "absolute", zIndex: 105, width: 330, minHeight: 66, borderRadius: 19, backgroundColor: colors.inkRaised, borderWidth: 1, borderColor: colors.emerald, padding: 10, flexDirection: "row", alignItems: "center", gap: 10, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 16, elevation: 16 },
   tutorialIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
   tutorialCopy: { flex: 1 },
-  tutorialLabel: { ...type.label, color: colors.goldBright, fontSize: 7 },
-  tutorialTitle: { color: colors.ivory, fontSize: 11, fontWeight: "900", marginTop: 2 },
+  tutorialLabel: { ...type.label, color: colors.goldBright, fontSize: 9 },
+  tutorialTitle: { color: colors.ivory, fontSize: 11, fontWeight: "700", marginTop: 2 },
   tutorialClose: { width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center" },
   socialShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.58)" },
   modalShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.58)", justifyContent: "flex-end" },
   confirmShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.72)", alignItems: "center", justifyContent: "center", padding: 18 },
-  confirmCard: { width: "100%", maxWidth: 520, borderRadius: 24, padding: 20, alignItems: "center", backgroundColor: "#06130f", borderWidth: 1, borderColor: "rgba(232,196,90,0.34)" },
+  confirmCard: { width: "100%", maxWidth: 520, borderRadius: 24, padding: 20, alignItems: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: "rgba(232,196,90,0.34)" },
   confirmIcon: { width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(244,100,121,0.1)", borderWidth: 1, borderColor: "rgba(244,100,121,0.28)" },
-  confirmEyebrow: { ...type.label, color: colors.danger, fontSize: 8, marginTop: 11 },
-  confirmTitle: { color: colors.ivory, fontSize: 20, fontWeight: "900", textAlign: "center", marginTop: 3 },
+  confirmEyebrow: { ...type.label, color: colors.danger, fontSize: 10, marginTop: 11 },
+  confirmTitle: { color: colors.ivory, fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 3 },
   confirmBody: { maxWidth: 390, color: colors.ivoryMuted, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 6 },
   confirmError: { color: colors.danger, fontSize: 10, fontWeight: "800", textAlign: "center", marginTop: 10 },
   confirmActions: { width: "100%", flexDirection: "row", gap: 9, marginTop: 16 },
-  confirmSecondary: { flex: 1, minHeight: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.gold, backgroundColor: "rgba(232,196,90,0.09)" },
-  confirmSecondaryText: { color: colors.goldBright, fontSize: 9, fontWeight: "900" },
-  confirmDanger: { flex: 1, minHeight: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.danger },
-  confirmDangerText: { color: colors.ivory, fontSize: 9, fontWeight: "900" },
-  confirmDisabled: { opacity: 0.55 },
   leaveLocal: { minHeight: 38, paddingHorizontal: 14, alignItems: "center", justifyContent: "center", marginTop: 7 },
-  leaveLocalText: { color: colors.danger, fontSize: 8, fontWeight: "900" },
-  confirmCancel: { minHeight: 40, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", marginTop: 2 },
-  confirmCancelText: { color: colors.ivoryMuted, fontSize: 9, fontWeight: "900" },
-  chatPanel: { width: "54%", maxWidth: 620, minWidth: 360, height: "88%", alignSelf: "flex-end", backgroundColor: "#06130f", borderTopLeftRadius: 28, borderWidth: 1, borderColor: colors.line, padding: 16 },
+  leaveLocalText: { color: colors.danger, fontSize: 10, fontWeight: "700" },
+  chatPanel: { width: "54%", maxWidth: 620, minWidth: 360, height: "88%", alignSelf: "flex-end", backgroundColor: colors.panel, borderTopLeftRadius: 28, borderWidth: 1, borderColor: colors.line, padding: 16 },
   chatHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  microLabel: { ...type.label, color: colors.goldBright, fontSize: 8 },
-  chatTitle: { color: colors.ivory, fontSize: 19, fontWeight: "900" },
+  microLabel: { ...type.label, color: colors.goldBright, fontSize: 10 },
+  chatTitle: { color: colors.ivory, fontSize: 19, fontWeight: "700" },
   closeButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center" },
   reactions: { flexDirection: "row", gap: 8, marginVertical: 12 },
   reaction: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center" },
@@ -414,11 +483,11 @@ const styles = StyleSheet.create({
   voicePanelHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   voiceStatus: { color: colors.ivoryMuted, fontSize: 10, marginTop: 2 },
   voiceAll: { minHeight: 38, borderRadius: 19, paddingHorizontal: 11, backgroundColor: "rgba(255,255,255,0.07)", flexDirection: "row", alignItems: "center", gap: 6 },
-  voiceAllText: { color: colors.ivory, fontSize: 8, fontWeight: "900" },
+  voiceAllText: { color: colors.ivory, fontSize: 10, fontWeight: "700" },
   messages: { flex: 1 },
   messageContent: { gap: 8, paddingVertical: 8 },
   message: { alignSelf: "flex-start", maxWidth: "84%", borderRadius: 15, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: "rgba(255,255,255,0.06)" },
-  messageName: { color: colors.emerald, fontSize: 9, fontWeight: "900" },
+  messageName: { color: colors.emerald, fontSize: 10, fontWeight: "700" },
   messageBody: { color: colors.ivory, fontSize: 13, marginTop: 2 },
   noMessages: { color: colors.ivoryMuted, textAlign: "center", marginTop: 40 },
   composer: { height: 50, borderRadius: 25, backgroundColor: "rgba(255,255,255,0.065)", borderWidth: 1, borderColor: colors.whiteLine, flexDirection: "row", alignItems: "center", paddingLeft: 17, paddingRight: 4, marginTop: 8 },

@@ -130,6 +130,8 @@ export interface RoomJoinResponse {
 }
 
 export interface ActiveGameSummary {
+  covered?: boolean;
+  matchId?: string;
   roomCode: string;
   status: PublicGameState["status"];
   playerCount: number;
@@ -140,6 +142,9 @@ export interface ActiveGameSummary {
 
 export interface ActiveGameResponse extends BasicResponse {
   game?: ActiveGameSummary;
+  games?: ActiveGameSummary[];
+  coins?: number;
+  receipts?: {matchId:string; roomCode:string; finished:number; summary:string; cost:number}[];
 }
 
 export interface BasicResponse {
@@ -296,7 +301,7 @@ export interface ClientToServerEvents {
   "player:takeControl": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;
   "player:setAutoPlay": (payload: AutoPlayPayload, ack: (response: BasicResponse) => void) => void;
   "player:findActiveGame": (payload: PlayerProfilePayload, ack: (response: ActiveGameResponse) => void) => void;
-  "player:rejoinActive": (payload: PlayerProfilePayload, ack: (response: RoomJoinResponse) => void) => void;
+  "player:rejoinActive": (payload: PlayerProfilePayload & {targetRoomCode?: string}, ack: (response: RoomJoinResponse) => void) => void;
   "game:start": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;
   "game:nextRound": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;
   "game:rematch": (payload: RoomActionPayload, ack: (response: BasicResponse) => void) => void;

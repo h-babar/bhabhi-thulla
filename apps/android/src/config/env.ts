@@ -15,14 +15,13 @@ export const firebaseConfig = {
 };
 
 export const googleOAuth = {
-  androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
+  androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? "206722009672-5to1fbv5kk5dkk8ualmauiqp6kidnp92.apps.googleusercontent.com",
+  webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "206722009672-rcs4j8tgjsg2vjfknut4q918i1s9jdvk.apps.googleusercontent.com"
 };
 
 export function isGoogleConfigured(): boolean {
   return Boolean(
     isFirebaseConfigured() &&
-      googleOAuth.androidClientId &&
       googleOAuth.webClientId
   );
 }

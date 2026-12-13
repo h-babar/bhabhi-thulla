@@ -20,6 +20,7 @@ import type {
 import {
   applyMove,
   applyTakeNextPlayerCards,
+  applyTemporaryBotMove,
   applyTimeoutAutoPlay,
   BOT_NAMES,
   chooseBotMove,
@@ -29,14 +30,15 @@ import {
   normalizeSettings,
   startRound,
   toPublicGameState,
-  TRICK_REVEAL_MS
+  DEAL_ANIMATION_MS, TRICK_REVEAL_MS
 } from "@getaway-cards/shared";
 import { io, type Socket } from "socket.io-client";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 import { API_URL } from "@/config/env";
+import { createNativeSocketOptions } from "@/network/nativeSocketOptions";
 import { getGuestIdentity } from "@/services/identity";
-import { getNativeIdentity } from "@/store/authStore";
+import { getNativeIdentity, refreshNativeAuthToken } from "@/store/authStore";
 
 export type NativeConnectionState =
   | "idle"
@@ -58,6 +60,7 @@ interface TournamentOptions {
 interface NativeGameStore {
   connectionState: NativeConnectionState;
   connectionMessage?: string;
+  connectionNoticeDismissed: boolean;
   error?: string;
   notice?: string;
   roomState: PublicGameState | null;
@@ -68,6 +71,8 @@ interface NativeGameStore {
   playerId?: string;
   activeRoomCode?: string;
   activeGame?: ActiveGameSummary;
+  awaySeat?: { game: ActiveGameSummary; matchId: string; seatId: string; spectatorId: string };
+  awayResult?: { outcome: string; summary: string };
   localMatch: boolean;
   lastThulla?: ThullaEventPayload;
   initializeRealtime: () => Promise<void>;
@@ -115,28 +120,84 @@ let offlinePlayerCount = 4;
 let offlineSettings: Partial<GameSettings> = {};
 let offlineTurnTimer: ReturnType<typeof setTimeout> | undefined;
 let lastOfflineThullaId: string | undefined;
+let onlineRoomGeneration = 0;
+let onlineRecoveryRequest = 0;
 
 export function getNativeSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
   if (socket) return socket;
-  socket = io(API_URL, {
-    autoConnect: false,
-    transports: ["websocket", "polling"],
-    reconnection: true,
-    reconnectionAttempts: Infinity,
-    reconnectionDelay: 650,
-    reconnectionDelayMax: 8_000,
-    timeout: 15_000
-  });
+  socket = io(API_URL, createNativeSocketOptions());
   installSocketListeners(socket);
   return socket;
 }
 
+function updateRealtimeConnection(connectionState: "connected" | "reconnecting" | "offline" | "error"): void {
+  const state = useNativeGameStore.getState();
+  if (state.localMatch) return;
+  if (connectionState === "connected") {
+    // A live transport is not proof that its previous seat still exists.
+    // Only a server room snapshot or successful rejoin validates that seat.
+    if (state.activeRoomCode && state.roomState?.status !== "game_over" && state.connectionState !== "connected") {
+      updateRealtimeConnection("reconnecting");
+      return;
+    }
+    useNativeGameStore.setState({ connectionState, connectionMessage: undefined, connectionNoticeDismissed: false });
+    return;
+  }
+
+  // Room discovery also reconnects in the background. A remembered code alone
+  // does not mean this player has an unfinished online table to recover.
+  const table = state.roomState ?? state.activeGame;
+  if (!table || table.status === "game_over" || table.roomCode === OFFLINE_ROOM_CODE) {
+    useNativeGameStore.setState({
+      connectionState: connectionState === "offline" ? "offline" : "idle",
+      connectionMessage: undefined,
+      connectionNoticeDismissed: false
+    });
+    return;
+  }
+
+  // Keep one message for the outage, rather than alternating on every retry.
+  // Dismissing it lasts until recovery or until the player leaves the table.
+  const connectionMessage = connectionState === "offline"
+    ? "You are offline. Reconnect to return to your table."
+    : connectionState === "error"
+      ? "Your online session ended. Rejoin the table to continue."
+      : "Connection lost. Reconnecting to your table...";
+  useNativeGameStore.setState({
+    connectionState,
+    connectionMessage: state.connectionNoticeDismissed ? undefined : connectionMessage
+  });
+}
+
 function installSocketListeners(client: Socket<ServerToClientEvents, ClientToServerEvents>): void {
   const stateUpdate = (roomState: PublicGameState) => {
-    if (useNativeGameStore.getState().localMatch) return;
+    const away = useNativeGameStore.getState().awaySeat;
+    if (away?.game.roomCode === roomState.roomCode) {
+      if (roomState.status === "game_over" && roomState.matchId === away.matchId) finishAway(roomState);
+      return;
+    }
+    if (roomState.spectators.some(p => p.isYou && p.replacedPlayerId) && roomState.status === "game_over") return;
+    if (retiredRoom === roomState.roomCode && !roomState.players.some(p => p.isYou)) return;
+    const previous = useNativeGameStore.getState();
+    if (previous.localMatch) return;
+    if (previous.activeRoomCode !== roomState.roomCode || previous.roomState?.matchId !== roomState.matchId) onlineRoomGeneration++;
     const self = roomState.players.find((candidate) => candidate.isYou);
-    void rememberRoom(roomState.roomCode);
+    const trick = roomState.lastTrick;
+    const prior = previous.roomState;
+    const giver = trick?.plays?.find(play => play.offSuit) ?? trick?.plays?.at(-1);
+    // Socket events and snapshots can cross in transit. Resolve a live pickup
+    // from the trick itself, but never replay it on a join or recovery.
+    const impact = prior?.roomCode === roomState.roomCode && prior.matchId === roomState.matchId &&
+      prior.round === roomState.round && previous.connectionState === "connected" &&
+      trick?.hasThulla && trick.pickedUpById && giver && prior.lastTrick?.id !== trick.id &&
+      previous.lastThulla?.trickId !== trick.id ? {
+        eventId: "thulla:" + roomState.roomCode + ":" + trick.id, roomId: roomState.roomCode,
+        trickId: trick.id, turnId: prior.turnId ?? trick.id, giverPlayerId: giver.playerId,
+        receiverPlayerId: trick.pickedUpById, at: trick.resolvedAt
+      } : undefined;
+    if (previous.activeRoomCode !== roomState.roomCode) void rememberRoom(roomState.roomCode);
     useNativeGameStore.setState({
+      ...(impact ? { lastThulla: impact } : {}),
       roomState,
       lastCompletedState: roomState.status === "game_over" ? roomState : useNativeGameStore.getState().lastCompletedState,
       playerId: self?.id ?? useNativeGameStore.getState().playerId,
@@ -145,48 +206,60 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
       localMatch: false,
       connectionState: "connected",
       connectionMessage: undefined,
+      connectionNoticeDismissed: false,
       error: undefined
     });
   };
 
   client.on("connect", () => {
+    modernSnapshots = false;
+    const away = useNativeGameStore.getState().awaySeat;
+    if (away) { void reconnectAway(away); return; }
     if (useNativeGameStore.getState().localMatch) return;
-    useNativeGameStore.setState({ connectionState: "connected", connectionMessage: undefined });
     const roomCode = useNativeGameStore.getState().activeRoomCode;
     if (roomCode) void reconnectToRoom(roomCode);
+    else updateRealtimeConnection("connected");
   });
   client.on("disconnect", (reason) => {
-    if (useNativeGameStore.getState().localMatch) return;
-    useNativeGameStore.setState({
-      connectionState: reason === "io server disconnect" ? "error" : "reconnecting",
-      connectionMessage: reason === "io server disconnect" ? "This session ended." : "Reconnecting. Your seat is protected."
-    });
+    const state = useNativeGameStore.getState();
+    if (state.localMatch || state.connectionState === "offline") return;
+    updateRealtimeConnection(reason === "io server disconnect" ? "error" : "reconnecting");
   });
   client.io.on("reconnect_attempt", () => {
-    if (useNativeGameStore.getState().localMatch) return;
-    useNativeGameStore.setState({ connectionState: "reconnecting", connectionMessage: "Rejoining the table..." });
+    const state = useNativeGameStore.getState();
+    if (state.localMatch || state.connectionState === "offline") return;
+    updateRealtimeConnection("reconnecting");
   });
   client.io.on("reconnect_error", () => {
-    if (useNativeGameStore.getState().localMatch) return;
-    useNativeGameStore.setState({
-      connectionState: "reconnecting",
-      connectionMessage: "Slow connection. Your seat remains protected."
-    });
+    const state = useNativeGameStore.getState();
+    if (state.localMatch || state.connectionState === "offline") return;
+    updateRealtimeConnection("reconnecting");
   });
-  client.on("room:state", stateUpdate);
-  client.on("roomState", stateUpdate);
+  // Modern servers also send a hand-stripped legacy copy for every update.
+  let modernSnapshots = false;
+  client.on("room:state", snapshot => { modernSnapshots = true; stateUpdate(snapshot); });
+  client.on("roomState", snapshot => { if (!modernSnapshots) stateUpdate(snapshot); });
   client.on("privateHand", ({ hand, playerId }) => {
     const state = useNativeGameStore.getState();
-    if (state.localMatch) return;
+    if (state.localMatch || state.awaySeat) return;
     if (!state.playerId || state.playerId === playerId) useNativeGameStore.setState({ hand, playerId });
   });
-  client.on("chat:message", (message) => appendChat(message));
-  client.on("reaction:message", (reaction) => appendReaction(reaction));
-  client.on("game:thulla", (lastThulla) => useNativeGameStore.setState({ lastThulla }));
+  client.on("chat:message", (message) => { if (!useNativeGameStore.getState().awaySeat) appendChat(message); });
+  client.on("reaction:message", (reaction) => { if (!useNativeGameStore.getState().awaySeat) appendReaction(reaction); });
+  client.on("game:thulla", lastThulla => {
+    const current = useNativeGameStore.getState();
+    if (current.localMatch || current.awaySeat || current.activeRoomCode !== lastThulla.roomId ||
+        current.lastThulla?.trickId === lastThulla.trickId) return;
+    useNativeGameStore.setState({ lastThulla });
+  });
   client.on("room:list", (rooms) => useNativeGameStore.setState({ rooms }));
   client.on("room:error", (error) => useNativeGameStore.setState({ error }));
   client.on("gameError", (error) => useNativeGameStore.setState({ error }));
-  client.on("room:closed", ({ message }) => {
+  client.on("room:closed", ({ message, roomCode }) => {
+    if (roomCode && roomCode === retiredRoom) return;
+    if (roomCode && useNativeGameStore.getState().awaySeat?.game.roomCode === roomCode) { finishAway(); return; }
+    if (useNativeGameStore.getState().localMatch) return;
+    onlineRoomGeneration++;
     void rememberRoom(undefined);
     useNativeGameStore.setState({
       roomState: null,
@@ -196,6 +269,8 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
       activeGame: undefined,
       localMatch: false,
       connectionState: "idle",
+      connectionMessage: undefined,
+      connectionNoticeDismissed: false,
       notice: message
     });
   });
@@ -203,6 +278,7 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
 
 export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = create<NativeGameStore>((set, get) => ({
   connectionState: "idle",
+  connectionNoticeDismissed: false,
   localMatch: false,
   roomState: null,
   lastCompletedState: null,
@@ -230,51 +306,65 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
   },
   cancelMatchmaking: () => set({ connectionState: socket?.connected ? "connected" : "idle", connectionMessage: undefined }),
   createRoom: async (settings, visibility) => {
+    onlineRoomGeneration++;
     set({ connectionState: "connecting", connectionMessage: "Creating your room...", error: undefined });
-    return applyJoinResponse(await emitJoin("room:create", { ...(await profilePayload()), settings, visibility }));
+    try { return applyJoinResponse(await emitJoin("room:create", { ...(await profilePayload()), settings, visibility })); }
+    catch (error) { return failOnlineJoin(error); }
   },
   joinRoom: async (roomCode, asSpectator = false) => {
+    onlineRoomGeneration++;
     set({ connectionState: "connecting", connectionMessage: "Joining the room...", error: undefined });
-    return applyJoinResponse(await emitJoin("room:join", {
+    try { return applyJoinResponse(await emitJoin("room:join", {
       ...(await profilePayload()),
       roomCode: cleanRoomCode(roomCode),
       asSpectator
-    }));
+    })); } catch (error) { return failOnlineJoin(error); }
   },
   playWithBots: async (difficulty, botCount, settings) => {
     set({ connectionState: "connecting", connectionMessage: "Preparing the offline table...", error: undefined });
     return startOfflineBotMatch(difficulty, botCount + 1, settings);
   },
   startTournament: async (nationCode, difficulty, options = {}) => {
+    onlineRoomGeneration++;
     set({ connectionState: "connecting", connectionMessage: "Entering the tournament...", error: undefined });
-    return applyJoinResponse(await emitJoin("room:startTournament", {
+    try { return applyJoinResponse(await emitJoin("room:startTournament", {
       ...(await profilePayload()), nationCode, difficulty, ...options
-    }));
+    })); } catch (error) { return failOnlineJoin(error); }
   },
   findActiveGame: async () => {
+    if (get().awaySeat) return;
     if (get().localMatch) return;
-    const response = await ackEmit("player:findActiveGame", await profilePayload()) as ActiveGameResponse;
+    const generation = onlineRoomGeneration;
+    const expectedRoomCode = get().activeRoomCode;
+    const isCurrent = () => !get().localMatch && onlineRoomGeneration === generation && get().activeRoomCode === expectedRoomCode;
+    let profile;
+    try { profile = await profilePayload(); } catch { return; }
+    if (!isCurrent()) return;
+    const response = await ackEmit("player:findActiveGame", profile) as ActiveGameResponse;
+    if (!isCurrent()) return;
     if (!response.ok) return;
-    const localGame = activeGameFromState(get().roomState);
-    const activeGame = response.game ?? localGame;
+    const activeGame = response.game;
     if (activeGame) {
       set({ activeGame, activeRoomCode: activeGame.roomCode });
       void rememberRoom(activeGame.roomCode);
+      return;
+    }
+    if (activeGameFromState(get().roomState)) {
+      expireRecoveredRoom();
       return;
     }
     set({ activeGame: undefined, activeRoomCode: undefined });
     void rememberRoom(undefined);
   },
   rejoinActiveGame: async () => {
+    if (get().awaySeat && !get().localMatch) return get().reclaimSeat();
     const current = get().roomState;
+    if (get().localMatch) return Boolean(current?.players.some((candidate) => candidate.isYou));
     const protectedSpectator = current?.spectators.find(
       (candidate) => candidate.isYou && candidate.replacedPlayerId
     );
     if (protectedSpectator) return get().reclaimSeat();
-    if (current?.status !== "game_over" && current?.players.some((candidate) => candidate.isYou)) {
-      return true;
-    }
-    return applyJoinResponse(await emitJoin("player:rejoinActive", await profilePayload()));
+    return reconnectToRoom(get().activeRoomCode, true);
   },
   addBot: async (difficulty) => roomBasic("room:addBot", { roomCode: requiredRoomCode(), difficulty }),
   setReady: async (ready) => roomBasic("playerReady", { roomCode: requiredRoomCode(), ready }),
@@ -285,6 +375,11 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
   playCard: async (cardId) => {
     const state = get();
     if (!state.roomState || !state.hand.some((candidate) => candidate.id === cardId)) return false;
+    const player = state.roomState.players.find((candidate) => candidate.isYou);
+    if (player && (player.autoPlayEnabled || player.controlState !== "human")) {
+      set({ error: "Tap Take Control before playing a card." });
+      return false;
+    }
     if (state.localMatch) {
       const ok = playOfflineCard(cardId);
       if (ok) set({ selectedCardId: undefined });
@@ -312,7 +407,14 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     if (!card) return false;
     return get().playCard(card.id);
   },
-  takeNextPlayerCards: async () => get().localMatch ? takeOfflineCards() : roomBasic("game:takeNextPlayerCards", roomAction()),
+  takeNextPlayerCards: async () => {
+    const player = get().roomState?.players.find((candidate) => candidate.isYou);
+    if (player && (player.autoPlayEnabled || player.controlState !== "human")) {
+      set({ error: "Tap Take Control before taking cards." });
+      return false;
+    }
+    return get().localMatch ? takeOfflineCards() : roomBasic("game:takeNextPlayerCards", roomAction());
+  },
   sendChat: async (body) => get().localMatch ? sendOfflineChat(body) : roomBasic("chat:send", { ...roomAction(), body: body.trim().slice(0, 180) }),
   sendReaction: async (emoji) => {
     const trimmed = emoji.trim().slice(0, 16);
@@ -347,7 +449,10 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
   setAutoPlay: async (enabled) => get().localMatch ? setOfflineAutoPlay(enabled) : roomBasic("player:setAutoPlay", { ...roomAction(), enabled }),
   takeControl: async () => get().localMatch ? setOfflineAutoPlay(false) : roomBasic("player:takeControl", roomAction()),
   reclaimSeat: async () => {
+    const generation = onlineRoomGeneration;
+    const roomCode = get().activeRoomCode;
     const response = await ackEmit("room:reclaimSeat", roomAction());
+    if (get().localMatch || onlineRoomGeneration !== generation || get().activeRoomCode !== roomCode) return false;
     if (!response.ok || !response.state) {
       set({ error: response.error ?? "Your seat could not be reclaimed." });
       return false;
@@ -362,11 +467,23 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     const roomCode = get().activeRoomCode;
     if (!roomCode) return true;
     const response = await ackEmit("room:quit", { roomCode, replaceWithBot });
+    if (get().localMatch || get().activeRoomCode !== roomCode) return false;
     if (!response.ok) {
       set({ error: response.error ?? "The table could not be left." });
       return false;
     }
     if (replaceWithBot && response.stayedAsSpectator && response.state) {
+      const snapshot: PublicGameState = response.state;
+      const spectator = snapshot.spectators.find(p => p.isYou && p.replacedPlayerId);
+      const game = activeGameFromState(snapshot);
+      if (game && spectator?.replacedPlayerId) {
+        onlineRoomGeneration++;
+        retiredRoom = undefined;
+        set({ awaySeat: { game, matchId: snapshot.matchId, seatId: spectator.replacedPlayerId, spectatorId: spectator.id },
+          activeGame: game, roomState: null, playerId: spectator.id, hand: [], selectedCardId: undefined,
+          lastThulla: undefined, lastCompletedState: null, notice: undefined, error: undefined });
+        return true;
+      }
       set({
         roomState: response.state,
         playerId: response.playerId,
@@ -381,13 +498,18 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
   },
   clearRoom: clearActiveRoom,
   clearThulla: () => set({ lastThulla: undefined }),
-  clearMessage: () => set({ error: undefined, notice: undefined, connectionMessage: undefined }),
+  clearMessage: () => set((state) => ({
+    error: undefined,
+    notice: undefined,
+    connectionMessage: undefined,
+    connectionNoticeDismissed: state.connectionNoticeDismissed || Boolean(state.connectionMessage)
+  })),
   setOffline: (offline) => {
-    if (get().localMatch) return;
-    set({
-      connectionState: offline ? "offline" : socket?.connected ? "connected" : "reconnecting",
-      connectionMessage: offline ? "You are offline. Your seat remains protected." : undefined
-    });
+    if (!offline && !get().localMatch && get().connectionState === "offline" && socket?.connected && get().activeRoomCode) {
+      void reconnectToRoom(get().activeRoomCode);
+      return;
+    }
+    updateRealtimeConnection(offline ? "offline" : socket?.connected ? "connected" : "reconnecting");
   },
   leaveMatchForNetworkIssue: () => {
     if (get().localMatch) return;
@@ -397,10 +519,25 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
       selectedCardId: undefined,
       connectionState: "error",
       connectionMessage: undefined,
-      notice: "Network problem. Your seat is protected; reconnect and try again."
+      notice: "Connection interrupted. Rejoin your online table when you are back online."
     });
   }
 }));
+
+// Anchor the local deal to first layout. Re-entering a hand must never reset a turn.
+let mountedRound: string | undefined;
+export function mountOfflineDeal(matchId:string,round:number) {
+  const game=offlineGame;
+  const key=matchId+":"+round;
+  if(!game || game.matchId!==matchId || game.round!==round || mountedRound===key ||
+      game.status!=="playing" || !game.dealEndsAt || game.lastTrick || game.trick.length) return;
+  mountedRound=key;
+  const start=Date.now()+DEAL_ANIMATION_MS;
+  const deadline=start+game.settings.turnSeconds*1000;
+  offlineGame={...game,dealEndsAt:start,turnStartedAt:start,turnDeadline:deadline,turnEndsAt:deadline};
+  publishOfflineGame();
+  scheduleOfflineTurn();
+}
 
 function startOfflineBotMatch(
   difficulty: BotDifficulty,
@@ -453,7 +590,6 @@ function startOfflineBotMatch(
   offlineGame = startRound(game);
   void rememberRoom(undefined);
   publishOfflineGame(true);
-  scheduleOfflineTurn();
   return true;
 }
 
@@ -507,10 +643,30 @@ function scheduleOfflineTurn(): void {
   const active = game.players.find((player) => player.id === game.activePlayerId);
   if (!active) return;
   const now = Date.now();
+  if (game.lastTrick) {
+    const trickId = game.lastTrick.id;
+    const clearAt = game.lastTrick.resolvedAt + TRICK_REVEAL_MS;
+    // Publish cleanup independently of the next move, including human-controlled turns.
+    offlineTurnTimer = setTimeout(() => {
+      if (!offlineGame || offlineGame.lastTrick?.id !== trickId) return;
+      const next = cloneGameState(offlineGame);
+      next.lastTrick = undefined;
+      if (next.winCelebration && next.winCelebration.endsAt <= Date.now()) next.winCelebration = undefined;
+      const startsAt = Math.max(Date.now(), next.winCelebration?.endsAt ?? 0);
+      next.turnStartedAt = startsAt;
+      next.turnDeadline = startsAt + next.settings.turnSeconds * 1_000;
+      next.turnEndsAt = next.turnDeadline;
+      next.updatedAt = Date.now();
+      offlineGame = next;
+      publishOfflineGame();
+      scheduleOfflineTurn();
+    }, Math.max(0, clearAt - now));
+    return;
+  }
   const availableAt = Math.max(
     now,
     game.dealEndsAt ?? 0,
-    game.lastTrick ? game.lastTrick.resolvedAt + TRICK_REVEAL_MS : 0
+    game.winCelebration?.endsAt ?? 0
   );
   const turnId = game.turnId;
   const automated = active.isBot || active.id !== offlinePlayerId || active.autoPlayEnabled || active.controlState !== "human";
@@ -523,7 +679,7 @@ function scheduleOfflineTurn(): void {
     if (!current || current.status !== "playing" || current.turnId !== turnId || current.activePlayerId !== active.id) return;
     try {
       offlineGame = automated
-        ? applyMove(current, active.id, chooseBotMove(current, active.id, active.botDifficulty ?? offlineDifficulty), Date.now())
+        ? (active.isBot ? applyMove : applyTemporaryBotMove)(current, active.id, chooseBotMove(current, active.id, active.botDifficulty ?? offlineDifficulty), Date.now())
         : applyTimeoutAutoPlay(current, active.id, 2, Date.now());
       publishOfflineGame();
       scheduleOfflineTurn();
@@ -618,6 +774,16 @@ function setOfflineAutoPlay(enabled: boolean): boolean {
   player.autoPlayEnabled = enabled;
   player.controlState = enabled ? "auto-play" : "human";
   player.connectionState = "online";
+  if (!enabled) {
+    player.consecutiveTimeouts = 0;
+    player.missedTurnStreak = 0;
+    if (next.status === "playing" && next.activePlayerId === player.id) {
+      const availableAt = Math.max(Date.now(), next.dealEndsAt ?? 0, next.winCelebration?.endsAt ?? 0, next.lastTrick ? next.lastTrick.resolvedAt + TRICK_REVEAL_MS : 0);
+      next.turnStartedAt = availableAt;
+      next.turnDeadline = availableAt + next.settings.turnSeconds * 1_000;
+      next.turnEndsAt = next.turnDeadline;
+    }
+  }
   offlineGame = next;
   publishOfflineGame();
   scheduleOfflineTurn();
@@ -630,7 +796,6 @@ function restartOfflineRound(): boolean {
     offlineGame = startRound(offlineGame);
     lastOfflineThullaId = undefined;
     publishOfflineGame();
-    scheduleOfflineTurn();
     return true;
   } catch (error) {
     useNativeGameStore.setState({ error: error instanceof Error ? error.message : "The next offline hand could not start." });
@@ -648,8 +813,15 @@ function connectSocket() {
   return client;
 }
 
+function failOnlineJoin(error: unknown): false {
+  useNativeGameStore.setState({ connectionState: "error", connectionMessage: undefined,
+    error: error instanceof Error ? error.message : "Your online session could not be restored. Sign in again." });
+  return false;
+}
+
 async function profilePayload() {
   const session = await getGuestIdentity();
+  await refreshNativeAuthToken();
   return { ...getNativeIdentity(), sessionId: session.sessionId };
 }
 
@@ -699,7 +871,7 @@ async function roomBasic<Event extends keyof ClientToServerEvents>(
   }
 }
 
-function applyJoinResponse(response: RoomJoinResponse): boolean {
+export function applyJoinResponse(response: RoomJoinResponse): boolean {
   if (!response.ok || !response.state || !response.roomCode) {
     useNativeGameStore.setState({
       connectionState: "error",
@@ -708,9 +880,13 @@ function applyJoinResponse(response: RoomJoinResponse): boolean {
     });
     return false;
   }
+  onlineRoomGeneration++;
+  retiredRoom = undefined;
   void rememberRoom(response.roomCode);
   useNativeGameStore.setState({
     roomState: response.state,
+    hand: response.state.players.find(p => p.isYou)?.hand ?? useNativeGameStore.getState().hand,
+    awaySeat: undefined,
     lastCompletedState: null,
     playerId: response.playerId,
     activeRoomCode: response.roomCode,
@@ -718,22 +894,49 @@ function applyJoinResponse(response: RoomJoinResponse): boolean {
     localMatch: false,
     connectionState: "connected",
     connectionMessage: undefined,
-    error: undefined
+    connectionNoticeDismissed: false,
+    error: undefined,
+    notice: undefined
   });
   return true;
 }
 
-async function reconnectToRoom(roomCode: string): Promise<void> {
-  const response = await emitJoin("player:rejoinActive", await profilePayload());
-  if (response.ok) {
-    applyJoinResponse(response);
-    return;
+async function reconnectToRoom(roomCode?: string, reportError = false): Promise<boolean> {
+  const generation = onlineRoomGeneration;
+  const request = ++onlineRecoveryRequest;
+  const isCurrent = () => {
+    const state = useNativeGameStore.getState();
+    return !state.localMatch && onlineRoomGeneration === generation && onlineRecoveryRequest === request && state.activeRoomCode === roomCode;
+  };
+  if (!isCurrent()) return false;
+  if (reportError) useNativeGameStore.setState({ error: undefined });
+  const away = useNativeGameStore.getState().awaySeat;
+  if (away) return reconnectAway(away);
+  if (roomCode) updateRealtimeConnection("reconnecting");
+  else useNativeGameStore.setState({ connectionState: "connecting", error: undefined });
+  try {
+    const profile = await profilePayload();
+    if (!isCurrent()) return false;
+    const response = await emitJoin("player:rejoinActive", profile);
+    if (!isCurrent()) return false;
+    if (response.ok) return applyJoinResponse(response);
+    if (response.error === "No active game was found for this account." || response.error === "Room not found.") {
+      expireRecoveredRoom();
+      return false;
+    }
+    updateRealtimeConnection("reconnecting");
+    if (reportError) useNativeGameStore.setState({ error: response.error ?? "Your table could not be recovered. Try again." });
+  } catch {
+    if (!isCurrent()) return false;
+    updateRealtimeConnection("reconnecting");
+    if (reportError) useNativeGameStore.setState({ error: "Your table could not be recovered. Try again." });
   }
-  const state = useNativeGameStore.getState();
-  if (state.activeRoomCode === roomCode && !activeGameFromState(state.roomState)) {
-    void rememberRoom(undefined);
-    useNativeGameStore.setState({ activeRoomCode: undefined, activeGame: undefined });
-  }
+  return false;
+}
+
+function expireRecoveredRoom(): void {
+  clearActiveRoom();
+  useNativeGameStore.setState({ error: undefined, notice: "That online table has ended. Start a new match." });
 }
 
 function roomAction(): { roomCode: string; turnId?: string } {
@@ -765,26 +968,68 @@ function appendReaction(reaction: ReactionMessage): void {
   useNativeGameStore.setState({ roomState: { ...state, reactions: [reaction, ...reactions].slice(0, 20) } });
 }
 
+let retiredRoom: string | undefined;
+type AwaySeat = NonNullable<ReturnType<typeof useNativeGameStore.getState>["awaySeat"]>;
+
+async function reconnectAway(away: AwaySeat) {
+  const profile = await profilePayload().catch(() => undefined);
+  if (!profile || useNativeGameStore.getState().awaySeat !== away) return false;
+  const response = await emitJoin("room:join", { ...profile, roomCode: away.game.roomCode, asSpectator: true });
+  if (useNativeGameStore.getState().awaySeat !== away) return false;
+  if (response.state?.status === "game_over") { finishAway(response.state); return false; }
+  if (!response.ok) {
+    if (/no room|not found|complete/i.test(response.error ?? "")) finishAway();
+    return false;
+  }
+  if (response.state?.matchId !== away.matchId || !response.state.spectators.some(p => p.isYou && p.replacedPlayerId === away.seatId)) {
+    finishAway();
+    return false;
+  }
+  if (!useNativeGameStore.getState().localMatch) updateRealtimeConnection("connected");
+  return true;
+}
+
+function finishAway(final?: PublicGameState) {
+  const current = useNativeGameStore.getState();
+  const away = current.awaySeat;
+  if (!away) return;
+  retiredRoom = away.game.roomCode;
+  const winner = final?.championId ?? final?.winnerId;
+  const name = (id?: string) => id === away.seatId ? "You" : final?.players.find(p => p.id === id)?.username;
+  const outcome = !final ? "Table closed" : winner === away.seatId ? "You won" : final.bhabhiId === away.seatId ? "You were Bhabhi" : "You escaped";
+  const summary = final ? [name(winner) && ("Winner · " + name(winner)), name(final.bhabhiId) && ("Bhabhi · " + name(final.bhabhiId))].filter(Boolean).join("    ") : "Your seat has been released.";
+  useNativeGameStore.setState({ awaySeat: undefined, awayResult: { outcome, summary } });
+  if (!current.localMatch && current.activeRoomCode === away.game.roomCode) clearActiveRoom();
+  else void rememberRoom(undefined);
+  if (socket?.connected && final) void ackEmit("room:quit", { roomCode: away.game.roomCode, replaceWithBot: false });
+}
+
 function clearActiveRoom(): void {
+  onlineRoomGeneration++;
   stopOfflineTurn();
   offlineGame = undefined;
   offlinePlayerId = undefined;
   lastOfflineThullaId = undefined;
-  void rememberRoom(undefined);
+  const away = useNativeGameStore.getState().awaySeat;
+  void rememberRoom(away?.game.roomCode);
   useNativeGameStore.setState({
     roomState: null,
+    lastCompletedState: null,
     hand: [],
-    playerId: undefined,
-    activeRoomCode: undefined,
-    activeGame: undefined,
+    playerId: away?.spectatorId,
+    activeRoomCode: away?.game.roomCode,
+    activeGame: away?.game,
     localMatch: false,
     selectedCardId: undefined,
     lastThulla: undefined,
-    connectionState: socket?.connected ? "connected" : "idle"
+    connectionState: socket?.connected ? "connected" : "idle",
+    connectionMessage: undefined,
+    connectionNoticeDismissed: false
   });
 }
 
 async function rememberRoom(roomCode: string | undefined): Promise<void> {
+  roomCode ??= useNativeGameStore.getState().awaySeat?.game.roomCode;
   if (roomCode) await AsyncStorage.setItem(ACTIVE_ROOM_KEY, roomCode);
   else await AsyncStorage.removeItem(ACTIVE_ROOM_KEY);
 }
@@ -821,4 +1066,12 @@ function activeGameFromState(roomState: PublicGameState | null): ActiveGameSumma
 
 function cleanRoomCode(value: string): string {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+}
+
+export async function listTables(): Promise<ActiveGameResponse> {
+  return ackEmit("player:findActiveGame", await profilePayload());
+}
+
+export async function returnToTable(targetRoomCode:string) {
+  return applyJoinResponse(await emitJoin("player:rejoinActive", {...await profilePayload(), targetRoomCode}));
 }

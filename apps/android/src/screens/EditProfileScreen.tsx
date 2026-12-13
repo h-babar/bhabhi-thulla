@@ -57,7 +57,7 @@ export function EditProfileScreen() {
 }
 
 function Field({ label, ...props }: { label: string; value: string; onChangeText: (value: string) => void; maxLength: number; placeholder: string; multiline?: boolean; autoCapitalize?: "none" }) {
-  return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput placeholderTextColor="#65766e" style={[styles.input, props.multiline && styles.multiline]} {...props} /></View>;
+  return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput placeholderTextColor="#B6D9DD" style={[styles.input, props.multiline && styles.multiline]} {...props} /></View>;
 }
 
 function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
@@ -67,28 +67,28 @@ function Choice({ label, active, onPress }: { label: string; active: boolean; on
 const styles = StyleSheet.create({
   preview: { borderRadius: 22, padding: 20, flexDirection: "row", alignItems: "center", gap: 16 },
   grow: { flex: 1 },
-  kicker: { ...type.label, color: colors.gold, fontSize: 9 },
-  previewName: { color: colors.ivory, fontSize: 25, fontWeight: "900", marginTop: 4 },
+  kicker: { ...type.label, color: colors.gold, fontSize: 10 },
+  previewName: { color: colors.ivory, fontSize: 25, fontWeight: "700", marginTop: 4 },
   muted: { color: colors.ivoryMuted, fontSize: 10, marginTop: 3 },
   panel: { borderRadius: 20, padding: 18, gap: 12 },
-  section: { ...type.label, color: colors.gold, fontSize: 9 },
+  section: { ...type.label, color: colors.gold, fontSize: 10 },
   field: { gap: 6 },
   fieldLabel: { color: colors.ivoryMuted, fontSize: 10, fontWeight: "800" },
-  input: { minHeight: 52, borderRadius: 15, borderWidth: 1, borderColor: colors.whiteLine, backgroundColor: "rgba(255,255,255,0.05)", color: colors.ivory, paddingHorizontal: 15, fontSize: 13, fontWeight: "700" },
+  input: { minHeight: 52, borderRadius: 15, borderWidth: 1, borderColor: colors.whiteLine, backgroundColor: "#194A5E", color: colors.ivory, paddingHorizontal: 15, fontSize: 13, fontWeight: "700" },
   multiline: { minHeight: 90, paddingTop: 14, textAlignVertical: "top" },
   imageTypes: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { minHeight: 42, borderRadius: 21, borderWidth: 1, borderColor: colors.whiteLine, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
-  choiceActive: { borderColor: colors.emerald, backgroundColor: "rgba(56,226,159,0.12)" },
+  choiceActive: { borderColor: colors.emerald, backgroundColor: "#2A6574" },
   choiceText: { color: colors.ivoryMuted, fontSize: 10, fontWeight: "800" },
-  choiceTextActive: { color: colors.emerald },
+  choiceTextActive: { color: colors.emeraldSoft },
   galleryHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  galleryTitle: { color: colors.ivory, fontSize: 18, fontWeight: "900", marginTop: 3 },
+  galleryTitle: { color: colors.ivory, fontSize: 18, fontWeight: "700", marginTop: 3 },
   gallery: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-  avatarChoice: { width: 94, minHeight: 91, borderRadius: 17, borderWidth: 1, borderColor: colors.whiteLine, backgroundColor: "rgba(255,255,255,0.035)", alignItems: "center", justifyContent: "center", gap: 6 },
-  avatarSelected: { borderColor: colors.gold, backgroundColor: "rgba(232,196,90,0.1)" },
-  avatarName: { color: colors.ivoryMuted, fontSize: 7, fontWeight: "800", maxWidth: 78 },
+  avatarChoice: { width: 94, minHeight: 91, borderRadius: 17, borderWidth: 1, borderColor: colors.whiteLine, backgroundColor: "#2A6276", alignItems: "center", justifyContent: "center", gap: 6 },
+  avatarSelected: { borderColor: colors.gold, backgroundColor: "#5E5B4C" },
+  avatarName: { color: colors.ivoryMuted, fontSize: 9, fontWeight: "800", maxWidth: 78 },
   check: { position: "absolute", right: 5, top: 5, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
   error: { color: colors.danger, textAlign: "center", fontWeight: "700" },
   save: { minHeight: 58, borderRadius: 19, backgroundColor: colors.emerald, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  saveText: { color: colors.ink, fontSize: 13, fontWeight: "900", letterSpacing: 1 }
+  saveText: { color: colors.ink, fontSize: 13, fontWeight: "700", letterSpacing: 1 }
 });

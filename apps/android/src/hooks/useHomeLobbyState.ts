@@ -1,3 +1,4 @@
+import { useOfflineWallet } from "@/store/offlineWallet";
 import type { PlayerAchievement, SocialPlayerProfile } from "@getaway-cards/shared";
 import { useEffect, useMemo } from "react";
 import { useNetInfo } from "@react-native-community/netinfo";
@@ -17,6 +18,7 @@ const presenceOrder: Record<string, number> = {
 };
 
 export function useHomeLobbyState() {
+  const wallet = useOfflineWallet();
   const profile = useNativeAuthStore((state) => state.profile);
   const guest = useNativeAuthStore((state) => state.guest);
   const authStatus = useNativeAuthStore((state) => state.status);
@@ -105,7 +107,7 @@ export function useHomeLobbyState() {
     xp,
     currentLevelXp,
     nextLevelXp,
-    coins: profile?.coins ?? guest?.coins ?? 0,
+    coins: (profile?.coins ?? guest?.coins ?? 0) + (wallet?.coins ?? 0),
     stats: profile?.stats ?? guest?.stats,
     preferences: profile?.preferences ?? guest?.preferences,
     nextAchievement,

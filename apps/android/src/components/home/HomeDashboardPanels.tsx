@@ -1,134 +1,61 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { DailyRewardStatus, PlayerAchievement } from "@getaway-cards/shared";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
-import { colors, radius } from "@/theme/tokens";
+import { ClubEntrance } from "@/components/ui/ClubMotion";
 
+function TileArt({kind}:{kind:"private"|"practice"|"reward"}) {
+  const image = kind==="private" ? require("../../../assets/arena-palace-v8.png") :
+    kind==="practice" ? require("../../../assets/arena-garden-v7.png") : require("../../../assets/arena-terrace-v9.png");
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Image accessible={false} source={image} resizeMethod="resize" resizeMode="cover" fadeDuration={0}
+      style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:0.78}]} />
+    <LinearGradient colors={kind==="reward" ? ["#36200DF5","#492811D9","#3B1F0C44"] :
+      kind==="private" ? ["#0B2039FC","#102540DD","#13255044"] : ["#052B27FC","#09302CE0","#09302C44"]}
+      locations={[0,0.58,1]} start={{x:0,y:1}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
+  </View>;
+}
 interface HomeSecondaryGridProps {
-  compact: boolean;
-  portrait?: boolean;
-  reward?: DailyRewardStatus;
-  rewardLoading: boolean;
-  achievement?: PlayerAchievement;
-  registered: boolean;
-  onPrivate: () => void;
-  onClaimReward: () => void;
-  onChallenges: () => void;
-  onEvents: () => void;
-  onPractice: () => void;
+  compact: boolean; portrait?: boolean; reward?: DailyRewardStatus; rewardLoading: boolean;
+  achievement?: PlayerAchievement; registered: boolean; onPrivate: () => void; onClaimReward: () => void;
+  onChallenges: () => void; onEvents: () => void; onPractice: () => void;
 }
-
 export function HomeSecondaryGrid(props: HomeSecondaryGridProps) {
-  if (props.compact) {
-    return (
-      <View style={styles.compactRow}>
-        <CompactAction icon="lock-outline" label="PRIVATE" onPress={props.onPrivate} />
-        <CompactAction active={Boolean(props.reward?.canClaim)} icon="gift-outline" label={props.reward?.canClaim ? "CLAIM" : "REWARD"} onPress={props.reward?.canClaim ? props.onClaimReward : props.onClaimReward} />
-        <CompactAction icon="robot-outline" label="PRACTICE" onPress={props.onPractice} />
-        <CompactAction icon="trophy-outline" label="EVENTS" onPress={props.onEvents} />
-      </View>
-    );
-  }
-
-  const challengeProgress = props.achievement
-    ? Math.max(4, Math.min(100, props.achievement.progress / props.achievement.requirement * 100))
-    : 0;
-  return (
-    <View style={[styles.grid, props.portrait && styles.gridPortrait]}>
-      <View style={[styles.card, props.portrait && styles.cardPortrait]}>
-        <Text style={styles.kicker}>PRIVATE TABLE</Text>
-        <View style={styles.cardBody}><View style={styles.iconGold}><MaterialCommunityIcons name="shield-lock-outline" size={29} color={colors.goldBright} /></View><View style={styles.grow}><Text style={styles.cardTitle}>Play with friends</Text><Text numberOfLines={2} style={styles.meta}>Create or join a private room</Text></View></View>
-        <Pressable accessibilityLabel="Join or Create Private Table" onPress={props.onPrivate} style={styles.outlineAction}><Text style={styles.outlineText}>PRIVATE TABLE OPTIONS</Text><MaterialCommunityIcons name="chevron-right" size={16} color={colors.ivory} /></Pressable>
-      </View>
-
-      <View style={[styles.card, styles.rewardCard, props.portrait && styles.cardPortrait]}>
-        <Text style={[styles.kicker, styles.goldText]}>DAILY REWARD</Text>
-        <View style={styles.cardBody}><View style={styles.iconGold}><MaterialCommunityIcons name="treasure-chest-outline" size={32} color={colors.goldBright} /></View><View style={styles.grow}><Text style={styles.cardTitle}>{props.reward?.streak ?? 0} day streak</Text><Text style={styles.meta}>{props.reward?.canClaim ? `${props.reward.rewardAmount} coins ready` : "Come back after the reset"}</Text></View></View>
-        <Pressable accessibilityLabel="Claim Daily Reward" disabled={!props.reward?.canClaim || props.rewardLoading} onPress={props.onClaimReward} style={[styles.claim, !props.reward?.canClaim && styles.disabled]}>
-          {props.rewardLoading ? <ActivityIndicator size="small" color={colors.ink} /> : <Text style={styles.claimText}>{props.reward?.canClaim ? "CLAIM REWARD" : "CLAIMED"}</Text>}
-        </Pressable>
-      </View>
-
-      <View style={[styles.card, props.portrait && styles.cardPortrait]}>
-        <Text style={styles.kicker}>CHALLENGES</Text>
-        <Text numberOfLines={1} style={styles.cardTitle}>{props.achievement?.name ?? (props.registered ? "Career goals" : "Save your progress")}</Text>
-        <Text numberOfLines={2} style={styles.meta}>{props.achievement?.description ?? (props.registered ? "Review your next achievement" : "Sign in to sync achievements and progress")}</Text>
-        {props.achievement && <View style={styles.progressRow}><View style={styles.track}><View style={[styles.fill, { width: `${challengeProgress}%` }]} /></View><Text style={styles.progressText}>{Math.min(props.achievement.progress, props.achievement.requirement)}/{props.achievement.requirement}</Text></View>}
-        <Pressable accessibilityLabel="View All Challenges" onPress={props.onChallenges} style={styles.outlineAction}><Text style={styles.outlineText}>VIEW PROGRESS</Text><MaterialCommunityIcons name="chevron-right" size={16} color={colors.ivory} /></Pressable>
-      </View>
-
-      <View style={[styles.card, styles.eventCard, props.portrait && styles.cardPortrait]}>
-        <Text style={[styles.kicker, styles.eventKicker]}>TOURNAMENT CIRCUIT</Text>
-        <View style={styles.cardBody}><View style={styles.iconEvent}><MaterialCommunityIcons name="trophy-variant-outline" size={32} color={colors.goldBright} /></View><View style={styles.grow}><Text style={styles.cardTitle}>Open events</Text><Text numberOfLines={2} style={styles.meta}>View available competitions and results</Text></View></View>
-        <Pressable accessibilityLabel="Open Tournaments" onPress={props.onEvents} style={styles.eventAction}><Text style={styles.eventActionText}>VIEW EVENTS</Text><MaterialCommunityIcons name="arrow-right" size={16} color={colors.ivory} /></Pressable>
-      </View>
-    </View>
-  );
-}
-
-export function HomeQuickActions({ portrait = false, onPractice, onEvents, onSocial, onLeaderboard }: { portrait?: boolean; onPractice: () => void; onEvents: () => void; onSocial: () => void; onLeaderboard: () => void }) {
-  return (
-    <View style={[styles.quickRow, portrait && styles.quickRowPortrait]}>
-      <Quick portrait={portrait} icon="robot-outline" title="PRACTICE" subtitle="Play with Bots" color={colors.emerald} onPress={onPractice} />
-      <Quick portrait={portrait} icon="trophy-outline" title="TOURNAMENTS" subtitle="Compete & Win" color={colors.goldBright} onPress={onEvents} />
-      <Quick portrait={portrait} icon="account-group-outline" title="TEAMS" subtitle="Friends & Groups" color={colors.cyan} onPress={onSocial} />
-      <Quick portrait={portrait} icon="chart-bar" title="LEADERBOARD" subtitle="Ranks & Results" color="#c676ff" onPress={onLeaderboard} />
-    </View>
-  );
-}
-
-function CompactAction({ icon, label, active = false, onPress }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; active?: boolean; onPress: () => void }) {
-  return (
-    <Pressable accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.compactAction, active && styles.compactActionActive, pressed && styles.pressed]}>
-      <MaterialCommunityIcons name={icon} size={18} color={active ? colors.goldBright : colors.emeraldSoft} /><Text style={styles.compactLabel}>{label}</Text>
+  const { width, height } = useWindowDimensions();
+  const narrow = width < 760 && !props.portrait;
+  const short = width > height && height < 430;
+  return <ClubEntrance style={[styles.row, props.portrait && styles.portrait]}>
+    <Tile compact={props.compact} narrow={narrow} short={short} kind="private" icon="account-multiple-outline" eyebrow="YOUR PEOPLE" title="Private table" subtitle="Create or join a room" onPress={props.onPrivate} />
+    <Tile compact={props.compact} narrow={narrow} short={short} kind="practice" icon="cards-playing-outline" eyebrow="YOUR PACE" title="Practice" subtitle="Bots, at your level" onPress={props.onPractice} />
+    <Pressable accessibilityRole="button" accessibilityLabel={props.reward?.canClaim ? "Claim daily reward" : "View your progress"} disabled={props.rewardLoading} onPress={props.reward?.canClaim ? props.onClaimReward : props.onChallenges} style={({ pressed }) => [styles.tile, props.compact && styles.tileCompact, narrow && styles.tileNarrow, short && styles.tileShort, pressed && styles.pressed]}>
+      <TileArt kind="reward" /><View pointerEvents="none" style={styles.highlight} />
+      <View style={[styles.iconFrame, styles.rewardFrame, narrow && styles.iconNarrow]}>{props.rewardLoading ? <ActivityIndicator color="#E8C589" /> : <MaterialCommunityIcons name={props.reward?.canClaim ? "gift-outline" : "medal-outline"} size={narrow ? 23 : 28} color="#F1D7A4" />}</View>
+      <View style={styles.copy}>{!short && !narrow && <Text style={styles.eyebrow}>A LITTLE EXTRA</Text>}<Text numberOfLines={1} style={[styles.title, props.compact && styles.titleCompact]}>{props.reward?.canClaim ? `Claim ${props.reward.rewardAmount}` : "Your progress"}</Text><Text numberOfLines={1} style={styles.subtitle}>{props.reward?.canClaim ? "Your daily coins are ready" : props.achievement?.name ?? "Achievements & rewards"}</Text></View>
+      {!narrow && <MaterialCommunityIcons name="chevron-right" size={18} color="#C6AA76" />}
     </Pressable>
-  );
+  </ClubEntrance>;
 }
-
-function Quick({ portrait = false, icon, title, subtitle, color, onPress }: { portrait?: boolean; icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string; subtitle: string; color: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [styles.quick, portrait && styles.quickPortrait, pressed && styles.pressed]}>
-      <MaterialCommunityIcons name={icon} size={25} color={color} /><View style={styles.grow}><Text style={[styles.quickTitle, { color }]}>{title}</Text><Text style={styles.quickSubtitle}>{subtitle}</Text></View>
-    </Pressable>
-  );
+function Tile({ compact, narrow, short, kind, icon, eyebrow, title, subtitle, onPress }: { compact: boolean; narrow: boolean; short: boolean; kind: "private" | "practice"; icon: keyof typeof MaterialCommunityIcons.glyphMap; eyebrow: string; title: string; subtitle: string; onPress: () => void }) {
+  const privateRoom = kind === "private";
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [styles.tile, compact && styles.tileCompact, narrow && styles.tileNarrow, short && styles.tileShort, pressed && styles.pressed]}>
+    <TileArt kind={kind} /><View pointerEvents="none" style={styles.highlight} />
+    <View style={[styles.iconFrame, privateRoom ? styles.privateFrame : styles.practiceFrame, narrow && styles.iconNarrow]}><MaterialCommunityIcons name={icon} size={narrow ? 23 : 28} color={privateRoom ? "#B8D6F0" : "#9DE8D6"} />{!narrow && <View style={styles.iconSpark} />}</View>
+    <View style={styles.copy}>{!short && !narrow && <Text style={styles.eyebrow}>{eyebrow}</Text>}<Text numberOfLines={1} style={[styles.title, compact && styles.titleCompact]}>{title}</Text><Text numberOfLines={1} style={styles.subtitle}>{subtitle}</Text></View>
+    {!narrow && <MaterialCommunityIcons name="chevron-right" size={18} color={privateRoom ? "#91ADC7" : "#7AACA8"} />}
+  </Pressable>;
 }
-
+export function HomeQuickActions({ onEvents, onSocial, onLeaderboard }: { portrait?: boolean; onPractice: () => void; onEvents: () => void; onSocial: () => void; onLeaderboard: () => void }) {
+  return <View style={styles.quickRow}><Quick icon="trophy-outline" label="Explore events" onPress={onEvents} /><Quick icon="account-group-outline" label="Find your friends" onPress={onSocial} /><Quick icon="chart-bar" label="Ranks & results" onPress={onLeaderboard} /></View>;
+}
+function Quick({ icon, label, onPress }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.quick, pressed && styles.pressed]}><MaterialCommunityIcons name={icon} size={18} color="#A8C1D3" /><Text style={styles.quickText}>{label}</Text><MaterialCommunityIcons name="arrow-top-right" size={15} color="#7595AF" /></Pressable>;
+}
 const styles = StyleSheet.create({
-  grid: { minHeight: 170, flexDirection: "row", gap: 8 },
-  gridPortrait: { flexDirection: "column" },
-  cardPortrait: { minHeight: 142 },
-  card: { flex: 1, minWidth: 0, borderRadius: radius.lg, padding: 13, gap: 8, backgroundColor: "rgba(2,13,10,0.92)", borderWidth: 1, borderColor: "rgba(56,226,159,0.2)" },
-  rewardCard: { borderColor: "rgba(232,196,90,0.3)" },
-  eventCard: { flex: 1.35, backgroundColor: "rgba(24,5,38,0.94)", borderColor: "rgba(198,118,255,0.35)" },
-  kicker: { color: colors.emerald, fontSize: 8, fontWeight: "900", letterSpacing: 1.1 },
-  goldText: { color: colors.goldBright },
-  eventKicker: { color: "#d9a3ff" },
-  cardBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: 9 },
-  grow: { flex: 1 },
-  iconGold: { width: 48, height: 48, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(232,196,90,0.11)" },
-  iconEvent: { width: 52, height: 52, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(119,40,169,0.28)" },
-  cardTitle: { color: colors.ivory, fontSize: 12, lineHeight: 15, fontWeight: "900" },
-  meta: { color: colors.ivoryMuted, fontSize: 8, lineHeight: 11, marginTop: 2 },
-  outlineAction: { minHeight: 38, borderRadius: 12, paddingHorizontal: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: "rgba(56,226,159,0.3)" },
-  outlineText: { color: colors.ivory, fontSize: 7, fontWeight: "900" },
-  claim: { minHeight: 39, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.gold },
-  claimText: { color: colors.ink, fontSize: 8, fontWeight: "900" },
-  disabled: { opacity: 0.42 },
-  progressRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  track: { flex: 1, height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)" },
-  fill: { height: "100%", backgroundColor: colors.emerald },
-  progressText: { color: colors.emerald, fontSize: 8, fontWeight: "900" },
-  eventAction: { minHeight: 39, borderRadius: 13, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#6a209a" },
-  eventActionText: { color: colors.ivory, fontSize: 8, fontWeight: "900" },
-  quickRow: { minHeight: 66, flexDirection: "row", borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: "rgba(232,196,90,0.16)", backgroundColor: "rgba(2,10,8,0.92)" },
-  quickRowPortrait: { minHeight: 132, flexWrap: "wrap" },
-  quick: { flex: 1, minWidth: 0, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 10, borderRightWidth: 1, borderRightColor: "rgba(255,255,255,0.07)" },
-  quickPortrait: { flexBasis: "48%", minHeight: 64 },
-  quickTitle: { fontSize: 9, fontWeight: "900" },
-  quickSubtitle: { color: colors.ivory, fontSize: 8, marginTop: 2 },
-  compactRow: { height: 48, flexDirection: "row", gap: 6 },
-  compactAction: { flex: 1, minWidth: 0, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "rgba(2,13,10,0.93)", borderWidth: 1, borderColor: "rgba(255,255,255,0.09)" },
-  compactActionActive: { borderColor: colors.gold, backgroundColor: "rgba(232,196,90,0.11)" },
-  compactLabel: { color: colors.ivory, fontSize: 7, fontWeight: "900" },
-  pressed: { opacity: 0.8, transform: [{ scale: 0.985 }] }
+  row: { flexDirection: "row", gap: 14 }, portrait: { flexDirection: "column" },
+  tile: { flex: 1, minWidth: 0, minHeight: 116, borderRadius: 12, borderWidth: 1, borderColor: "rgba(224,198,132,0.48)", padding: 19, flexDirection: "row", alignItems: "center", gap: 14, overflow: "hidden" }, tileCompact: { minHeight: 94, borderRadius: 11, padding: 14, gap: 11 }, tileNarrow: { minHeight: 112, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 8, padding: 13 }, tileShort: { minHeight: 84, padding: 12, gap: 9 },
+  highlight: { position: "absolute", top: 0, left: 18, right: 18, height: 1, backgroundColor: "rgba(255,248,219,0.5)" },
+  iconFrame: { width: 50, height: 56, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-5deg" }] }, iconNarrow: { width: 34, height: 34, borderRadius: 10 }, privateFrame: { backgroundColor: "rgba(133,184,224,0.1)", borderColor: "rgba(133,184,224,0.28)" }, practiceFrame: { backgroundColor: "rgba(117,214,181,0.07)", borderColor: "rgba(117,214,181,0.24)" }, rewardFrame: { backgroundColor: "rgba(232,197,137,0.08)", borderColor: "rgba(232,197,137,0.28)" }, iconSpark: { position: "absolute", right: -3, top: -3, width: 7, height: 7, borderRadius: 4, backgroundColor: "#E8C589", borderWidth: 1, borderColor: "#3B3628" },
+  copy: { flex: 1, minWidth: 0, justifyContent: "center" }, eyebrow: { color: "#D3E7E8", fontSize: 9, fontWeight: "700", letterSpacing: 1.5, marginBottom: 5 }, title: { color: "#FFF9E9", fontSize: 19, fontWeight: "800", letterSpacing: -0.3 }, titleCompact: { fontSize: 16 }, subtitle: { color: "#D7EBEE", fontSize: 11, marginTop: 5, lineHeight: 15 },
+  quickRow: { flexDirection: "row", justifyContent: "space-between", gap: 16, paddingTop: 6 }, quick: { flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 }, quickText: { color: "#A8C1D3", fontSize: 12, fontWeight: "600" }, pressed: { opacity: 0.78, transform: [{ scale: 0.965 }] }
 });

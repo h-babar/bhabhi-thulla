@@ -2,6 +2,7 @@ import type { FriendActionResponse, FriendsSnapshot, SocialPlayerProfile } from 
 import { create } from "zustand";
 
 import { getNativeSocket, useNativeGameStore } from "@/store/gameStore";
+import { refreshNativeAuthToken } from "@/store/authStore";
 
 const empty: FriendsSnapshot = { friends: [], incomingRequests: [], outgoingRequests: [], gameInvites: [], recentPlayers: [], onlineCount: 0 };
 interface FriendsState {
@@ -18,8 +19,10 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
   };
   return {
     authenticated: false, loading: false, snapshot: empty, results: [],
-    authenticate: (token) => {
+    authenticate: async (token) => {
       if (!token) { set({ error: "Sign in with Google to use friends." }); return; }
+      try { token = await refreshNativeAuthToken(); } catch (error) { set({ error: error instanceof Error ? error.message : "Sign in again to use friends.", loading: false }); return; }
+      if (!token) { set({ authenticated: false, loading: false, error: "Sign in with Google to use friends." }); return; }
       const socket = getNativeSocket();
       if (!socket.connected) socket.connect();
       if (!listenersInstalled) {

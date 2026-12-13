@@ -137,7 +137,7 @@ export function getRoomCleanupPlan(
   const hasConnectedGuest =
     state.players.some((player) => !player.isBot && player.connected) ||
     state.spectators.some((spectator) => spectator.connected);
-  if (!hasConnectedGuest) {
+  if (!hasConnectedGuest && !(state.status === "playing" && (state.roomMode === "online_quick_match" || state.spectators.some(s => s.replacedPlayerId) || state.players.filter(p=>!p.isBot).length>1))) {
     return {
       delayMs: options.reconnectGraceMs ?? RECONNECT_GRACE_MS,
       reason: "abandoned",
@@ -270,7 +270,7 @@ export class RoomManager {
       || new Set(profiles.map(p => p.identityId)).size !== profiles.length
       || new Set(profiles.map(p => p.sessionId)).size !== profiles.length
     ) throw new Error("Invalid online group.");
-    if (profiles.some(p => this.findActiveGame(p.profileId, p.sessionId))) throw new Error("Player already in a match.");
+    if (profiles.some(p => this.entryError(p.profileId, p.sessionId))) throw new Error("Player already in a match.");
     const now = Date.now();
     const players = profiles.map(p => createPlayer({ ...p, id: p.identityId!, sessionId: p.sessionId! }, now));
     players.forEach(p => { p.ready = true; });
@@ -439,6 +439,7 @@ export class RoomManager {
     }
 
     if (existingSpectator) {
+      if(existingSpectator.profileId && existingSpectator.profileId!==payload.profileId) return {ok:false,error:"Sign in to the original account to reclaim this seat."};
       existingSpectator.connected = true;
       existingSpectator.lastSeenAt = now;
       room.state.updatedAt = now;
@@ -605,14 +606,25 @@ export class RoomManager {
   }
 
   findActiveGame(profileId?: string, sessionId?: string): ActiveGameSummary | undefined {
-    if (!profileId && !sessionId) return undefined;
+    return this.findActiveGames(profileId, sessionId)[0];
+  }
 
+  entryError(profileId?:string, sessionId?:string, target?:string) {
+    const games = this.findActiveGames(profileId, sessionId);
+    if (games.some(g => g.roomCode === target)) return;
+    if (games.length >= 2) return "Please rejoin and complete one of your two matches, or wait until a match finishes.";
+    if (games.some(g => !g.covered)) return "An active match already exists. Rejoin it before starting another.";
+  }
+
+  findActiveGames(profileId?:string, sessionId?:string): ActiveGameSummary[] {
+    const games: ActiveGameSummary[] = [];
+    if (!profileId && !sessionId) return games;
     for (const room of this.rooms.values()) {
       if (room.state.status === "game_over") continue;
       const player = room.state.players.find(
         (candidate) => !candidate.isBot && this.matchesRecoveryIdentity(candidate, profileId, sessionId)
       );
-      if (player) return this.activeGameSummary(room.state, player);
+      if (player) { games.push(this.activeGameSummary(room.state, player)); continue; }
 
       const protectedSpectator = room.state.spectators.find(
         (candidate) => Boolean(candidate.replacedPlayerId)
@@ -625,16 +637,16 @@ export class RoomManager {
       const protectedSeat = room.state.players.find(
         (candidate) => candidate.id === protectedSpectator.replacedPlayerId
       );
-      if (protectedSeat) return this.activeGameSummary(room.state, protectedSeat);
+      if (protectedSeat) games.push(this.activeGameSummary(room.state, protectedSeat));
     }
-    return undefined;
+    return games.sort((a,b)=>Number(a.covered)-Number(b.covered));
   }
 
-  rejoinActive(payload: Omit<JoinRoomPayload, "roomCode">): RoomJoinResponse {
+  rejoinActive(payload: Omit<JoinRoomPayload, "roomCode"> & {targetRoomCode?:string}): RoomJoinResponse {
     if (!payload.profileId && !payload.sessionId) {
       return { ok: false, error: "No recovery identity was provided for this player." };
     }
-    const active = this.findActiveGame(payload.profileId, payload.sessionId);
+    const active = this.findActiveGames(payload.profileId, payload.sessionId).find(g => !payload.targetRoomCode || g.roomCode === payload.targetRoomCode);
     if (!active) {
       return { ok: false, error: "No active game was found for this account." };
     }
@@ -890,7 +902,7 @@ export class RoomManager {
       return { ok: true };
     }
 
-    if (room.state.roomMode === "online_quick_match" && room.state.players.length < ONLINE_QUICK_MATCH_PLAYER_COUNT && this.onlineRematch) {
+    if (room.state.roomMode === "online_quick_match" && room.state.players.filter(p => !p.isBot).length < ONLINE_QUICK_MATCH_PLAYER_COUNT && this.onlineRematch) {
       rematch.expiresAt = now + REMATCH_RESPONSE_MS;
       this.clearCleanupTimer(room);
       this.commitExisting(roomCode);
@@ -1053,6 +1065,20 @@ export class RoomManager {
     this.pushEvent(room.state, "settings", "Room settings were updated.", actorId);
     this.commitExisting(room.state.roomCode);
     return { ok: true };
+  }
+
+  leaveOnlineTable(code:string, actor:string, cover:boolean): QuitRoomResponse {
+    const state = this.rooms.get(code)?.state;
+    const live = state?.status === "playing";
+    if (live && state.spectators.some(s=>s.id===actor && s.replacedPlayerId)) {
+      // Detaching the observer must not remove the bot's owner or bypass the cap.
+      this.removeSocketSeatsForParticipant(code,actor);
+      const observer=state.spectators.find(s=>s.id===actor)!;
+      observer.connected=false;
+      this.commitExisting(code);
+      return {ok:true};
+    }
+    return this.quitRoom(code,actor,cover || (live && state.roomMode === "online_quick_match"));
   }
 
   quitRoom(roomCodeInput: string, actorId: string, replaceWithBot = false): QuitRoomResponse {
@@ -1331,8 +1357,27 @@ export class RoomManager {
     if (thullaEvent) void this.onThullaEvent(thullaEvent);
   }
 
+  // Release the spectator only after their final personalized snapshot has been sent.
+  releaseFinishedSeats(roomCode: string): void {
+    const state = this.rooms.get(roomCode)?.state;
+    if (!state || state.status !== "game_over") return;
+    for (const spectator of state.spectators) {
+      if (!spectator.replacedPlayerId) continue;
+      this.removeSocketSeatsForParticipant(roomCode, spectator.id);
+      const bot = state.players.find(p => p.id === spectator.replacedPlayerId && p.isBot);
+      if (bot) bot.profileId = undefined;
+    }
+    state.spectators = state.spectators.filter(p => !p.replacedPlayerId);
+  }
+
   private createSameRoomRematch(state: GameState, now: number): GameState {
     const next = cloneGameState(state);
+    next.spectators = next.spectators.filter(p => !p.replacedPlayerId);
+    next.players = next.players.map((player, i) => {
+      if (!player.isBot || player.accountType === "bot") return player;
+      return createPlayer({ id: createId("bot"), username: "Player " + (i + 1) + " Bot", avatar: "avatar_03",
+        accountType: "bot", isBot: true, botDifficulty: player.botDifficulty ?? "normal" });
+    });
     next.matchId = createId("match");
     next.status = "lobby";
     next.round = 0;
@@ -2068,10 +2113,7 @@ export class RoomManager {
     profileId?: string,
     sessionId?: string
   ): boolean {
-    return Boolean(
-      (profileId && candidate.profileId === profileId)
-      || (sessionId && candidate.sessionId === sessionId)
-    );
+    return candidate.profileId ? candidate.profileId === profileId : Boolean(sessionId && candidate.sessionId === sessionId);
   }
 
   private activeGameSummary(
@@ -2083,6 +2125,8 @@ export class RoomManager {
       status: state.status,
       playerCount: state.players.length,
       maxPlayers: state.settings.maxPlayers,
+      matchId: state.matchId,
+      covered: player.isBot,
       controlState: player.controlState,
       connectionState: player.connectionState
     };

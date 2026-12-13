@@ -1,0 +1,41 @@
+export interface OfflineWallet {
+  coins: number;
+  day: number;
+  week: number;
+  dailyWins: number;
+  weeklyWins: number;
+  receipt: { matchId: string; place: number; base: number; daily: number; weekly: number; total: number };
+}
+export const dailyTargets = [[2, 10], [4, 25], [6, 50]] as const;
+export const weeklyTargets = [[5, 40], [12, 90], [20, 180]] as const;
+
+export function winProgress(wallet: OfflineWallet | undefined, now: number) {
+  const day = Math.floor(now / 86400000);
+  const week = Math.floor((day + 3) / 7); // Monday UTC
+  return { day, week, dailyWins: wallet?.day === day ? wallet.dailyWins : 0,
+    weeklyWins: wallet?.week === week ? wallet.weeklyWins : 0 };
+}
+
+interface Finish {
+  matchId: string; status: string; roomCode: string; bhabhiId?: string;
+  escapeOrder: string[]; players: { id: string; isYou?: boolean }[];
+}
+export function settleOffline(wallet: OfflineWallet | undefined, table: Finish, id: string, now: number): OfflineWallet | undefined {
+  if (table.status !== "game_over" || table.roomCode !== "OFFLINE" || !table.bhabhiId ||
+      !table.matchId || wallet?.receipt.matchId === table.matchId ||
+      !table.players.some(p => p.id === id && p.isYou)) return wallet;
+  const place = table.escapeOrder.indexOf(id) + 1;
+  if (!place || id === table.bhabhiId || place >= table.players.length) return wallet;
+  const base = [40, 25, 15, 10, 5][place - 1] ?? 1;
+  const progress = winProgress(wallet, now);
+  let daily = 0, weekly = 0;
+  if (place === 1) {
+    progress.dailyWins++;
+    progress.weeklyWins++;
+    daily = dailyTargets.find(([n]) => n === progress.dailyWins)?.[1] ?? 0;
+    weekly = weeklyTargets.find(([n]) => n === progress.weeklyWins)?.[1] ?? 0;
+  }
+  const total = base + daily + weekly;
+  return { ...progress, coins: (wallet?.coins ?? 0) + total,
+    receipt: { matchId: table.matchId, place, base, daily, weekly, total } };
+}

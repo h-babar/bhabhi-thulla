@@ -205,6 +205,12 @@ test("real socket clients receive one- and two-human bot-filled matches with pri
       continue;
     }
     const actor = active.id === "bot-fill-0" ? 0 : 1;
+    // Each socket receives its private snapshot separately; wait for the actor's view of this turn.
+    await until(() => {
+      const view = states.get(actor);
+      return view?.roomCode === roomCode && view.status === "playing" && view.turnId === previousTurn && view.activePlayerId === active.id
+        && Date.now() >= (view.dealEndsAt ?? 0) + 50;
+    });
     const view = states.get(actor)!;
     const hand = view.players.find(player => player.isYou)!.hand!;
     const card = hand.find(candidate => isCardPlayableForState(view, hand, candidate));

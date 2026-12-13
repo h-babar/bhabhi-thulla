@@ -1,98 +1,99 @@
 import type { BotDifficulty } from "@getaway-cards/shared";
-import type { MaterialCommunityIcons } from "@expo/vector-icons";
 
-export interface NativeTournament {
-  id: string;
+export const MIN_EVENT_PLAYERS = 4;
+
+export interface EventStage {
   name: string;
-  description: string;
-  mode: "Classic" | "Marathon" | "Turbo";
-  players: string;
-  registered: number;
-  capacity: number;
-  reward: string;
-  starts: string;
+  players: number;
   difficulty: BotDifficulty;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  requirements: string[];
-  schedule: Array<{ stage: string; time: string; status: "complete" | "live" | "upcoming" }>;
+  turnSeconds: number;
+  goal: "escape" | "first";
 }
 
-export const nativeTournaments: NativeTournament[] = [
+export interface NativeEvent {
+  id: string;
+  kind: "daily" | "circuit";
+  name: string;
+  tagline: string;
+  description: string;
+  icon: string;
+  tone: "emerald" | "ruby" | "gold";
+  rewardStars: number;
+  prerequisiteId?: string;
+  stages: EventStage[];
+}
+
+export const eventCircuits: NativeEvent[] = [
   {
-    id: "daily",
-    name: "Daily Thulla Cup",
-    description: "A fast daily national circuit. Escape each server-validated table to progress from group play to the final.",
-    mode: "Classic",
-    players: "38/64",
-    registered: 38,
-    capacity: 64,
-    reward: "1,200 coins",
-    starts: "Starts in 37m",
-    difficulty: "hard",
-    icon: "trophy-outline",
-    requirements: ["Any registered or guest player", "Classic rules", "Single hand per stage"],
-    schedule: [
-      { stage: "Group Stage", time: "Today · 18:00", status: "live" },
-      { stage: "Quarter-final", time: "Today · 18:25", status: "upcoming" },
-      { stage: "Semi-final", time: "Today · 18:45", status: "upcoming" },
-      { stage: "Final", time: "Today · 19:05", status: "upcoming" }
+    id: "rookie-road", kind: "circuit", name: "Rookie Road", tagline: "Find your rhythm.",
+    description: "Two bot tables to build your confidence. Escape each hand by emptying your cards before the Bhabhi.",
+    icon: "cards-playing-outline", tone: "emerald", rewardStars: 3,
+    stages: [
+      { name: "First Steps", players: 4, difficulty: "easy", turnSeconds: 30, goal: "escape" },
+      { name: "The Full Table", players: 4, difficulty: "normal", turnSeconds: 20, goal: "escape" }
     ]
   },
   {
-    id: "weekly",
-    name: "Weekly Championship",
-    description: "The long-form championship for patient players. Every table contributes season points to the weekly standings.",
-    mode: "Marathon",
-    players: "112/128",
-    registered: 112,
-    capacity: 128,
-    reward: "5,000 coins",
-    starts: "Live",
-    difficulty: "hard",
-    icon: "crown-outline",
-    requirements: ["Level 2 or higher", "Marathon rules", "Reconnect protection enabled"],
-    schedule: [
-      { stage: "Qualifiers", time: "Live now", status: "live" },
-      { stage: "Round of 16", time: "Friday · 20:00", status: "upcoming" },
-      { stage: "Final", time: "Sunday · 20:00", status: "upcoming" }
+    id: "quickfire-cup", kind: "circuit", name: "Quickfire Cup", tagline: "Trust your first instinct.",
+    description: "Three stages with ten-second turns. Escape every table to complete the cup. Your first completion earns five Club Stars.",
+    icon: "lightning-bolt-outline", tone: "ruby", rewardStars: 5, prerequisiteId: "rookie-road",
+    stages: [
+      { name: "Quick Start", players: 4, difficulty: "normal", turnSeconds: 10, goal: "escape" },
+      { name: "Under Pressure", players: 5, difficulty: "normal", turnSeconds: 10, goal: "escape" },
+      { name: "Final Sprint", players: 6, difficulty: "hard", turnSeconds: 10, goal: "escape" }
     ]
   },
   {
-    id: "weekend",
-    name: "Weekend Knockout",
-    description: "Ten-second turns and no second chances. A compact knockout made for decisive play.",
-    mode: "Turbo",
-    players: "48/64",
-    registered: 48,
-    capacity: 64,
-    reward: "Gold chest",
-    starts: "Saturday",
-    difficulty: "hard",
-    icon: "sword-cross",
-    requirements: ["Turbo mode", "10-second turns", "No entry fee"],
-    schedule: [
-      { stage: "Round 1", time: "Saturday · 17:00", status: "upcoming" },
-      { stage: "Knockout", time: "Saturday · 17:30", status: "upcoming" },
-      { stage: "Final", time: "Saturday · 18:00", status: "upcoming" }
+    id: "royal-gauntlet", kind: "circuit", name: "Royal Gauntlet", tagline: "Earn your place at the top.",
+    description: "Four demanding bot tables. Escape the first three, then finish first out at the six-player final. The final has ten-second turns.",
+    icon: "crown-outline", tone: "gold", rewardStars: 8, prerequisiteId: "quickfire-cup",
+    stages: [
+      { name: "The Challenger", players: 4, difficulty: "hard", turnSeconds: 20, goal: "escape" },
+      { name: "Five at the Table", players: 5, difficulty: "hard", turnSeconds: 20, goal: "escape" },
+      { name: "The Royal Six", players: 6, difficulty: "hard", turnSeconds: 20, goal: "escape" },
+      { name: "The Crown", players: 6, difficulty: "hard", turnSeconds: 10, goal: "first" }
     ]
-  },
-  {
-    id: "private",
-    name: "Private Tournament",
-    description: "A private bracket for friends. Invite players, choose the table options, and keep every match in your room.",
-    mode: "Classic",
-    players: "Invite only",
-    registered: 1,
-    capacity: 16,
-    reward: "Custom",
-    starts: "On demand",
-    difficulty: "normal",
-    icon: "account-lock-outline",
-    requirements: ["Invitation or room code", "Host controls start", "Spectators optional"],
-    schedule: [{ stage: "Private bracket", time: "Starts when host is ready", status: "upcoming" }]
   }
 ];
 
-export function tournamentById(id?: string): NativeTournament | undefined {
-  return nativeTournaments.find((event) => event.id === id);
+const dailyChallenges: Array<Pick<NativeEvent, "name" | "tagline" | "description" | "icon" | "tone"> & { stage: EventStage }> = [
+  {
+    name: "Daily Warmup", tagline: "A little practice, every day.",
+    description: "A relaxed four-player bot hand. Empty your cards to complete today's challenge.",
+    icon: "cards-outline", tone: "emerald",
+    stage: { name: "Daily Warmup", players: 4, difficulty: "easy", turnSeconds: 30, goal: "escape" }
+  },
+  {
+    name: "Daily Table", tagline: "Read the table. Find your exit.",
+    description: "Take on three tactical bots. Escape the hand to complete today's challenge.",
+    icon: "calendar-check-outline", tone: "emerald",
+    stage: { name: "Daily Table", players: 4, difficulty: "normal", turnSeconds: 20, goal: "escape" }
+  },
+  {
+    name: "Daily Dash", tagline: "Ten seconds. One good decision.",
+    description: "A four-player bot hand with ten-second turns. Escape to complete today's challenge.",
+    icon: "timer-outline", tone: "ruby",
+    stage: { name: "Daily Dash", players: 4, difficulty: "normal", turnSeconds: 10, goal: "escape" }
+  },
+  {
+    name: "Daily Crown", tagline: "Today's challenge: first out.",
+    description: "A four-player table against hard bots. Finish first out to complete today's challenge.",
+    icon: "crown-outline", tone: "gold",
+    stage: { name: "Daily Crown", players: 4, difficulty: "hard", turnSeconds: 20, goal: "first" }
+  }
+];
+
+export function getDailyEvent(now = Date.now()): NativeEvent {
+  if (!Number.isFinite(now)) throw new Error("The event date is invalid.");
+  const day = Math.floor(now / 86_400_000);
+  const challenge = dailyChallenges[((day % dailyChallenges.length) + dailyChallenges.length) % dailyChallenges.length]!;
+  return {
+    id: "daily", kind: "daily", name: challenge.name, tagline: challenge.tagline,
+    description: challenge.description, icon: challenge.icon, tone: challenge.tone, rewardStars: 2,
+    stages: [{ ...challenge.stage }]
+  };
+}
+
+export function getEventById(id?: string, now = Date.now()): NativeEvent | undefined {
+  return id === "daily" ? getDailyEvent(now) : eventCircuits.find(event => event.id === id);
 }

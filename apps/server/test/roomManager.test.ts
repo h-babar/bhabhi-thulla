@@ -750,3 +750,32 @@ test("a replacement spectator can reclaim their original bot seat", () => {
   assert.equal(restoredPlayer?.isBot, false);
   assert.equal(reclaimed.state?.spectators.length, 0);
 });
+
+test("a protected seat receives the final result but cannot follow the table into a replay", async () => {
+  const db = new FakeDatabase();
+  const manager = new RoomManager(db, () => undefined, () => undefined, { matchResultsMs: 5, reconnectGraceMs: 5 });
+  const host = manager.createRoom({ username:"Host", avatar:"Aero", settings:{ maxPlayers:2 } });
+  const code = host.roomCode!;
+  const guest = manager.joinRoom({roomCode:code, username:"Away", avatar:"Bolt", sessionId:"away-session"});
+  const game = db.snapshots.at(-1)!;
+  game.status = "playing";
+  const away = manager.quitRoom(code, guest.playerId!, true);
+  assert.ok(away.stayedAsSpectator);
+  manager.attachSocket("away", code, away.playerId!);
+  manager.releaseFinishedSeats(code);
+  assert.ok(manager.getSocketSeat("away"));
+  game.status = "game_over";
+  game.championId = host.playerId;
+  assert.equal(manager.getPublicState(code,away.playerId!)?.championId, host.playerId);
+  manager.releaseFinishedSeats(code);
+  assert.equal(manager.getSocketSeat("away"), undefined);
+  assert.equal(manager.getPublicState(code)?.spectators.length,0);
+  assert.ok(manager.requestRematch(code,host.playerId!).ok);
+  const replay = manager.getPublicState(code)!;
+  assert.equal(replay.status,"playing");
+  assert.ok(!replay.players.some(p => p.id === guest.playerId || p.username.includes("Away")));
+  assert.equal(manager.reclaimBotSeat(code,away.playerId!).ok,false);
+  manager.quitRoom(code,host.playerId!,false);
+  for (const bot of replay.players.filter(p=>p.isBot)) manager.quitRoom(code,bot.id,false);
+  await wait(15);
+});

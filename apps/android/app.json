@@ -2,29 +2,29 @@
   "expo": {
     "name": "Bhabhi Thulla",
     "slug": "bhabhi-thulla",
-    "version": "1.0.0",
+    "version": "4.5.0",
     "description": "Native multiplayer Bhabhi Thulla with private rooms, tactical bots, tournaments, friends, rewards, voice chat and shareable results.",
-    "orientation": "default",
+    "orientation": "landscape",
     "userInterfaceStyle": "dark",
     "scheme": "bhabhithulla",
     "newArchEnabled": true,
-    "icon": "./assets/bt-premium-logo.png",
+    "icon": "./assets/arena-icon-v5.png",
     "splash": {
-      "image": "./assets/bt-premium-logo.png",
+      "image": "./assets/arena-crest-v5.png",
       "resizeMode": "contain",
-      "backgroundColor": "#03110d"
+      "backgroundColor": "#07131F"
     },
     "android": {
       "package": "com.hamzababar.bhabhithulla",
-      "versionCode": 1,
+      "versionCode": 28,
       "blockedPermissions": [
         "android.permission.CAMERA"
       ],
       "adaptiveIcon": {
-        "foregroundImage": "./assets/bt-premium-logo.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png",
-        "backgroundColor": "#03110d"
+        "foregroundImage": "./assets/arena-icon-foreground-v5.png",
+        "backgroundImage": "./assets/arena-icon-background-v5.png",
+        "monochromeImage": "./assets/arena-icon-monochrome-v5.png",
+        "backgroundColor": "#07131F"
       },
       "predictiveBackGestureEnabled": false,
       "intentFilters": [
@@ -48,12 +48,27 @@
     "plugins": [
       "expo-router",
       "expo-screen-orientation",
+      [
+        "expo-status-bar",
+        {
+          "hidden": true,
+          "style": "light"
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "hidden": true,
+          "style": "light",
+          "enforceContrast": false
+        }
+      ],
       "expo-secure-store",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#03110d",
-          "image": "./assets/bt-premium-logo.png",
+          "backgroundColor": "#07131F",
+          "image": "./assets/arena-crest-v5.png",
           "imageWidth": 176
         }
       ],
@@ -63,12 +78,15 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/android-icon-monochrome.png",
+          "icon": "./assets/arena-icon-monochrome-v5.png",
           "color": "#38e29f"
         }
       ],
       "@config-plugins/react-native-webrtc"
     ],
+    "web": {
+      "favicon": "./assets/arena-favicon-v5.png"
+    },
     "experiments": {
       "typedRoutes": true
     },

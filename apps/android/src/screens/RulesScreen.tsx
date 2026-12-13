@@ -38,13 +38,13 @@ export function RulesScreen() {
 
 const styles = StyleSheet.create({
   goal: { borderRadius: 22, padding: 22 },
-  goalLabel: { ...type.label, color: colors.gold, fontSize: 9 },
-  goalTitle: { color: colors.ivory, fontSize: 24, fontWeight: "900", marginTop: 6 },
+  goalLabel: { ...type.label, color: colors.gold, fontSize: 10 },
+  goalTitle: { color: colors.ivory, fontSize: 24, fontWeight: "700", marginTop: 6 },
   goalBody: { color: colors.ivoryMuted, fontSize: 12, lineHeight: 19, marginTop: 8 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   rule: { minWidth: 260, flexBasis: 280, flexGrow: 1, minHeight: 175, borderRadius: 20, padding: 18 },
-  number: { position: "absolute", right: 15, top: 15, width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(232,196,90,0.12)", alignItems: "center", justifyContent: "center" },
-  numberText: { color: colors.goldBright, fontWeight: "900", fontSize: 10 },
-  title: { color: colors.ivory, fontSize: 17, fontWeight: "900", marginTop: 13 },
+  number: { position: "absolute", right: 15, top: 15, width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(246,204,131,0.2)", alignItems: "center", justifyContent: "center" },
+  numberText: { color: colors.goldBright, fontWeight: "700", fontSize: 10 },
+  title: { color: colors.ivory, fontSize: 17, fontWeight: "700", marginTop: 13 },
   body: { color: colors.ivoryMuted, fontSize: 11, lineHeight: 17, marginTop: 7 }
 });

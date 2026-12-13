@@ -26,8 +26,10 @@ import {
   mergeGuestProgress,
   updateMyProfile
 } from "@/services/api";
+import { getFirebaseSessionUserId, getFreshFirebaseToken, isFirebaseSessionError, signOutFirebaseSession } from "@/services/firebase";
 
 const TOKEN_KEY = "bhabhi-thulla.android.firebase-token.v1";
+let authRevision = 0;
 
 export type NativeAuthStatus =
   | "initializing"
@@ -49,6 +51,8 @@ export interface NativeGuestProfile {
 }
 
 interface NativeAuthStore {
+  paidFees?: Record<string,number>;
+  offlineWallets: Record<string, import("@/game/offlineRewards").OfflineWallet>;
   initialized: boolean;
   status: NativeAuthStatus;
   guest?: NativeGuestProfile;
@@ -57,13 +61,14 @@ interface NativeAuthStore {
   dailyReward?: DailyRewardStatus;
   loading: boolean;
   error?: string;
+  eventsGuestMerges: Array<{ guestId: string; profileId: string }>;
   initialize: () => Promise<void>;
   continueAsGuest: (displayName: string, avatarId?: string) => Promise<boolean>;
   completeGoogleSignIn: (firebaseToken: string, mergeGuest?: boolean) => Promise<boolean>;
   updateProfile: (input: UpdatePlayerProfileInput) => Promise<boolean>;
   updateGuestPreferences: (preferences: Partial<PlayerPreferences>) => void;
   refreshReward: () => Promise<void>;
-  claimReward: () => Promise<void>;
+  claimReward: () => Promise<number>;
   logout: () => Promise<void>;
   clearError: () => void;
 }
@@ -74,19 +79,30 @@ export const useNativeAuthStore = create<NativeAuthStore>()(
       initialized: false,
       status: "initializing",
       loading: false,
+      eventsGuestMerges: [], offlineWallets: {},
       initialize: async () => {
+        const revision = authRevision;
         const token = await readSecureToken();
         const cached = get().profile;
-        if (token && cached) {
+        let userId: string | undefined;
+        try { userId = await getFirebaseSessionUserId(); } catch { /* Native storage may be unavailable while locked. */ }
+        if (revision !== authRevision) return;
+        if (userId && cached?.providerUserId === userId) {
           set({ initialized: true, status: "registered", authToken: token });
           try {
-            const response = await loadMyProfileSafe(token);
-            if (response?.profile) set({ profile: response.profile });
-          } catch {
-            // Cached profile keeps the app usable until the player signs in again.
+            const currentToken = await refreshNativeAuthToken();
+            if (currentToken) {
+              const response = await loadMyProfileSafe(currentToken);
+              if (revision === authRevision && response?.profile) set({ profile: response.profile });
+            }
+          } catch (error) {
+            if (revision === authRevision && isFirebaseSessionError(error)) {
+              set({ status: get().guest ? "guest" : "choice", authToken: undefined, error: "Sign in with Google to restore your account." });
+            }
           }
           return;
         }
+        await writeSecureToken(undefined);
         set({
           initialized: true,
           status: get().guest ? "guest" : "choice",
@@ -99,6 +115,8 @@ export const useNativeAuthStore = create<NativeAuthStore>()(
           set({ error: "Enter a name with at least two characters." });
           return false;
         }
+        authRevision++;
+        await signOutFirebaseSession();
         const guest = get().guest ?? createGuest(cleaned, avatarId);
         set({
           guest: { ...guest, displayName: cleaned, avatarId },
@@ -112,26 +130,34 @@ export const useNativeAuthStore = create<NativeAuthStore>()(
         return true;
       },
       completeGoogleSignIn: async (firebaseToken, shouldMerge = true) => {
+        const revision = ++authRevision;
         set({ loading: true, status: "authenticating", error: undefined });
         try {
           let response = await exchangeGoogleToken(firebaseToken);
+          if (revision !== authRevision) return false;
           if (!response.profile) throw new Error(response.error ?? "Your profile could not be loaded.");
           if (shouldMerge && get().guest) {
             const merged = await mergeGuestProgress(firebaseToken, guestTransfer(get().guest!));
+            if (revision !== authRevision) return false;
             if (merged.profile) response = merged;
           }
           await writeSecureToken(firebaseToken);
+          if (revision !== authRevision) return false;
+          const convertedGuestId = shouldMerge ? get().guest?.id : undefined;
+          const mergeReceipt = convertedGuestId && response.profile ? { guestId: convertedGuestId, profileId: response.profile.id } : undefined;
           set({
             profile: response.profile,
             guest: shouldMerge ? undefined : get().guest,
             authToken: firebaseToken,
             status: "registered",
+            eventsGuestMerges: mergeReceipt ? [...get().eventsGuestMerges.filter(item => item.guestId !== mergeReceipt.guestId || item.profileId !== mergeReceipt.profileId), mergeReceipt] : get().eventsGuestMerges,
             initialized: true,
             loading: false,
             error: undefined
           });
           return true;
         } catch (error) {
+          if (revision !== authRevision) return false;
           set({
             status: get().guest ? "guest" : "choice",
             loading: false,
@@ -184,10 +210,10 @@ export const useNativeAuthStore = create<NativeAuthStore>()(
             },
             dailyReward: result.status
           });
-          return;
+          return result.awardedCoins;
         }
         const token = get().authToken;
-        if (!token) return;
+        if (!token || get().loading) return 0;
         set({ loading: true });
         try {
           const response = await claimDailyReward(token);
@@ -196,11 +222,15 @@ export const useNativeAuthStore = create<NativeAuthStore>()(
             profile: response.profile ?? get().profile,
             loading: false
           });
+          return response.ok ? response.awardedCoins ?? 0 : 0;
         } catch (error) {
           set({ loading: false, error: errorMessage(error) });
+          return 0;
         }
       },
       logout: async () => {
+        authRevision++;
+        await signOutFirebaseSession();
         await writeSecureToken(undefined);
         set({
           status: "choice",
@@ -208,6 +238,7 @@ export const useNativeAuthStore = create<NativeAuthStore>()(
           profile: undefined,
           authToken: undefined,
           dailyReward: undefined,
+          loading: false,
           error: undefined
         });
       },
@@ -216,10 +247,22 @@ export const useNativeAuthStore = create<NativeAuthStore>()(
     {
       name: "bhabhi-thulla-native-auth",
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({ guest: state.guest, profile: state.profile })
+      partialize: (state) => ({ paidFees: state.paidFees, offlineWallets: state.offlineWallets, guest: state.guest, profile: state.profile, eventsGuestMerges: state.eventsGuestMerges })
     }
   )
 );
+
+/** Refresh before socket authentication, since cached ID tokens expire. */
+export async function refreshNativeAuthToken(): Promise<string | undefined> {
+  const state = useNativeAuthStore.getState();
+  if (state.status !== "registered" || !state.profile) return;
+  const revision = authRevision;
+  const token = await getFreshFirebaseToken(false, state.profile.providerUserId);
+  if (revision !== authRevision) return;
+  if (!token) throw new Error("Sign in with Google to restore your account session.");
+  useNativeAuthStore.setState({ authToken: token });
+  return token;
+}
 
 export function getNativeIdentity() {
   const state = useNativeAuthStore.getState();

@@ -48,7 +48,7 @@ export class MatchmakingService {
       if (profile.accountType === "guest" && existing.profile.sessionId !== profile.sessionId) return { ok: false, error: "This guest is already using another session." };
       const finished = existing.found && this.rooms.getPublicState(existing.found.room.roomCode!)?.status === "game_over";
       const gone = existing.found && !this.rooms.getPublicState(existing.found.room.roomCode!);
-      const left = existing.found && !this.rooms.findActiveGame(profile.profileId, profile.sessionId);
+      const left = existing.found && !this.rooms.findActiveGames(profile.profileId, profile.sessionId).some(g=>g.roomCode === existing.found!.room.roomCode && (!g.covered || existing.requestId === requestId));
       if (finished || gone || left) this.tickets.delete(key);
       else {
         if (existing.socketId !== socketId && this.options.connected(existing.socketId)) return { ok: false, error: "This player is already searching or playing on another connection." };
@@ -75,7 +75,8 @@ export class MatchmakingService {
     );
     if (sameSession) return { ok: false, error: "This player session is already searching or playing." };
     if ([...this.tickets.values()].some(t => t.socketId === socketId)) return { ok: false, error: "Cancel the current search before starting another." };
-    if (this.rooms.findActiveGame(profile.profileId, profile.sessionId)) return { ok: false, error: "An active match already exists. Rejoin it before starting another." };
+    const error = this.rooms.entryError(profile.profileId, profile.sessionId);
+    if (error) return {ok:false,error};
     this.tickets.set(key, { identityKey: key, ticketId: randomUUID(), requestId, socketId, profile, joinedAt: Date.now(), status: "searching" });
     this.options.log?.("queued", { searching: this.waiting().length });
     this.process();
@@ -90,7 +91,7 @@ export class MatchmakingService {
     if (ticket.found) {
       const previous = ticket.found.room;
       const state = this.rooms.getPublicState(previous.roomCode!, previous.playerId!);
-      const active = this.rooms.findActiveGame(ticket.profile.profileId, ticket.profile.sessionId);
+      const active = this.rooms.findActiveGames(ticket.profile.profileId, ticket.profile.sessionId).find(g=>g.roomCode === previous.roomCode);
       if (!state || state.status === "game_over" || active?.roomCode !== previous.roomCode) {
         this.tickets.delete(ticket.identityKey);
         this.process();

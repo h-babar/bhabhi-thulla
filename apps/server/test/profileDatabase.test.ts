@@ -366,3 +366,27 @@ test("public game avatars respect everyone, friends, nobody, and self visibility
   assert.equal(friendSpectatorView.players[0]?.avatarUrl, "https://images.example.com/private.webp");
   assert.equal("profileId" in friendSpectatorView.spectators[0]!, false);
 });
+
+test("leaving and bot loss settle once, including after repeated snapshots",()=>{
+  withDatabase(db=>{
+    const profile=db.getOrCreateGoogleProfile({providerUserId:"covered",email:"covered@example.com",displayName:"Covered"});
+    const seat=createPlayer({id:"p",username:"Covered",avatar:"Aero",profileId:profile.id,accountType:"registered"},500);
+    const state=createGameState("AWAY01",seat,undefined,500);
+    const bot=createPlayer({id:"b",username:"Winner",avatar:"Bolt",isBot:true},500);
+    state.players.push(bot);
+    state.status="playing";
+    state.players[0]!.isBot=true;
+    state.spectators.push({id:"observer",username:"Covered",avatar:"Aero",connected:false,joinedAt:500,lastSeenAt:500,profileId:profile.id,replacedPlayerId:"p",sessionId:"session"});
+    db.recordSnapshot(state);
+    db.recordSnapshot(state);
+    assert.equal(db.getPlayerProfile(profile.id)?.coins,profile.coins-5);
+    state.status="game_over";
+    state.championId="b";
+    state.bhabhiId="p";
+    db.recordSnapshot(state);
+    db.recordSnapshot(state);
+    assert.equal(db.getPlayerProfile(profile.id)?.coins,profile.coins-25);
+    assert.equal(db.tableReceipts(profile.id)[0]?.cost,25);
+    assert.deepEqual(db.tableReceipts(undefined,"other"),[]);
+  });
+});

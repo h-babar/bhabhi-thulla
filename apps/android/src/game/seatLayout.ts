@@ -17,13 +17,13 @@ export interface SeatGeometry {
 }
 
 const GEOMETRY: Record<SeatSlot, SeatGeometry> = {
-  topLeft: { slot: "topLeft", x: 25, y: 7, fanRotation: -7, fanSide: "below" },
-  topCenter: { slot: "topCenter", x: 50, y: 3, fanRotation: 0, fanSide: "below" },
-  topRight: { slot: "topRight", x: 75, y: 7, fanRotation: 7, fanSide: "below" },
-  left: { slot: "left", x: 4, y: 50, fanRotation: 90, fanSide: "right" },
-  right: { slot: "right", x: 96, y: 50, fanRotation: -90, fanSide: "left" },
+  topLeft: { slot: "topLeft", x: 25, y: 0, fanRotation: -7, fanSide: "below" },
+  topCenter: { slot: "topCenter", x: 50, y: 0, fanRotation: 0, fanSide: "below" },
+  topRight: { slot: "topRight", x: 75, y: 0, fanRotation: 7, fanSide: "below" },
+  left: { slot: "left", x: 0, y: 46, fanRotation: 90, fanSide: "right" },
+  right: { slot: "right", x: 100, y: 46, fanRotation: -90, fanSide: "left" },
   bottomLeft: { slot: "bottomLeft", x: 20, y: 82, fanRotation: 5, fanSide: "above" },
-  bottomCenter: { slot: "bottomCenter", x: 50, y: 96, fanRotation: 0, fanSide: "above" },
+  bottomCenter: { slot: "bottomCenter", x: 50, y: 100, fanRotation: 0, fanSide: "above" },
   bottomRight: { slot: "bottomRight", x: 80, y: 82, fanRotation: -5, fanSide: "above" }
 };
 
@@ -32,30 +32,33 @@ export interface SeatPlan {
   opponents: SeatGeometry[];
 }
 
-export function getSeatPlan(playerCount: number): SeatPlan {
+export function getSeatPlan(playerCount: number, phone?: { viewportWidth: number; feltWidth: number }): SeatPlan {
+  // Keep the 146px badge clear of the widest bottom action dock, including Take Control.
+  const shift = phone ? Math.max(0, 230 + 73 - phone.viewportWidth / 2) : 0;
+  const local = phone && shift ? { ...GEOMETRY.bottomCenter, x: 50 - shift * 100 / phone.feltWidth } : GEOMETRY.bottomCenter;
   const count = Math.min(6, Math.max(2, playerCount));
 
   if (count === 2) {
-    return { local: GEOMETRY.bottomCenter, opponents: [GEOMETRY.topCenter] };
+    return { local, opponents: [GEOMETRY.topCenter] };
   }
 
   if (count === 3) {
     return {
-      local: GEOMETRY.bottomCenter,
+      local,
       opponents: [GEOMETRY.topRight, GEOMETRY.topLeft]
     };
   }
 
   if (count === 4) {
     return {
-      local: GEOMETRY.bottomCenter,
+      local,
       opponents: [GEOMETRY.right, GEOMETRY.topCenter, GEOMETRY.left]
     };
   }
 
   if (count === 5) {
     return {
-      local: GEOMETRY.bottomCenter,
+      local,
       opponents: [
         GEOMETRY.right,
         GEOMETRY.topRight,
@@ -66,7 +69,7 @@ export function getSeatPlan(playerCount: number): SeatPlan {
   }
 
   return {
-    local: GEOMETRY.bottomCenter,
+    local,
     opponents: [
       GEOMETRY.right,
       GEOMETRY.topRight,

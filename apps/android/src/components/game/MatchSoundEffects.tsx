@@ -3,6 +3,10 @@ import { useAudioPlayer } from "expo-audio";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef } from "react";
 
+import { thullaSoundDelay, THULLA_MOMENT_MS } from "@/game/tableMoments";
+import { dealTiming, TABLE_CLEAR_HOLD_MS } from "@/game/tableMotion";
+import { hasNewCardPlay } from "@/game/cardPlaySound";
+
 interface MatchSoundEffectsProps {
   state: PublicGameState;
   localPlayerId?: string;
@@ -19,8 +23,11 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
   const thullaPublic = useAudioPlayer(require("../../../assets/sfx/thulla-public.wav"));
   const thullaReceiver = useAudioPlayer(require("../../../assets/sfx/thulla-receiver.wav"));
   const matchWin = useAudioPlayer(require("../../../assets/sfx/match-win.wav"));
-  const previous = useRef({ status: state.status, trick: state.trick.length, escaped: state.escapeOrder.length });
-  const seenThulla = useRef(new Set<string>());
+  const previous = useRef(state);
+  const lastCardAt = useRef(0);
+  const seenDeal = useRef<number | undefined>(undefined);
+  const seenSweep = useRef(new Set<string>());
+  const seenThulla = useRef(state.lastTrick?.id);
   const warnedTurn = useRef<string | undefined>(undefined);
   const volume = preferences.soundEnabled && preferences.gameplaySoundsEnabled
     ? Math.max(0, Math.min(1, preferences.masterVolume * preferences.gameplaySoundsVolume))
@@ -32,27 +39,59 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
 
   useEffect(() => {
     const before = previous.current;
-    if (before.status !== "playing" && state.status === "playing") playFromStart(deal, volume);
-    if (state.trick.length > before.trick) playFromStart(card, volume);
-    if (before.trick > 0 && state.trick.length === 0 && state.status === "playing") playFromStart(sweep, volume);
-    if (state.escapeOrder.length > before.escaped) {
-      playFromStart(escape, volume);
+    const pickup = state.lastTrick?.hasThulla && state.lastTrick.id !== before.lastTrick?.id;
+    const finished = before.status !== "game_over" && state.status === "game_over";
+    const escaped = state.escapeOrder.length > before.escapeOrder.length;
+    // A resolved snapshot can contain a play, escape and win together.
+    // Reserve the pickup for the separate, delayed Thulla cue.
+    if (!pickup && (finished || escaped)) {
+      playFromStart(finished ? matchWin : escape, volume);
       if (preferences.vibrationEnabled) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } else if (hasNewCardPlay(before, state)) {
+      lastCardAt.current = Date.now();
+      playFromStart(card, volume);
     }
-    if (before.status !== "game_over" && state.status === "game_over") playFromStart(matchWin, volume);
-    previous.current = { status: state.status, trick: state.trick.length, escaped: state.escapeOrder.length };
-  }, [card, deal, escape, matchWin, preferences.vibrationEnabled, state.escapeOrder.length, state.status, state.trick.length, sweep, volume]);
+    previous.current = state;
+  }, [card, escape, matchWin, preferences.vibrationEnabled, state, volume]);
 
   useEffect(() => {
-    if (!lastThulla || seenThulla.current.has(lastThulla.eventId)) return;
-    seenThulla.current.add(lastThulla.eventId);
-    playFromStart(lastThulla.receiverPlayerId === localPlayerId ? thullaReceiver : thullaPublic, volume);
-    if (preferences.vibrationEnabled) {
-      void Haptics.notificationAsync(lastThulla.receiverPlayerId === localPlayerId
-        ? Haptics.NotificationFeedbackType.Warning
-        : Haptics.NotificationFeedbackType.Success);
-    }
-  }, [lastThulla, localPlayerId, preferences.vibrationEnabled, thullaPublic, thullaReceiver, volume]);
+    if (state.status !== "playing" || !state.dealEndsAt || state.dealEndsAt <= Date.now() || seenDeal.current === state.dealEndsAt) return;
+    const end = state.dealEndsAt;
+    const timer = setTimeout(() => {
+      if (Date.now() >= end) return;
+      seenDeal.current = end;
+      playFromStart(deal, volume);
+      if (preferences.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+    }, dealTiming(end, Date.now()).prepare);
+    return () => clearTimeout(timer);
+  }, [deal, preferences.vibrationEnabled, state.dealEndsAt, state.status, volume]);
+
+  useEffect(() => {
+    const resolved = state.lastTrick;
+    if (!resolved || state.status !== "playing" || seenSweep.current.has(resolved.id)) return;
+    const delay = Math.max(0, TABLE_CLEAR_HOLD_MS - (Date.now() - resolved.resolvedAt));
+    const timer = setTimeout(() => {
+      if (seenSweep.current.has(resolved.id)) return;
+      seenSweep.current.add(resolved.id);
+      playFromStart(sweep, volume);
+      if (preferences.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [preferences.vibrationEnabled, state.lastTrick?.id, state.status, sweep, volume]);
+
+  useEffect(() => {
+    if (!lastThulla || seenThulla.current === lastThulla.trickId || state.lastTrick?.id !== lastThulla.trickId ||
+        state.lastTrick.pickedUpById !== lastThulla.receiverPlayerId || state.roomCode !== lastThulla.roomId) return;
+    const timer = setTimeout(() => {
+      if (Date.now() >= lastThulla.at + THULLA_MOMENT_MS) return;
+      seenThulla.current = lastThulla.trickId;
+      const receiving = lastThulla.receiverPlayerId === localPlayerId;
+      playFromStart(receiving ? thullaReceiver : thullaPublic, volume);
+      if (preferences.vibrationEnabled) void Haptics.notificationAsync(receiving
+        ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success);
+    }, thullaSoundDelay(lastThulla.at, lastCardAt.current, Date.now()));
+    return () => clearTimeout(timer);
+  }, [state.roomCode, state.lastTrick?.id, state.lastTrick?.pickedUpById, lastThulla, localPlayerId, preferences.vibrationEnabled, thullaPublic, thullaReceiver, volume]);
 
   useEffect(() => {
     if (!state.turnDeadline || state.activePlayerId !== localPlayerId || state.status !== "playing") return;

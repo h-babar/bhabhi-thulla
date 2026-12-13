@@ -253,3 +253,24 @@ test("consenting rematch humans search for replacement humans when a seat is emp
   assert.equal(f.found.get("e")!.room.roomCode, nextCode);
   assert.equal(f.found.get("a")!.players.filter(p => p.isBot).length, 0);
 });
+
+test("two bot-covered games allow targeted recovery but block a third", t=>{
+  const f=fixture(t);
+  const codes:string[]=[];
+  for (const n of [1,2]) {
+    f.connected.add("a");
+    const joined=f.service.join("a","new-"+n,ONLINE_MATCH_PROTOCOL,f.profile("a"));
+    assert.ok(joined.ok,joined.error);
+    t.mock.timers.tick(10000);
+    t.mock.timers.tick(2500);
+    const room=f.found.get("a")!.room;
+    codes.push(room.roomCode!);
+    assert.ok(f.rooms.quitRoom(room.roomCode!,room.playerId!,true).ok);
+  }
+  assert.equal(new Set(codes).size,2);
+  assert.equal(f.rooms.findActiveGames(undefined,"session-a").length,2);
+  assert.match(f.service.join("a","new-3",ONLINE_MATCH_PROTOCOL,f.profile("a")).error!,/two matches/);
+  const restored=f.rooms.rejoinActive({...f.profile("a"),targetRoomCode:codes[0]});
+  assert.equal(restored.roomCode,codes[0]);
+  assert.equal(restored.state?.players.find(p=>p.isYou)?.isBot,false);
+});

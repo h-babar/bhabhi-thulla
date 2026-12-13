@@ -1,54 +1,127 @@
+import { ClubArtwork } from "@/components/ui/ClubArtwork";
+import { EventMedal } from "@/components/events/EventUi";
+import { useMatchSetup } from "@/components/game/MatchSetup";
+import { useOfflineWallet } from "@/store/offlineWallet";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Sharing from "expo-sharing";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
-
 import { AppScreen } from "@/components/ui/AppScreen";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
-import { WEB_APP_URL } from "@/config/env";
+import { ResultCelebration } from "@/components/game/ResultCelebration";
+import { EventResultActions } from "@/components/events/EventResultActions";
+import { usePlayerEventProgress } from "@/hooks/useEventsProgress";
 import { useNativeGameStore } from "@/store/gameStore";
-import { colors, glassPanel, type } from "@/theme/tokens";
+import { useOnlineMatchStore } from "@/store/onlineMatchStore";
+import { colors } from "@/theme/tokens";
 
 export function ResultsScreen() {
+  const wallet = useOfflineWallet();
+  const setup = useMatchSetup();
   const router = useRouter();
-  const state = useNativeGameStore((store) => store.roomState ?? store.lastCompletedState);
-  const rematch = useNativeGameStore((store) => store.rematch);
-  const clearRoom = useNativeGameStore((store) => store.clearRoom);
+  const eventProgress = usePlayerEventProgress();
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height && width >= 700;
+  const compact = landscape && height < 520;
+  const state = useNativeGameStore(store => store.roomState ?? store.lastCompletedState);
+  const rematch = useNativeGameStore(store => store.rematch);
+  const clearRoom = useNativeGameStore(store => store.clearRoom);
+  const error = useNativeGameStore(store => store.error);
   const cardRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
   const [rematchAccepted, setRematchAccepted] = useState(false);
   const placements = useMemo(() => {
     if (!state) return [];
-    const escaped = state.escapeOrder.map((id) => state.players.find((player) => player.id === id)).filter(Boolean);
-    return [...escaped, ...state.players.filter((player) => !state.escapeOrder.includes(player.id))];
+    const escaped = state.escapeOrder.map(id => state.players.find(player => player.id === id)).filter(Boolean);
+    return [...escaped, ...state.players.filter(player => !state.escapeOrder.includes(player.id))];
   }, [state]);
   useEffect(() => {
     if (state && state.status !== "game_over" && state.status !== "lobby") router.replace("/match");
   }, [router, state]);
-  if (!state) return <AppScreen title="Result unavailable" back><Text style={styles.muted}>This completed match is no longer available.</Text></AppScreen>;
-  const self = state.players.find((player) => player.isYou);
-  const won = self?.id !== state.bhabhiId;
+  useEffect(() => {
+    if (state?.roomMode === "online_quick_match") void useOnlineMatchStore.getState().prepareRecovery();
+  }, [state?.roomMode]);
+  if (!state) return <AppScreen title="Result unavailable" back><Text style={styles.body}>This completed match is no longer available.</Text></AppScreen>;
+  const self = state.players.find(player => player.isYou);
+  const eventOutcome = eventProgress.lastOutcome?.matchId === state.matchId && eventProgress.lastOutcome.runId === eventProgress.run?.id ? eventProgress.lastOutcome : undefined;
+  const prize = wallet?.receipt.matchId === state.matchId ? wallet.receipt : undefined;
+  const won = eventOutcome ? eventOutcome.qualified : Boolean(self && self.id !== state.bhabhiId);
+  const place = self ? placements.findIndex(p => p?.id === self.id)+1 : 0;
+  const first = place===1 && self?.id!==state.bhabhiId;
+  const crowded = compact && placements.length>4;
   const acceptedBySelf = Boolean(self && state.rematch?.acceptedPlayerIds.includes(self.id));
   const acceptedCount = state.rematch?.acceptedPlayerIds.length ?? (rematchAccepted ? 1 : 0);
-  const requiredCount = state.rematch?.requiredPlayerIds.length ?? state.players.filter((player) => !player.isBot).length;
+  const requiredCount = state.rematch?.requiredPlayerIds.length ?? state.players.filter(player => !player.isBot).length;
   const share = async () => {
-    try { setSharing(true); const uri = await captureRef(cardRef, { format: "png", quality: 1, result: "tmpfile" }); if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "Share match result" }); else Alert.alert("Share result", `${won ? "Escaped" : "Became Bhabhi"} in room ${state.roomCode}. ${WEB_APP_URL}`); } catch { Alert.alert("Share unavailable", "The result image could not be created."); } finally { setSharing(false); }
+    try {
+      setSharing(true);
+      const uri = await captureRef(cardRef, { format: "png", quality: 1, result: "tmpfile" });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "Share match result" });
+      else Alert.alert("Share result", `${self ? won ? "Escaped" : "Became Bhabhi" : "Match complete"} in room ${state.roomCode}.`);
+    } catch { Alert.alert("Share unavailable", "The result image could not be created."); }
+    finally { setSharing(false); }
   };
   const replay = async () => { if (await rematch()) setRematchAccepted(true); };
-  return <AppScreen title="Match Complete" eyebrow="FINAL TABLE RESULT">
-    <View ref={cardRef} collapsable={false} style={styles.capture}><View style={styles.captureHead}><View style={styles.brand}><Text style={styles.bt}>BT</Text></View><View style={styles.grow}><Text style={styles.kicker}>BHABHI THULLA</Text><Text style={styles.arena}>ONLINE CARD ARENA</Text></View><Text style={styles.resultId}>#{state.matchId.slice(-6).toUpperCase()}</Text></View><Text style={styles.complete}>MATCH COMPLETE</Text><Text style={styles.final}>FINAL TABLE RESULT</Text><Text style={styles.subtitle}>{state.settings.funMode.toUpperCase()} · {state.players.length} PLAYERS</Text>
-      <View style={styles.placements}>{placements.map((player, index) => player && <View key={player.id} style={[styles.place, player.id === state.bhabhiId && styles.bhabhi]}><PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={43} /><View style={styles.grow}><Text style={styles.player}>{player.username}</Text><Text style={[styles.status, player.id === state.bhabhiId && styles.bhabhiText]}>{player.id === state.bhabhiId ? "BECAME BHABHI" : index === 0 ? "ESCAPED FIRST" : "ESCAPED"}</Text></View><Text style={[styles.position, player.id === state.bhabhiId && styles.bhabhiText]}>{player.id === state.bhabhiId ? "BHABHI" : ordinal(index + 1)}</Text></View>)}</View>
-      <Text style={styles.footer}>Play at {WEB_APP_URL.replace("https://", "")}</Text>
+  return <AppScreen title={eventOutcome ? won ? "Stage cleared" : "A fresh start" : first ? "First out!" : "Match results"} eyebrow={eventOutcome ? eventProgress.run?.event.name.toUpperCase() : "MATCH COMPLETE"}>
+    <View style={[styles.layout, landscape && styles.layoutWide]}>
+      <View style={[styles.summary, landscape && styles.summaryWide, compact && styles.summaryCompact]}>
+        <ClubArtwork scene={won?"palace":"city"}/>
+        <LinearGradient pointerEvents="none" colors={["#061B3100","#071E2EED"]} style={StyleSheet.absoluteFill} />
+        <ResultCelebration resultId={`${state.matchId}:${state.round}`} earnedAt={Math.max(state.lastTrick?.resolvedAt ?? 0, state.winCelebration?.endsAt ?? 0)} won={won && Boolean(self)} />
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+          <EventMedal icon={won ? first ? "crown" : "trophy" : "cards-spade"} size={compact?50:75} earned={won}/>
+          {!!place && <View style={{alignItems:"flex-end"}}>
+            <Text style={styles.kicker}>YOUR PLACE</Text>
+            <Text style={{color:colors.ivory,fontSize:24,fontWeight:"900"}}>{place} <Text style={{fontSize:14,color:colors.ivoryMuted}}>of {placements.length}</Text></Text>
+          </View>}
+        </View>
+        <Text style={styles.kicker}>{eventOutcome ? won ? "GOAL ACHIEVED" : "YOUR NEXT RUN AWAITS" : self ? won ? first ? "TABLE WINNER" : "HAND CLEARED" : "THE COMEBACK STARTS HERE" : "THANKS FOR WATCHING"}</Text>
+        <Text style={[styles.outcome, compact && styles.outcomeCompact]}>{eventOutcome ? won ? eventProgress.run?.status === "won" ? "Journey complete." : "You’re through." : "Another route?" : self ? won ? first ? "You won!" : "You escaped!" : "You’re Bhabhi" : "Final standings"}</Text>
+        {prize && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="circle-multiple" size={20} color={colors.goldBright}/><Text style={{color:colors.goldBright,fontWeight:"800",flex:1,fontSize:13}}>+{prize.total} coins{prize.daily || prize.weekly ? " · Base "+prize.base : ""}{prize.daily ? " · Daily +" + prize.daily : ""}{prize.weekly ? " · Weekly +" + prize.weekly : ""}</Text></View>}
+        {!prize && !eventOutcome && <Text style={styles.body}>{self ? won ? "You cleared your hand." : "Ready for another hand?" : "The final standings are in."}</Text>}
+        {eventOutcome ? <EventResultActions matchId={state.matchId} /> : <>
+        {(state.rematch || rematchAccepted) && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="account-check-outline" size={17} color={colors.emerald} /><Text style={styles.rematchStatusText}>{acceptedCount} of {requiredCount} players accepted{state.roomMode === "online_quick_match" ? " · Open seats will search for players" : ""}</Text></View>}
+        {self && <Pressable accessibilityRole="button" disabled={rematchAccepted || acceptedBySelf} onPress={() => state.roomCode==="OFFLINE" ? setup.ask(replay) : void replay()} style={({ pressed }) => [styles.rematch, (rematchAccepted || acceptedBySelf) && styles.disabled, pressed && styles.pressed]}><MaterialCommunityIcons name={rematchAccepted || acceptedBySelf ? "check" : "refresh"} size={19} color={colors.ink} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "Rematch accepted" : "Play again"}</Text></Pressable>}
+        <View style={styles.actions}><Pressable accessibilityRole="button" disabled={sharing} onPress={() => void share()} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.gold} /><Text style={styles.secondaryText}>{sharing ? "Preparing…" : "Share result"}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { clearRoom(); router.replace("/(tabs)"); }} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="home-outline" size={17} color={colors.ivoryMuted} /><Text style={styles.secondaryText}>Home</Text></Pressable></View>
+        </>}
+      </View>
+      <View ref={cardRef} collapsable={false} style={[styles.capture, landscape && {flex:1}, compact && styles.captureCompact]}>
+        <ClubArtwork scene="stars"/>
+        <LinearGradient pointerEvents="none" colors={["#07172D22","#021525CC"]} style={StyleSheet.absoluteFill}/>
+        <View style={[styles.captureHead,compact && {paddingBottom:10}]}><MaterialCommunityIcons name="cards-spade" size={25} color={colors.gold} /><View style={styles.grow}><Text style={styles.brand}>BHABHI THULLA</Text><Text style={styles.caption}>FINAL STANDINGS</Text></View><Text style={styles.resultId}>#{state.matchId.slice(-6).toUpperCase()}</Text></View>
+        {placements[0] && <LinearGradient colors={["#673d12","#ae7628","#563310"]} start={{x:0,y:0}} end={{x:1,y:1}} style={{flexDirection:"row",alignItems:"center",gap:12,padding:compact?8:15,borderRadius:14,borderWidth:1,borderColor:"#ffe1a0"}}>
+          <MaterialCommunityIcons name="trophy" color="#ffe4a1" size={compact?32:48}/>
+          <View style={{flex:1}}><Text style={{color:"#ffe4a1",letterSpacing:2,fontWeight:"900",fontSize:10}}>TABLE CHAMPION</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{color:"#fff9e6",fontWeight:"900",fontSize:compact?20:28}}>{placements[0].username}</Text></View>
+          <MaterialCommunityIcons name="cards-spade" size={32} color="#ffdd96"/>
+        </LinearGradient>}
+        <View style={[styles.placements,crowded && {gap:4}]}>{placements.map((player, index) => player && <View key={player.id} style={[styles.place, compact && styles.placeCompact, crowded && {minHeight:36}, index===0 && styles.champion, player.id === state.bhabhiId && styles.bhabhi, player.isYou && index!==0 && styles.self]}>
+          {index===0 && <LinearGradient pointerEvents="none" colors={["#845827","#473119","#251E23"]} start={{x:0,y:0}} end={{x:1,y:0}} style={[StyleSheet.absoluteFill,{borderRadius:8}]} />}
+          <View style={styles.rank}>{index===0 ? <MaterialCommunityIcons name="crown" size={21} color="#FFE39C"/> : <Text style={[styles.rankText, index === 0 && styles.first]}>{player.id === state.bhabhiId ? "—" : String(index + 1).padStart(2, "0")}</Text>}</View>
+          <PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={crowded?26:compact ? 32 : 40} />
+          <View style={styles.grow}><Text numberOfLines={1} style={[styles.player,index===0 && {color:"#FFEDBE",fontWeight:"900",fontSize:15}]}>{player.username}{player.isYou ? " · You" : ""}</Text>{!crowded && <Text style={styles.playerKind}>{player.isBot ? "BOT" : "PLAYER"}</Text>}</View>
+          <View style={styles.placementStatus}>{index === 0 && player.id !== state.bhabhiId && <MaterialCommunityIcons name="star-four-points" size={15} color={colors.gold} />}<Text style={[styles.status,index===0 && {color:"#FFE49F"}, player.id === state.bhabhiId && styles.bhabhiText]}>{player.id === state.bhabhiId ? "BHABHI" : index === 0 ? "FIRST OUT" : "ESCAPED"}</Text></View>
+        </View>)}</View>
+        <View style={[styles.captureFooter,compact && {marginTop:5}]}><Text style={styles.caption}>{state.settings.funMode.toUpperCase()} · {state.players.length} PLAYERS</Text><Text style={[styles.caption,{color:colors.gold}]}>♠   ♥   ♦   ♣</Text></View>
+      </View>
     </View>
-    <View style={[styles.reward, glassPanel]}><MaterialCommunityIcons name={won ? "trophy-outline" : "cards-outline"} size={32} color={won ? colors.goldBright : colors.danger} /><View style={styles.grow}><Text style={styles.rewardTitle}>{won ? "You escaped the table" : "Rematch ready"}</Text><Text style={styles.muted}>{won ? "+120 coins · match completed" : "A sharper comeback starts now"}</Text></View></View>
-    {(state.rematch || rematchAccepted) && <View style={[styles.rematchStatus, glassPanel]}><MaterialCommunityIcons name="account-multiple-check-outline" size={22} color={colors.emerald} /><View style={styles.grow}><Text style={styles.rewardTitle}>Rematch invitation sent</Text><Text style={styles.muted}>{acceptedCount}/{requiredCount} players accepted · the same room restarts when everyone agrees</Text></View></View>}
-    <View style={styles.actions}><Pressable disabled={sharing} onPress={() => void share()} style={styles.share}><MaterialCommunityIcons name="share-variant-outline" size={21} color={colors.ink} /><Text style={styles.shareText}>{sharing ? "CREATING..." : "SHARE RESULT"}</Text></Pressable><Pressable disabled={rematchAccepted || acceptedBySelf} onPress={() => void replay()} style={[styles.rematch, (rematchAccepted || acceptedBySelf) && styles.rematchDisabled]}><MaterialCommunityIcons name="refresh" size={21} color={colors.emerald} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "ACCEPTED" : "REMATCH"}</Text></Pressable></View>
-    <Pressable onPress={() => { clearRoom(); router.replace("/(tabs)"); }} style={styles.home}><Text style={styles.homeText}>RETURN HOME</Text></Pressable>
+    {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+    {setup.dialog}
   </AppScreen>;
 }
-function ordinal(value: number) { return value === 1 ? "1ST" : value === 2 ? "2ND" : value === 3 ? "3RD" : `${value}TH`; }
 const styles = StyleSheet.create({
-  capture: { borderRadius: 24, padding: 24, backgroundColor: "#063322", borderWidth: 2, borderColor: colors.line }, captureHead: { flexDirection: "row", alignItems: "center", gap: 11 }, brand: { width: 52, height: 52, borderRadius: 15, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" }, bt: { color: colors.ink, fontSize: 19, fontWeight: "900" }, grow: { flex: 1 }, kicker: { ...type.label, color: colors.ivory, fontSize: 10 }, arena: { color: colors.emerald, fontSize: 8, fontWeight: "900", letterSpacing: 1.4 }, resultId: { color: colors.goldBright, fontWeight: "900" }, complete: { ...type.label, color: colors.goldBright, textAlign: "center", marginTop: 25 }, final: { color: colors.ivory, fontSize: 28, fontWeight: "900", textAlign: "center", marginTop: 6 }, subtitle: { color: colors.ivoryMuted, fontSize: 9, fontWeight: "800", textAlign: "center", marginTop: 4 }, placements: { gap: 8, marginTop: 22 }, place: { minHeight: 65, borderRadius: 17, paddingHorizontal: 12, backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", flexDirection: "row", alignItems: "center", gap: 11 }, bhabhi: { borderColor: colors.danger, backgroundColor: "rgba(239,108,132,0.11)" }, player: { color: colors.ivory, fontSize: 14, fontWeight: "900" }, status: { color: colors.emerald, fontSize: 8, fontWeight: "900" }, bhabhiText: { color: colors.danger }, position: { color: colors.ivory, fontSize: 18, fontWeight: "900" }, footer: { color: colors.emerald, textAlign: "center", fontSize: 10, fontWeight: "900", marginTop: 18 }, reward: { borderRadius: 20, padding: 17, flexDirection: "row", gap: 12, alignItems: "center" }, rewardTitle: { color: colors.ivory, fontSize: 16, fontWeight: "900" }, muted: { color: colors.ivoryMuted, fontSize: 10, marginTop: 3 }, rematchStatus: { borderRadius: 18, padding: 15, flexDirection: "row", alignItems: "center", gap: 11 }, actions: { flexDirection: "row", gap: 10 }, share: { flex: 1, height: 56, borderRadius: 18, backgroundColor: colors.gold, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }, shareText: { color: colors.ink, fontSize: 11, fontWeight: "900" }, rematch: { flex: 1, height: 56, borderRadius: 18, backgroundColor: "rgba(56,226,159,0.09)", borderWidth: 1, borderColor: colors.emerald, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }, rematchDisabled: { opacity: 0.55 }, rematchText: { color: colors.emerald, fontSize: 11, fontWeight: "900" }, home: { height: 48, alignItems: "center", justifyContent: "center" }, homeText: { color: colors.ivoryMuted, fontSize: 10, fontWeight: "900" }
+  layout: { gap: 14 }, layoutWide: { flexDirection: "row", alignItems: "flex-start" }, grow: { flex: 1, minWidth: 0 },
+  summary: { gap: 15,padding:19,borderRadius:20,overflow:"hidden",borderColor:"#9B865C",borderWidth:1,backgroundColor:"#102D3E" }, summaryWide: { flex: 0.8, maxWidth: 380 }, summaryCompact: { gap: 7,padding:13 },
+  kicker: { color: colors.gold, fontSize: 9, letterSpacing: 1.8, fontWeight: "700" }, outcome: { color: colors.ivory, fontSize: 36, lineHeight: 41, fontWeight: "700", letterSpacing: -1 }, outcomeCompact: { fontSize: 27, lineHeight: 32 },
+  body: { color: colors.ivoryMuted, fontSize: 13, lineHeight: 20 }, rematchStatus: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 3 }, rematchStatusText: { flex: 1, color: colors.emeraldSoft, fontSize: 11, lineHeight: 17 },
+  rematch: { minHeight: 48, borderTopLeftRadius: 4, borderTopRightRadius: 14, borderBottomLeftRadius: 14, borderBottomRightRadius: 4, borderWidth: 1, borderBottomWidth: 4, borderTopColor: "#FFF3CD", borderColor: "#9B763F", backgroundColor: colors.gold, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, marginTop: 4 }, rematchText: { color: colors.ink, fontSize: 14, fontWeight: "800" }, disabled: { opacity: 0.5 },
+  actions: { flexDirection: "row", gap: 8 }, secondary: { flex: 1, minHeight: 44, borderTopLeftRadius: 4, borderTopRightRadius: 12, borderBottomLeftRadius: 12, borderBottomRightRadius: 4, borderWidth: 1, borderBottomWidth: 3, borderColor: "#83B6C0", backgroundColor: "#16384A", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }, secondaryText: { color: colors.ivoryMuted, fontSize: 11, fontWeight: "700" },
+  capture: { overflow:"hidden", minWidth: 0, backgroundColor: "#0B2035", borderWidth: 1, borderTopWidth: 2, borderColor: "#8DB7BD", borderTopColor: "#C6AC7B", borderTopLeftRadius: 5, borderTopRightRadius: 22, borderBottomLeftRadius: 22, borderBottomRightRadius: 5, padding: 24 }, captureCompact: { padding: 12 },
+  captureHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingBottom: 18 }, brand: { color: colors.ivory, fontSize: 13, fontWeight: "700", letterSpacing: 1.1 }, caption: { color: "#C5DFE4", fontSize: 8, fontWeight: "600", letterSpacing: 0.6, marginTop: 4 }, resultId: { color: colors.gold, fontSize: 10, fontWeight: "600" },
+  placements: { gap: 7 }, champion:{borderColor:"#F4CD79",backgroundColor:"#503617"}, place: { minHeight: 66, borderRadius: 9, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 11, backgroundColor: "#102C3FEB", borderWidth: 1, borderColor: "#385566" }, placeCompact: { minHeight: 45, paddingHorizontal: 10, gap: 8 },
+  rank: { width: 22, alignItems: "center" }, rankText: { color: "#B9DADF", fontSize: 16, fontWeight: "600" }, first: { color: colors.gold }, player: { color: colors.ivory, fontSize: 13, fontWeight: "600" }, playerKind: { color: "#C5DFE4", fontSize: 8, fontWeight: "600", letterSpacing: 1, marginTop: 3 },
+  placementStatus: { flexDirection: "row", alignItems: "center", gap: 5 }, status: { color: colors.emeraldSoft, fontSize: 9, fontWeight: "700", letterSpacing: 0.6 }, self: { borderColor: "#C0BD96" }, bhabhi: { backgroundColor: "#482638", borderColor: "#A65B68" }, bhabhiText: { color: colors.danger },
+  captureFooter: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 5, marginTop: 13 }, error: { color: colors.danger, fontSize: 13, lineHeight: 19 }, pressed: { opacity: 0.75 }
 });

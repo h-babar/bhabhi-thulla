@@ -10,7 +10,7 @@
     "dev": "pnpm --filter @getaway-cards/shared build && concurrently -n server,client -c cyan,magenta \"pnpm --filter @getaway-cards/server dev\" \"pnpm --filter @getaway-cards/client dev\"",
     "dev:android": "pnpm --filter @getaway-cards/shared build && pnpm --filter @getaway-cards/android start",
     "seed": "pnpm --filter @getaway-cards/server seed",
-    "test": "pnpm --filter @getaway-cards/shared build && pnpm --filter @getaway-cards/server test",
+    "test": "pnpm --filter @getaway-cards/shared build && pnpm --filter @getaway-cards/server test && pnpm --filter @getaway-cards/android test",
     "typecheck": "pnpm --filter @getaway-cards/shared build && pnpm -r typecheck",
     "lint": "pnpm -r lint"
   },

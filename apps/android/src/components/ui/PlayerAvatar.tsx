@@ -10,7 +10,7 @@ export function PlayerAvatar({ name, url, avatarId, size = 50, online = false }:
   const column = avatar ? avatar.spriteIndex % 4 : 0;
   const row = avatar ? Math.floor(avatar.spriteIndex / 4) : 0;
   return (
-    <LinearGradient colors={[colors.emerald, colors.gold]} style={[styles.ring, { width: size + 6, height: size + 6, borderRadius: (size + 6) / 2 }]}>
+    <LinearGradient colors={["#D9B878", "#5B513F"]} style={[styles.ring, { width: size + 6, height: size + 6, borderRadius: (size + 6) / 2 }]}>
       {url ? <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: size / 2 }} /> : (
         <View style={[styles.fallback, { width: size, height: size, borderRadius: size / 2 }]}>
           {avatar ? <Image source={require("../../../assets/premium-avatar-sprite.png")} resizeMode="stretch" style={{ position: "absolute", width: size * 4, height: size * 4, left: -column * size, top: -row * size }} /> : <Text style={[styles.initials, { fontSize: size * 0.34 }]}>{initials}</Text>}
@@ -23,7 +23,7 @@ export function PlayerAvatar({ name, url, avatarId, size = 50, online = false }:
 
 const styles = StyleSheet.create({
   ring: { alignItems: "center", justifyContent: "center" },
-  fallback: { alignItems: "center", justifyContent: "center", backgroundColor: "#12352b", overflow: "hidden" },
+  fallback: { alignItems: "center", justifyContent: "center", backgroundColor: "#24463A", overflow: "hidden" },
   initials: { color: colors.ivory, fontWeight: "900" },
   online: { position: "absolute", width: 12, height: 12, borderRadius: 6, right: 1, bottom: 1, backgroundColor: colors.emerald, borderWidth: 2, borderColor: colors.ink }
 });

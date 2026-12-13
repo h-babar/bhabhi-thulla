@@ -1,5 +1,4 @@
 import NetInfo from "@react-native-community/netinfo";
-import * as ScreenOrientation from "expo-screen-orientation";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -9,19 +8,20 @@ import { useNativeGameStore } from "@/store/gameStore";
 
 export function useMatchLifecycle(): void {
   const router = useRouter();
+  const hasTable = useNativeGameStore(state => !!state.roomState);
   const localMatch = useNativeGameStore((state) => state.localMatch);
   const setOffline = useNativeGameStore((state) => state.setOffline);
   const leaveMatchForNetworkIssue = useNativeGameStore((state) => state.leaveMatchForNetworkIssue);
 
   useEffect(() => {
+    if (!hasTable) return;
+    let disposed = false;
     const keepAwakeTag = "bhabhi-thulla-active-match";
-    if (Platform.OS !== "web") {
-      void activateKeepAwakeAsync(keepAwakeTag);
-      void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-    }
+    if (Platform.OS !== "web") void activateKeepAwakeAsync(keepAwakeTag);
 
     let offlineTimer: ReturnType<typeof setTimeout> | undefined;
     const updateNetwork = (offline: boolean) => {
+      if (disposed) return;
       setOffline(offline);
       if (!offline) {
         if (offlineTimer) clearTimeout(offlineTimer);
@@ -47,13 +47,11 @@ export function useMatchLifecycle(): void {
     });
 
     return () => {
+      disposed = true;
       networkSubscription?.();
       appStateSubscription?.remove();
       if (offlineTimer) clearTimeout(offlineTimer);
-      if (Platform.OS !== "web") {
-        deactivateKeepAwake(keepAwakeTag);
-        void ScreenOrientation.unlockAsync();
-      }
+      if (Platform.OS !== "web") deactivateKeepAwake(keepAwakeTag);
     };
-  }, [leaveMatchForNetworkIssue, localMatch, router, setOffline]);
+  }, [hasTable, leaveMatchForNetworkIssue, localMatch, router, setOffline]);
 }

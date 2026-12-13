@@ -6,6 +6,7 @@ import type {
 } from "@getaway-cards/shared";
 
 import { API_URL } from "@/config/env";
+import { getFirebaseSessionUserId, getFreshFirebaseToken } from "@/services/firebase";
 
 export async function exchangeGoogleToken(token: string): Promise<AuthProfileResponse> {
   return request<AuthProfileResponse>("/api/auth/google", token, { method: "POST" });
@@ -57,22 +58,36 @@ export async function unregisterPushToken(token: string, pushToken: string): Pro
   });
 }
 
-async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
+async function request<T>(path: string, _token: string, init: RequestInit = {}): Promise<T> {
   try {
-    const response = await fetch(`${API_URL}${path}`, {
-      ...init,
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-        ...init.headers
+    // A saved ID token is only a cache. The persisted Firebase user owns the
+    // refresh credential; obtain its current token at each account request.
+    const userId = await getFirebaseSessionUserId();
+    if (!userId) throw new Error("Sign in with Google to restore your account session.");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await getFreshFirebaseToken(attempt === 1, userId);
+      if (!token) throw new Error("Sign in with Google to restore your account session.");
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15_000);
+      try {
+        const response = await fetch(`${API_URL}${path}`, {
+          ...init,
+          signal: controller.signal,
+          headers: {
+            ...init.headers,
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          }
+        });
+        const data = (await response.json()) as T & { error?: string };
+        if (response.status === 401 && attempt === 0) continue;
+        if (!response.ok) throw new Error(data.error ?? "The account request could not be completed.");
+        return data;
+      } finally {
+        clearTimeout(timeout);
       }
-    });
-    const data = (await response.json()) as T & { error?: string };
-    if (!response.ok) throw new Error(data.error ?? "The account request could not be completed.");
-    return data;
+    }
+    throw new Error("Your sign-in session could not be refreshed. Please sign in again.");
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       throw new Error("The server is taking too long to respond. Try again.");
@@ -81,7 +96,5 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
       throw new Error("Could not reach the game server. Check your connection and try again.");
     }
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }

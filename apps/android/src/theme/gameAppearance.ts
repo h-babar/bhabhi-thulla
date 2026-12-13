@@ -1,4 +1,6 @@
 export type TableEffectsQuality = "off" | "low" | "high";
+export { TABLE_ATMOSPHERES, DEFAULT_ATMOSPHERE, getTableAtmosphere, normalizeAtmosphereId } from "./tableAtmosphere";
+export type { TableAtmosphereId, TableAtmospherePreset } from "./tableAtmosphere";
 
 export interface MobileTableTheme {
   id: string;
@@ -23,21 +25,21 @@ export interface MobileTableTheme {
 export const MOBILE_TABLE_THEMES: MobileTableTheme[] = [
   {
     id: "casino",
-    name: "Classic Emerald",
-    description: "Emerald felt, walnut rail and warm polished gold",
-    body: ["#050706", "#4b2a16", "#1d0e08", "#020302"],
-    bodyEdge: "#120905",
-    rail: ["#392116", "#754522", "#1b0d08"],
-    railHighlight: "rgba(255,213,139,0.42)",
-    metal: ["#6d4b12", "#f1d273", "#a26e18", "#4f3308"],
-    metalSoft: "rgba(255,225,142,0.38)",
-    surface: ["#021b13", "#063f2d", "#075b40", "#021f17"],
-    surfaceEdge: "#021c15",
-    surfaceHighlight: "rgba(145,255,213,0.075)",
-    innerBorder: "rgba(255,231,157,0.58)",
-    ambient: "rgba(89,255,185,0.055)",
-    watermark: "rgba(0,30,20,0.25)",
-    environment: ["#010302", "#0a140d", "#020302"],
+    name: "Emerald Royale",
+    description: "Woven emerald velvet, burgundy lacquer and antique brass",
+    body: ["#080F0D", "#321E21", "#180D13", "#070E0C"],
+    bodyEdge: "#070C0A",
+    rail: ["#241418", "#58303A", "#1B1115"],
+    railHighlight: "rgba(238,200,155,0.2)",
+    metal: ["#665037", "#E8C589", "#B18C54", "#4B3623"],
+    metalSoft: "rgba(232,197,137,0.2)",
+    surface: ["#07392F", "#105B47", "#1B6A50", "#093A31"],
+    surfaceEdge: "#082D26",
+    surfaceHighlight: "rgba(173,228,191,0.045)",
+    innerBorder: "rgba(232,197,137,0.3)",
+    ambient: "rgba(124,204,170,0.04)",
+    watermark: "rgba(199,232,210,0.06)",
+    environment: ["#061411", "#112B24", "#100D13"],
     texture: "felt"
   },
   {
@@ -231,7 +233,7 @@ export interface MobileCardTheme {
 }
 
 export const MOBILE_CARD_THEMES: MobileCardTheme[] = [
-  { id: "classic", name: "Premium Classic", description: "Warm ivory stock and traditional two-way court", face: ["#fbf8ef", "#f6f1e7", "#ebe3d5"], red: "#b82424", black: "#111111", border: "rgba(83,68,45,0.32)", accent: "#a9812e", court: "#f6f1e7", courtInk: "#1b211f", indexScale: 1, pipScale: 1, doubleIndex: true, ornament: "classic" },
+  { id: "classic", name: "Royal Ivory", description: "Clean numbers. Original royal faces.", face: ["#FFFDF8", "#FFFBF1", "#F3EBDC"], red: "#B5263E", black: "#172D2A", border: "rgba(74,64,44,0.28)", accent: "#C49A53", court: "#F5EAD1", courtInk: "#172D2A", indexScale: 1.08, pipScale: 1, doubleIndex: true, ornament: "classic" },
   { id: "modern", name: "Modern Clean", description: "Large indices and crisp open space", face: ["#fffef9", "#f8faf8", "#e9eeeb"], red: "#c82f3b", black: "#101923", border: "rgba(19,31,38,0.2)", accent: "#2b8d6c", court: "#edf4f0", courtInk: "#162a26", indexScale: 1.12, pipScale: 0.94, doubleIndex: false, ornament: "clean" },
   { id: "royal", name: "Royal Gold", description: "Ivory stock with restrained gold detailing", face: ["#fff9e8", "#f5e8c4", "#dfc986"], red: "#9e2030", black: "#201a14", border: "rgba(139,95,18,0.58)", accent: "#b98417", court: "#ead191", courtInk: "#33220b", indexScale: 1, pipScale: 0.96, doubleIndex: true, ornament: "regal" },
   { id: "black", name: "Black Prestige", description: "Near-black stock with ivory and gold", face: ["#202020", "#0e1011", "#050607"], red: "#ff7882", black: "#f2e9d0", border: "rgba(235,193,82,0.76)", accent: "#e5bc54", court: "#292515", courtInk: "#fff0bd", indexScale: 1.04, pipScale: 0.98, doubleIndex: true, ornament: "prestige" },
@@ -256,7 +258,7 @@ export interface MobileCardBackTheme {
 }
 
 export const MOBILE_CARD_BACK_THEMES: MobileCardBackTheme[] = [
-  { id: "emerald-bt", name: "Emerald BT", face: ["#0a5d42", "#063728", "#021b14"], edge: "#d8b84f", inner: "rgba(108,239,179,0.34)", mark: "#edcf69", pattern: "#178660" },
+  { id: "emerald-bt", name: "Royal Engraving", face: ["#63253A", "#361625", "#1A0E17"], edge: "#D0AA68", inner: "rgba(232,197,137,0.3)", mark: "#F4D8A4", pattern: "#9B5B62" },
   { id: "royal-blue-bt", name: "Royal Blue BT", face: ["#174f98", "#0a2b5d", "#03152f"], edge: "#d9b84f", inner: "rgba(129,190,255,0.34)", mark: "#f0d373", pattern: "#286fbd" },
   { id: "ruby-bt", name: "Ruby BT", face: ["#941f43", "#571128", "#270713"], edge: "#e0aa66", inner: "rgba(255,137,165,0.28)", mark: "#f0c27d", pattern: "#ba3159" },
   { id: "purple-bt", name: "Purple BT", face: ["#633094", "#32164f", "#160824"], edge: "#c69ae8", inner: "rgba(209,153,255,0.28)", mark: "#ead4ff", pattern: "#7f48ad" },

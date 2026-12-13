@@ -1,41 +1,76 @@
+import { useMatchSetup } from "@/components/game/MatchSetup";
+import { TablePreparation } from "@/components/game/TablePreparation";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import * as Sharing from "expo-sharing";
-import { Alert, Pressable, Share, StyleSheet, Text, View } from "react-native";
-
+import { useEffect, useState } from "react";
+import { Alert, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { AppScreen } from "@/components/ui/AppScreen";
 import { GameButton } from "@/components/ui/GameButton";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { WEB_APP_URL } from "@/config/env";
 import { useNativeGameStore } from "@/store/gameStore";
-import { colors, glassPanel, type } from "@/theme/tokens";
+import { colors } from "@/theme/tokens";
 
 export function LobbyScreen() {
+  const setup = useMatchSetup();
   const router = useRouter();
-  const state = useNativeGameStore((store) => store.roomState);
-  const setReady = useNativeGameStore((store) => store.setReady);
-  const addBot = useNativeGameStore((store) => store.addBot);
-  const startGame = useNativeGameStore((store) => store.startGame);
-  const quitMatch = useNativeGameStore((store) => store.quitMatch);
-  if (!state) return <AppScreen title="Room unavailable" back><Text style={styles.empty}>This room is no longer active.</Text></AppScreen>;
-  const self = state.players.find((player) => player.isYou);
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height && width >= 700;
+  const compact = landscape && height < 520;
+  const state = useNativeGameStore(store => store.roomState);
+  const error = useNativeGameStore(store => store.error);
+  const setReady = useNativeGameStore(store => store.setReady);
+  const addBot = useNativeGameStore(store => store.addBot);
+  const startGame = useNativeGameStore(store => store.startGame);
+  const quitMatch = useNativeGameStore(store => store.quitMatch);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (state?.status === "playing") router.replace("/match"); }, [state?.status, router]);
+  if (!state) return <AppScreen title="Room unavailable" back><View style={styles.emptyState}><MaterialCommunityIcons name="cards-outline" size={40} color={colors.gold} /><Text style={styles.title}>This table has closed.</Text><Text style={styles.body}>Return to Play to find your next hand.</Text><GameButton label="Back to Play" onPress={() => router.replace("/(tabs)/play")} /></View></AppScreen>;
+  const self = state.players.find(player => player.isYou);
   const isHost = self?.id === state.hostId;
+  const readyCount = state.players.filter(player => player.ready || player.isBot).length;
   const share = async () => { await Share.share({ title: "Join my Bhabhi Thulla table", message: `Join room ${state.roomCode}: ${WEB_APP_URL}/join/${state.roomCode}`, url: `${WEB_APP_URL}/join/${state.roomCode}` }); };
-  const leave = () => Alert.alert("Leave room?", "You can return with the room code while the lobby remains open.", [{ text: "Stay", style: "cancel" }, { text: "Leave", style: "destructive", onPress: () => void quitMatch(false).then(() => router.replace("/(tabs)/play")) }]);
-  const start = async () => { if (await startGame()) router.replace("/match"); };
-  return <AppScreen title="Room Lobby" eyebrow="PRIVATE TABLE" back right={<Pressable onPress={() => void share()} style={styles.share}><MaterialCommunityIcons name="share-variant-outline" size={21} color={colors.ivory} /></Pressable>}>
-    <View style={[styles.codePanel, glassPanel]}><Text style={styles.codeLabel}>ROOM CODE</Text><Text style={styles.code}>{state.roomCode}</Text><Text style={styles.invite}>Share this code or invite link. The server protects every hand.</Text></View>
-    <View style={[styles.panel, glassPanel]}><View style={styles.header}><View><Text style={styles.kicker}>PLAYERS</Text><Text style={styles.title}>{state.players.length}/{state.settings.maxPlayers} seated</Text></View><View style={styles.live}><View style={styles.dot} /><Text style={styles.liveText}>LIVE</Text></View></View>
-      {state.players.map((player) => <View key={player.id} style={styles.player}><PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={46} online={player.connected} /><View style={styles.grow}><Text style={styles.playerName}>{player.username}{player.id === state.hostId ? " · HOST" : ""}</Text><Text style={styles.playerMeta}>{player.isBot ? `${player.botDifficulty ?? "normal"} bot` : player.ready ? "Ready" : "Choosing settings"}</Text></View><MaterialCommunityIcons name={player.ready || player.isBot ? "check-circle" : "clock-outline"} size={23} color={player.ready || player.isBot ? colors.emerald : colors.ivoryMuted} /></View>)}
-      {isHost && state.players.length < state.settings.maxPlayers && <Pressable onPress={() => void addBot("hard")} style={styles.addBot}><MaterialCommunityIcons name="robot-outline" size={20} color={colors.goldBright} /><Text style={styles.addBotText}>Add smart bot</Text></Pressable>}
+  const leave = () => Alert.alert("Leave this table?", "You can return with the code while the lobby is open.", [{ text: "Stay", style: "cancel" }, { text: "Leave", style: "destructive", onPress: () => { if (busy) return; setBusy(true); void quitMatch(false).then(ok => { if (ok) router.replace("/(tabs)/play"); }).finally(() => setBusy(false)); } }]);
+  const start = async () => { if (busy) return; setBusy(true); try { if (await startGame()) router.replace("/match"); } finally { setBusy(false); } };
+  return <AppScreen title="Your table" eyebrow="ROOM LOBBY" back right={<Pressable accessibilityRole="button" accessibilityLabel="Share room invitation" onPress={() => void share()} style={styles.share}><MaterialCommunityIcons name="share-variant-outline" size={20} color={colors.gold} /><Text style={styles.shareText}>Invite</Text></Pressable>}>
+    <TablePreparation />
+    <View style={[styles.layout, landscape && styles.layoutWide]}>
+      <View style={[styles.roster, compact && styles.compactPanel]}>
+        <View style={styles.heading}><View><Text style={styles.kicker}>THE GUEST LIST</Text><Text style={styles.title}>{state.players.length} of {state.settings.maxPlayers} seats filled</Text></View><View style={styles.live}><View style={styles.dot} /><Text style={styles.liveText}>{readyCount} ready</Text></View></View>
+        <View style={styles.players}>{Array.from({ length: state.settings.maxPlayers }, (_, index) => {
+          const player = state.players[index];
+          return player ? <View key={player.id} style={[styles.player, compact && styles.playerCompact, player.isYou && styles.self]}>
+            <PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={compact ? 34 : 44} online={player.connected && !player.isBot} />
+            <View style={styles.grow}><Text numberOfLines={1} style={styles.playerName}>{player.username}{player.isYou ? " · You" : ""}</Text><Text style={styles.playerMeta}>{player.isBot ? `${player.botDifficulty ?? "normal"} bot` : player.id === state.hostId ? "Host" : player.ready ? "Ready to play" : "Not ready yet"}</Text></View>
+            <MaterialCommunityIcons name={player.ready || player.isBot ? "check-circle" : "clock-outline"} size={18} color={player.ready || player.isBot ? colors.emerald : "#B3D6DB"} />
+          </View> : <Pressable key={index} accessibilityRole="button" accessibilityLabel={isHost ? "Add smart bot" : "Open seat"} disabled={!isHost || busy} onPress={() => void addBot("hard")} style={[styles.player, styles.openSeat, compact && styles.playerCompact]}>
+            <View style={styles.openAvatar}><MaterialCommunityIcons name={isHost ? "plus" : "account-outline"} size={23} color="#B3D6DB" /></View><View style={styles.grow}><Text style={styles.openName}>Open seat</Text><Text style={styles.playerMeta}>{isHost ? "Invite a friend or add a bot" : "Waiting for another player"}</Text></View>{isHost && <MaterialCommunityIcons name="robot-outline" size={18} color={colors.gold} />}
+          </Pressable>;
+        })}</View>
+        <View style={styles.rosterFooter}><MaterialCommunityIcons name="account-multiple-outline" size={17} color={colors.gold} /><Text style={styles.body}>{isHost ? "Invite your friends, then start when everyone is ready." : "Get ready. Your host will start the hand."}</Text></View>
+      </View>
+      <View style={[styles.details, landscape && styles.detailsWide]}>
+        <View style={[styles.codePanel, compact && styles.compactPanel]}><Text style={styles.kicker}>YOUR INVITATION CODE</Text><Text selectable style={styles.code}>{state.roomCode}</Text><Pressable accessibilityRole="button" onPress={() => void share()} style={styles.codeLink}><Text style={styles.codeLinkText}>Share invitation</Text><MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.gold} /></Pressable></View>
+        <View style={styles.rules}><Info icon="timer-outline" label={`${state.settings.turnSeconds}s turns`} /><Info icon="cards-outline" label={state.settings.funMode[0]!.toUpperCase() + state.settings.funMode.slice(1)} /><Info icon="account-eye-outline" label={state.settings.allowSpectators ? "Spectators on" : "Spectators off"} /><Info icon="microphone-outline" label={state.settings.voiceEnabled ? "Voice on" : "Voice off"} /></View>
+        {self && (isHost ? <GameButton loading={busy} label="Start Game" icon="play" onPress={() => setup.ask(start)} /> : <GameButton label={self.ready ? "Ready to play" : "I’m ready"} icon="check-circle-outline" secondary={self.ready} onPress={() => self.ready ? void setReady(false) : setup.ask(()=>void setReady(true))} />)}
+        <Pressable accessibilityRole="button" disabled={busy} onPress={leave} style={styles.leave}><Text style={styles.leaveText}>Leave table</Text></Pressable>
+      </View>
     </View>
-    <View style={[styles.rules, glassPanel]}><Info icon="timer-outline" label={`${state.settings.turnSeconds}s turns`} /><Info icon="account-eye-outline" label={state.settings.allowSpectators ? "Spectators on" : "Spectators off"} /><Info icon="microphone-outline" label={state.settings.voiceEnabled ? "Voice ready" : "Voice off"} /><Info icon="cards-outline" label={state.settings.funMode.toUpperCase()} /></View>
-    {isHost ? <GameButton label="Start Game" hint="The server will shuffle and deal" icon="play" onPress={() => void start()} /> : <GameButton label={self?.ready ? "Ready" : "Mark Ready"} hint="The host starts when the table is ready" icon="check-circle-outline" secondary={Boolean(self?.ready)} onPress={() => void setReady(!self?.ready)} />}
-    <Pressable onPress={leave} style={styles.leave}><Text style={styles.leaveText}>Leave room</Text></Pressable>
+    {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+    {setup.dialog}
   </AppScreen>;
 }
-
-function Info({ icon, label }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string }) { return <View style={styles.info}><MaterialCommunityIcons name={icon} size={18} color={colors.gold} /><Text style={styles.infoText}>{label}</Text></View>; }
+function Info({ icon, label }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string }) { return <View style={styles.info}><MaterialCommunityIcons name={icon} size={16} color="#C5DFE4" /><Text style={styles.infoText}>{label}</Text></View>; }
 const styles = StyleSheet.create({
-  share: { width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center" }, codePanel: { borderRadius: 22, alignItems: "center", padding: 24 }, codeLabel: { ...type.label, color: colors.gold }, code: { color: colors.emerald, fontSize: 44, letterSpacing: 8, fontWeight: "900", marginVertical: 5 }, invite: { color: colors.ivoryMuted, fontSize: 11, textAlign: "center" }, panel: { borderRadius: 22, padding: 19, gap: 10 }, header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, kicker: { ...type.label, color: colors.gold, fontSize: 9 }, title: { color: colors.ivory, fontSize: 22, fontWeight: "900" }, live: { flexDirection: "row", gap: 6, alignItems: "center" }, dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.emerald }, liveText: { color: colors.emerald, fontSize: 10, fontWeight: "900" }, player: { minHeight: 68, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.045)", paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 12 }, grow: { flex: 1 }, playerName: { color: colors.ivory, fontSize: 14, fontWeight: "900" }, playerMeta: { color: colors.ivoryMuted, fontSize: 10, marginTop: 2 }, addBot: { minHeight: 52, borderRadius: 15, borderStyle: "dashed", borderWidth: 1, borderColor: colors.line, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }, addBotText: { color: colors.goldBright, fontWeight: "800" }, rules: { borderRadius: 19, padding: 15, flexDirection: "row", flexWrap: "wrap", gap: 10 }, info: { minWidth: "45%", flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }, infoText: { color: colors.ivoryMuted, fontSize: 11, fontWeight: "700" }, leave: { height: 48, alignItems: "center", justifyContent: "center" }, leaveText: { color: colors.danger, fontWeight: "800" }, empty: { color: colors.ivoryMuted, textAlign: "center", marginTop: 80 }
+  layout: { gap: 18 }, layoutWide: { flexDirection: "row", alignItems: "flex-start" }, grow: { flex: 1, minWidth: 0 },
+  roster: { flex: 1, padding: 24, borderRadius: 22, backgroundColor: "#205568", borderWidth: 1, borderColor: "#7BAEB9", gap: 20 }, compactPanel: { padding: 18 },
+  heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }, kicker: { color: colors.gold, fontSize: 9, letterSpacing: 1.8, fontWeight: "700" }, title: { color: colors.ivory, fontSize: 22, fontWeight: "700", letterSpacing: -0.4, marginTop: 5 },
+  live: { flexDirection: "row", gap: 6, alignItems: "center" }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.emerald }, liveText: { color: colors.emerald, fontSize: 11, fontWeight: "600" },
+  players: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, player: { flexGrow: 1, flexBasis: "46%", minWidth: 150, minHeight: 78, borderRadius: 14, backgroundColor: "#2C697A", borderWidth: 1, borderColor: "#6A9FAE", paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 }, playerCompact: { minHeight: 64, paddingHorizontal: 10 }, self: { borderColor: "#C0C6A2" },
+  playerName: { color: colors.ivory, fontSize: 13, fontWeight: "600" }, playerMeta: { color: colors.ivoryMuted, fontSize: 10, marginTop: 4, textTransform: "capitalize" }, openSeat: { borderStyle: "dashed", backgroundColor: "#1B4C60", borderColor: "#6E9EAD" }, openAvatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#6E9EAD" }, openName: { color: "#C5DFE4", fontSize: 13, fontWeight: "600" },
+  rosterFooter: { flexDirection: "row", alignItems: "center", gap: 8 }, body: { color: colors.ivoryMuted, fontSize: 12, lineHeight: 18, flexShrink: 1 },
+  details: { gap: 12 }, detailsWide: { width: "31%", minWidth: 230, maxWidth: 350 }, codePanel: { borderRadius: 20, padding: 24, backgroundColor: "#375C69", borderWidth: 1, borderColor: "#B7BD91" }, code: { color: colors.ivory, fontSize: 32, letterSpacing: 5, fontWeight: "700", marginTop: 8 }, codeLink: { minHeight: 35, flexDirection: "row", alignItems: "center", gap: 7, marginTop: 3 }, codeLinkText: { color: colors.gold, fontSize: 12, fontWeight: "600" },
+  rules: { flexDirection: "row", flexWrap: "wrap", gap: 10, paddingHorizontal: 3 }, info: { flexBasis: "46%", flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 6 }, infoText: { color: colors.ivoryMuted, fontSize: 10 },
+  share: { minHeight: 42, borderRadius: 12, backgroundColor: "#2B6273", borderWidth: 1, borderColor: "#6E9EAD", paddingHorizontal: 14, flexDirection: "row", gap: 8, alignItems: "center" }, shareText: { color: colors.ivory, fontSize: 12, fontWeight: "600" },
+  leave: { minHeight: 44, alignItems: "center", justifyContent: "center" }, leaveText: { color: "#C5DFE4", fontSize: 12, fontWeight: "600" }, error: { color: colors.danger, fontSize: 13, lineHeight: 19 }, emptyState: { gap: 18, maxWidth: 400, alignSelf: "center", marginTop: 30 }
 });

@@ -1,3 +1,4 @@
+import { useVoiceOptions } from "@/store/voiceOptions";
 import type {
   BasicResponse,
   VoiceConnectionState,
@@ -15,7 +16,7 @@ import {
 
 import { getNativeSocket } from "@/store/gameStore";
 
-type RemoteTrack = { enabled: boolean };
+type RemoteTrack = { enabled: boolean; _setVolume?:(volume:number)=>void };
 type Peer = {
   connection: RTCPeerConnection;
   pending: RTCIceCandidate[];
@@ -25,7 +26,10 @@ type Peer = {
 
 export type NativeVoiceStatus = "off" | "requesting" | "connecting" | "connected" | "muted" | "error";
 
-export function useNativeVoice(roomId?: string, playerId?: string, allowed = false) {
+export function useNativeVoice(roomId?: string, playerId?: string, allowed = false, volume = .9) {
+  const options=useVoiceOptions();
+  const volumeRef=useRef(volume);
+  const [speaking,setSpeaking]=useState(false);
   const [status, setStatus] = useState<NativeVoiceStatus>("off");
   const [error, setError] = useState<string>();
   const [participants, setParticipants] = useState<VoiceParticipantState[]>([]);
@@ -34,6 +38,28 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
   const peersRef = useRef(new Map<string, Peer>());
   const remoteStreamsRef = useRef(new Map<string, MediaStream[]>());
   const remoteTracksRef = useRef(new Map<string, RemoteTrack[]>());
+  useEffect(()=>{
+    volumeRef.current=volume;
+    for(const tracks of remoteTracksRef.current.values()) for(const track of tracks) track._setVolume?.(volume);
+  },[volume]);
+  useEffect(()=>{
+    if(status!=="connected"){setSpeaking(false);return;}
+    let disposed=false, busy=false,last=0;
+    const timer=setInterval(async ()=>{
+      const peer=peersRef.current.values().next().value;
+      if(!peer || busy) return;
+      busy=true;
+      try {
+        const stats=await peer.connection.getStats();
+        if(disposed) return;
+        stats.forEach((report:any)=>{
+          if(report.type==="media-source" && report.audioLevel>.012+options.sensitivity*.12) last=Date.now();
+        });
+        setSpeaking(Date.now()-last<450);
+      } catch { /* Peer disconnected. */ } finally {busy=false;}
+    },220);
+    return ()=>{disposed=true;clearInterval(timer);};
+  },[status,options.sensitivity]);
   const mutedRemoteIdsRef = useRef(new Set<string>());
   const iceRef = useRef<VoiceIceServer[]>([]);
   const activeRef = useRef(false);
@@ -114,7 +140,7 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
       remoteStreamsRef.current.set(remoteId, streams);
       remoteTracksRef.current.set(remoteId, tracks);
       const shouldMute = mutedRemoteIdsRef.current.has(remoteId);
-      for (const track of tracks) track.enabled = !shouldMute;
+      for (const track of tracks) {track.enabled = !shouldMute;track._setVolume?.(volumeRef.current);}
       setError(undefined);
       setStatus((current) => current === "muted" ? current : "connected");
     });
@@ -193,6 +219,8 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
     setError(undefined);
   }, [closePeers, roomId, socket]);
 
+  useEffect(()=>{if(!allowed) stop();},[allowed,stop]);
+  useEffect(()=>()=>stop(),[options.noiseSuppression,options.echoCancellation,options.autoGainControl,options.pushToTalk,stop]);
   const start = useCallback(async () => {
     if (!allowed || !roomId || !playerId) {
       setVoiceError("Voice is unavailable at this table.");
@@ -203,7 +231,15 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
       setStatus("requesting");
       setError(undefined);
       if (!streamRef.current) {
-        streamRef.current = await mediaDevices.getUserMedia({ audio: true, video: false });
+        const settings=useVoiceOptions.getState();
+        const stream = await mediaDevices.getUserMedia({ audio: {
+          googNoiseSuppression:String(settings.noiseSuppression),
+          googEchoCancellation:String(settings.echoCancellation),
+          googAutoGainControl:String(settings.autoGainControl)
+        } as any, video:false });
+        if(!activeRef.current){stream.getTracks().forEach(t=>t.stop());return;}
+        if(settings.pushToTalk) stream.getAudioTracks().forEach(t=>t.enabled=false);
+        streamRef.current=stream;
       }
       joinSignaling();
     } catch (cause) {
@@ -212,10 +248,10 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
     }
   }, [allowed, joinSignaling, playerId, roomId, setVoiceError]);
 
-  const toggleMute = useCallback(() => {
+  const toggleMute = useCallback((talk?:boolean) => {
     const track = streamRef.current?.getAudioTracks()[0];
     if (!track || !roomId) return;
-    track.enabled = !track.enabled;
+    track.enabled = talk ?? !track.enabled;
     const muted = !track.enabled;
     setStatus(muted ? "muted" : "connected");
     socket.emit("voice:mute-state", { roomId, isSelfMuted: muted }, (response) => {
@@ -323,7 +359,7 @@ export function useNativeVoice(roomId?: string, playerId?: string, allowed = fal
   }, [applyParticipants, closePeer, closePeers, ensurePeer, joinSignaling, roomId, setVoiceError, socket, stop]);
 
   return {
-    status,
+    speaking, status,
     error,
     participants,
     mutedRemoteIds,

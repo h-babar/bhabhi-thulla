@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 const WEB_VOICE_MESSAGE = "Live voice is available in the Android app.";
 type NativeVoiceStatus = "off" | "requesting" | "connecting" | "connected" | "muted" | "error";
 
-export function useNativeVoice(_roomId?: string, _playerId?: string, allowed = false) {
+export function useNativeVoice(_roomId?: string, _playerId?: string, allowed = false, _volume=.9) {
   const [status, setStatus] = useState<NativeVoiceStatus>("off");
   const [error, setError] = useState<string>();
   const participants: VoiceParticipantState[] = [];
@@ -23,7 +23,7 @@ export function useNativeVoice(_roomId?: string, _playerId?: string, allowed = f
   const noop = useCallback(() => undefined, []);
 
   return {
-    status,
+    speaking:false, status,
     error,
     participants,
     mutedRemoteIds,

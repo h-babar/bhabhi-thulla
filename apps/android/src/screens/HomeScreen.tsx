@@ -1,8 +1,13 @@
+import { refreshTables, useTables } from "@/store/tableSession";
+import { returnToTable } from "@/store/gameStore";
+import { useCoinNotice } from "@/components/ui/CoinNotice";
+import { DEFAULT_SETTINGS } from "@/game/defaultSettings";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import type { BotDifficulty, GameSettings, RoomVisibility, SocialPlayerProfile } from "@getaway-cards/shared";
+import type { BotDifficulty, RoomVisibility, SocialPlayerProfile } from "@getaway-cards/shared";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -21,30 +26,38 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { HomeHeader } from "@/components/home/HomeHeader";
 import { HomeQuickActions, HomeSecondaryGrid } from "@/components/home/HomeDashboardPanels";
-import { HomeSidebar } from "@/components/home/HomeSidebar";
 import { PlayOnlineHero } from "@/components/home/PlayOnlineHero";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
+import { ArenaAmbient } from "@/components/ui/ArenaAmbient";
 import { useHomeLobbyState } from "@/hooks/useHomeLobbyState";
 import { useNativeGameStore } from "@/store/gameStore";
 import { colors, radius } from "@/theme/tokens";
 
-const DEFAULT_SETTINGS: GameSettings = {
-  maxPlayers: 4,
-  handSize: 13,
-  targetScore: 1,
-  turnSeconds: 20,
-  allowSpectators: true,
-  voiceEnabled: true,
-  funMode: "classic"
-};
 
 export function HomeScreen() {
+  const coinsNotice = useCoinNotice();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
+  useFocusEffect(useCallback(() => {
+    const game = useNativeGameStore.getState();
+    if (game.localMatch) game.clearRoom();
+    else if (game.roomState?.status === "playing" && game.roomState.players.some(p => p.isYou)) void game.quitMatch(true);
+  }, []));
   const home = useHomeLobbyState();
+  const { games, results } = useTables();
+  const [historyOpen,showHistory]=useState(false);
+  const tables=games.length ? games : home.activeGame ? [home.activeGame] : [];
+  useFocusEffect(useCallback(()=>{
+    if(home.offline) return;
+    void refreshTables();
+    const timer=setInterval(()=>void refreshTables(),5000);
+    return ()=>clearInterval(timer);
+  },[home.offline,home.activeGame?.roomCode]));
+  const result = useNativeGameStore(s => s.awayResult);
+  const dismissResult = () => useNativeGameStore.setState({ awayResult: undefined });
   const landscape = width > height;
   const portrait = !landscape;
-  const compact = portrait || height < 500 || width < 1024;
+  const compact = portrait || height < 520 || width < 1024;
   const [privateOpen, setPrivateOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
@@ -74,38 +87,37 @@ export function HomeScreen() {
   }, [home.clearMessage, home.connectionMessage, home.gameError, home.notice]);
 
   const startOnline = async () => {
+    if(tables.length>=2) await refreshTables();
+    if(useTables.getState().games.length>=2) return Alert.alert("Two matches in progress","Please rejoin and complete one of your matches, or wait until a match finishes.");
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const ok = await home.quickPlay("hard", DEFAULT_SETTINGS);
-    if (ok) router.push("/match");
+    router.push("/online-match" as never);
   };
 
-  const rejoinMatch = async () => {
-    if (home.offline || !home.activeGame) return;
+  const rejoinMatch = async (code?:string) => {
+    if (home.offline) return;
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const ok = await home.rejoinActiveGame();
-    if (!ok) return;
+    const ok = code ? await returnToTable(code).catch(()=>false) : await home.rejoinActiveGame();
+    if (!ok) { void refreshTables(); Alert.alert("Could not rejoin",useNativeGameStore.getState().error ?? "Check your connection and try again.");return; }
     const recovered = useNativeGameStore.getState().roomState;
     router.push(recovered?.status === "lobby" ? "/lobby" : "/match");
   };
 
-  const startNewMatch = async () => {
+  const startOfflineMatch = async () => {
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (home.activeGame && !home.offline) {
+    if (home.activeGame && !home.offline && !useNativeGameStore.getState().awaySeat) {
       const recovered = await home.rejoinActiveGame();
-      if (recovered && !(await home.quitMatch(false))) return;
+      if (recovered && !(await home.quitMatch(true))) return;
       else home.clearRoom();
       home.clearMessage();
     }
-    const ok = await home.quickPlay("hard", DEFAULT_SETTINGS);
-    if (ok) router.push("/match");
+    router.push("/prepare" as never);
   };
 
   const claimReward = async () => {
     if (!home.dailyReward?.canClaim) return;
-    const amount = home.dailyReward.rewardAmount;
-    await home.claimReward();
-    if (hapticsEnabled) await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert("Daily reward claimed", `${amount} coins were added to your balance.`);
+    const amount = await home.claimReward();
+    coinsNotice.show(amount);
+    if (amount && hapticsEnabled) await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
   const joinPrivate = async () => {
@@ -134,11 +146,8 @@ export function HomeScreen() {
 
   const startPractice = async () => {
     if (hapticsEnabled) await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const ok = await home.playWithBots(difficulty, players - 1, { ...DEFAULT_SETTINGS, maxPlayers: players });
-    if (ok) {
-      setPracticeOpen(false);
-      router.push({ pathname: "/match", params: { practice: "1" } });
-    }
+    setPracticeOpen(false);
+    router.push({pathname:"/prepare",params:{practice:"1", difficulty, players:String(players)}} as never);
   };
 
   const actOnFriend = (friend: SocialPlayerProfile) => {
@@ -154,15 +163,32 @@ export function HomeScreen() {
     <>
       <PlayOnlineHero
         compact={compact}
-        activeRoomCode={home.activeGame?.roomCode}
+        activeRoomCode={tables[0]?.roomCode}
         matching={matching}
         offline={home.offline}
         publicRooms={home.rooms.length}
-        onPlay={() => void (home.activeGame ? startNewMatch() : startOnline())}
+        onPlay={() => void startOnline()}
+        onOffline={() => void startOfflineMatch()}
         onRejoin={() => void rejoinMatch()}
         onCancel={home.cancelMatchmaking}
         onInvite={() => setFriendsOpen(true)}
       />
+      <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+        {!home.offline && tables.map(g=><Pressable key={g.roomCode} onPress={()=>void rejoinMatch(g.roomCode)} style={styles.tableAction}><MaterialCommunityIcons name="login" size={19} color="#79efd0"/><Text style={styles.tableLabel}>Rejoin {g.roomCode}</Text></Pressable>)}
+        {!!results.length && <Pressable style={styles.tableAction} onPress={()=>showHistory(true)}><MaterialCommunityIcons name="trophy" size={18} color="#ffd677"/><Text style={styles.tableLabel}>Last results ({results.length})</Text></Pressable>}
+      </View>
+      <Modal transparent animationType="fade" visible={historyOpen} onRequestClose={()=>showHistory(false)}>
+        <View style={{flex:1,backgroundColor:"#010915dc",justifyContent:"center",padding:24}}>
+          <View style={{maxHeight:"92%",width:"100%",maxWidth:500,alignSelf:"center",backgroundColor:"#0a2031",borderRadius:20,padding:18,borderWidth:1,borderColor:"#b99758"}}>
+            <Text style={{color:"#ffdb91",fontWeight:"900",fontSize:21}}>This session</Text>
+            <ScrollView>{results.map(r=><View key={r.matchId} style={{paddingVertical:12,borderBottomWidth:1,borderColor:"#214358"}}>
+              <Text style={styles.tableLabel}>{r.roomCode}   {new Date(r.finished).toLocaleTimeString()} {r.cost ? "   -"+r.cost+" coins":""}</Text>
+              <Text style={{color:"#ade3dc",marginTop:5}}>{r.summary}</Text>
+            </View>)}</ScrollView>
+            <Pressable onPress={()=>showHistory(false)} style={styles.tableAction}><Text style={styles.tableLabel}>Close</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
       <HomeSecondaryGrid
         compact={compact}
         portrait={portrait}
@@ -182,14 +208,18 @@ export function HomeScreen() {
           onPractice={() => setPracticeOpen(true)}
           onEvents={() => router.push("/(tabs)/events" as never)}
           onSocial={() => router.push("/(tabs)/social" as never)}
-          onLeaderboard={() => router.push("/(tabs)/events" as never)}
+          onLeaderboard={() => router.push("/(tabs)/profile" as never)}
         />
       )}
     </>
   );
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}>
+    <SafeAreaView edges={landscape ? ["top", "right", "bottom"] : ["top", "left", "right", "bottom"]} style={styles.safe}>
+      <LinearGradient pointerEvents="none" colors={["#0D3038", "#081D2A", "#050F19"]} locations={[0, 0.48, 1]} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: 0.52 }]}><ArenaAmbient /></View>
+      <LinearGradient pointerEvents="none" colors={["rgba(115,237,215,0.045)", "rgba(96,205,223,0)", "rgba(249,199,100,0.035)"]} locations={[0, 0.6, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      {coinsNotice.notice}
       <HomeHeader
         compact={compact}
         portrait={portrait}
@@ -204,7 +234,7 @@ export function HomeScreen() {
         avatarId={home.profile?.selectedAvatarId ?? home.guest?.avatarId}
         guest={!registered}
         socialBadge={home.friendsSnapshot.incomingRequests.length}
-        notificationBadge={home.pendingInvites.length}
+        notificationBadge={home.pendingInvites.length + (result ? 1 : 0)}
         onProfile={() => router.push("/(tabs)/profile" as never)}
         onSaveProgress={() => router.push("/auth" as never)}
         onSocial={() => router.push("/(tabs)/social" as never)}
@@ -212,6 +242,11 @@ export function HomeScreen() {
         onSettings={() => router.push("/settings")}
       />
 
+      {result && <View accessibilityRole="alert" style={[styles.inviteBanner, { position:"absolute", top: compact ? 58 : 86, left: 12, right: 12, zIndex: 20, elevation: 10, backgroundColor:"#123341" }]}>
+        <MaterialCommunityIcons name="trophy-outline" size={24} color={colors.gold} />
+        <View style={styles.grow}><Text style={styles.bannerTitle}>Match finished · {result.outcome}</Text><Text style={styles.bannerMeta}>{result.summary}</Text></View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss result" hitSlop={8} onPress={dismissResult} style={styles.bannerDecline}><MaterialCommunityIcons name="close" size={19} color={colors.ivory} /></Pressable>
+      </View>}
       {incomingInvite && (
         <View style={styles.inviteBanner}>
           <PlayerAvatar name={incomingInvite.sender.displayName} url={incomingInvite.sender.avatarUrl} avatarId={incomingInvite.sender.selectedAvatarId ?? incomingInvite.sender.avatarId} size={32} online />
@@ -229,57 +264,10 @@ export function HomeScreen() {
         </Pressable>
       )}
 
-      {landscape ? (
-        <View style={[styles.landscapeBody, compact && styles.landscapeBodyCompact]}>
-          <HomeSidebar
-            compact={compact}
-            rank={home.rank}
-            level={home.level}
-            currentLevelXp={home.currentLevelXp}
-            nextLevelXp={home.nextLevelXp}
-            reward={home.dailyReward}
-            achievement={home.nextAchievement}
-            friends={home.onlineFriends}
-            friendsLoading={home.friendsLoading}
-            registered={registered}
-            onSeason={() => router.push("/(tabs)/profile" as never)}
-            onReward={() => void claimReward()}
-            onChallenges={() => router.push("/(tabs)/profile" as never)}
-            onFriends={() => setFriendsOpen(true)}
-            onFriend={actOnFriend}
-          />
-          <View style={[styles.main, compact && styles.mainCompact]}>{mainContent}</View>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.portraitContent} showsVerticalScrollIndicator={false}>
-          {mainContent}
-          <HomeSidebar
-            compact={false}
-            portrait
-            rank={home.rank}
-            level={home.level}
-            currentLevelXp={home.currentLevelXp}
-            nextLevelXp={home.nextLevelXp}
-            reward={home.dailyReward}
-            achievement={home.nextAchievement}
-            friends={home.onlineFriends}
-            friendsLoading={home.friendsLoading}
-            registered={registered}
-            onSeason={() => router.push("/(tabs)/profile" as never)}
-            onReward={() => void claimReward()}
-            onChallenges={() => router.push("/(tabs)/profile" as never)}
-            onFriends={() => setFriendsOpen(true)}
-            onFriend={actOnFriend}
-          />
-          <HomeQuickActions
-            portrait
-            onPractice={() => setPracticeOpen(true)}
-            onEvents={() => router.push("/(tabs)/events" as never)}
-            onSocial={() => router.push("/(tabs)/social" as never)}
-            onLeaderboard={() => router.push("/(tabs)/events" as never)}
-          />
-        </ScrollView>
-      )}
+      <ScrollView contentContainerStyle={[styles.dashboard, compact && styles.dashboardCompact, landscape && height < 430 && styles.dashboardShort, portrait && styles.dashboardPortrait]} showsVerticalScrollIndicator={false}>
+        {mainContent}
+        {!compact && <View style={styles.clubFooter}><MaterialCommunityIcons name="cards-spade" size={13} color={colors.gold} /><Text style={styles.clubFooterText}>BHABHI THULLA</Text><View style={styles.footerRule} /><Text style={styles.clubFooterText}>PLAY A GOOD HAND.</Text></View>}
+      </ScrollView>
 
       <PrivateTableModal
         visible={privateOpen}
@@ -325,7 +313,7 @@ function PrivateTableModal(props: {
       {props.offline ? <OfflineMessage /> : <>
         <Text style={styles.sheetLabel}>JOIN WITH CODE</Text>
         <View style={styles.joinRow}>
-          <TextInput autoCapitalize="characters" autoCorrect={false} maxLength={6} onChangeText={(value) => props.onCode(value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="ABC123" placeholderTextColor="#76837d" style={styles.codeInput} value={props.roomCode} />
+          <TextInput autoCapitalize="characters" autoCorrect={false} maxLength={6} onChangeText={(value) => props.onCode(value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="ABC123" placeholderTextColor="#7B9687" style={styles.codeInput} value={props.roomCode} />
           <Pressable accessibilityLabel="Join Room" disabled={props.busy} onPress={props.onJoin} style={styles.sheetPrimary}><Text style={styles.sheetPrimaryText}>JOIN</Text></Pressable>
         </View>
         {props.rooms.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roomList}>{props.rooms.slice(0, 6).map((room) => <Pressable key={room.roomCode} onPress={() => props.onJoinRoom(room.roomCode)} style={styles.roomChip}><Text style={styles.roomChipCode}>{room.roomCode}</Text><Text style={styles.roomChipMeta}>{room.playerCount}/{room.maxPlayers}</Text></Pressable>)}</ScrollView>}
@@ -341,7 +329,7 @@ function PrivateTableModal(props: {
 function PracticeModal(props: { visible: boolean; busy: boolean; offline: boolean; players: number; difficulty: BotDifficulty; onPlayers: (value: number) => void; onDifficulty: (value: BotDifficulty) => void; onClose: () => void; onStart: () => void }) {
   return (
     <Sheet visible={props.visible} onClose={props.onClose}>
-      <SheetHeader icon="robot-outline" title="Bot practice" subtitle="A server-validated table with tactical bots" onClose={props.onClose} />
+      <SheetHeader icon="robot-outline" title="Bot practice" subtitle="A relaxed table. Your rules, your pace." onClose={props.onClose} />
       <View style={styles.localReady}><MaterialCommunityIcons name="robot-happy-outline" size={20} color={colors.emerald} /><Text style={styles.localReadyText}>Bot practice works without an internet connection.</Text></View>
       <Text style={styles.sheetLabel}>BOT DIFFICULTY</Text>
       <View style={styles.choices}>{(["easy", "normal", "hard"] as const).map((item) => <Choice key={item} active={props.difficulty === item} label={item.toUpperCase()} onPress={() => props.onDifficulty(item)} />)}</View>
@@ -367,7 +355,7 @@ function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () =
     <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
         <Pressable accessibilityLabel="Close dialog" onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View style={styles.sheet}>{children}</View>
+        <View style={styles.sheet}><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>{children}</ScrollView></View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -378,7 +366,7 @@ function SheetHeader({ icon, title, subtitle, onClose }: { icon: keyof typeof Ma
 }
 
 function Choice({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) {
-  return <Pressable accessibilityLabel={label} onPress={onPress} style={[styles.choice, active && styles.choiceActive]}><Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} onPress={onPress} style={({ pressed }) => [styles.choice, active && styles.choiceActive, pressed && { transform: [{ translateY: 1 }], opacity: 0.85 }]}><LinearGradient pointerEvents="none" colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0)"]} style={[StyleSheet.absoluteFill, { borderRadius: 8 }]} /><Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text></Pressable>;
 }
 
 function OfflineMessage() {
@@ -400,30 +388,35 @@ function friendlyError(value?: string) {
 }
 
 const styles = StyleSheet.create({
+  tableAction:{minHeight:44,flexDirection:"row",gap:8,alignItems:"center",justifyContent:"center",paddingHorizontal:15,borderRadius:12,backgroundColor:"#114239",borderWidth:1,borderColor:"#528b76"},
+  tableLabel:{color:"#fff2cd",fontWeight:"800",fontSize:14},
   safe: { flex: 1, backgroundColor: colors.ink },
-  landscapeBody: { flex: 1, minHeight: 0, flexDirection: "row", gap: 10, padding: 10, paddingBottom: 82 },
-  landscapeBodyCompact: { gap: 7, padding: 7, paddingBottom: 61 },
-  main: { flex: 1, minWidth: 0, gap: 8 },
-  mainCompact: { gap: 6 },
-  portraitContent: { gap: 10, padding: 10, paddingBottom: 92 },
+  dashboard: { flexGrow: 1, width: "100%", maxWidth: 1500, alignSelf: "center", padding: 28, paddingTop: 10, gap: 18 },
+  dashboardCompact: { padding: 16, paddingTop: 4, gap: 12 },
+  dashboardShort: { padding: 12, paddingTop: 2, paddingBottom: 12, gap: 10 },
+  dashboardPortrait: { padding: 16, gap: 14 },
+  clubFooter: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 20, paddingHorizontal: 2 },
+  clubFooterText: { color: "#7C96AA", fontSize: 8, fontWeight: "700", letterSpacing: 1.5 },
+  footerRule: { flex: 1, height: 1, backgroundColor: "#243B50" },
   grow: { flex: 1, minWidth: 0 },
-  inviteBanner: { position: "absolute", zIndex: 50, top: 91, alignSelf: "center", width: "92%", maxWidth: 540, minHeight: 53, padding: 8, borderRadius: 17, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(6,25,19,0.98)", borderWidth: 1, borderColor: colors.gold },
-  bannerTitle: { color: colors.ivory, fontSize: 11, fontWeight: "900" },
-  bannerMeta: { color: colors.ivoryMuted, fontSize: 8, marginTop: 2 },
+  inviteBanner: { position: "absolute", zIndex: 50, top: 91, alignSelf: "center", width: "92%", maxWidth: 540, minHeight: 53, padding: 8, borderRadius: 17, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#173B4D", borderWidth: 1, borderColor: colors.gold },
+  bannerTitle: { color: colors.ivory, fontSize: 13, fontWeight: "700" },
+  bannerMeta: { color: colors.ivoryMuted, fontSize: 11, marginTop: 2 },
   bannerDecline: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.whiteLine },
   bannerAccept: { height: 38, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.emerald },
   bannerAcceptText: { color: colors.ink, fontSize: 9, fontWeight: "900" },
-  notice: { position: "absolute", zIndex: 45, top: 91, alignSelf: "center", width: "74%", minHeight: 43, borderRadius: 14, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(5,27,20,0.97)", borderWidth: 1, borderColor: "rgba(56,226,159,0.34)" },
+  notice: { position: "absolute", zIndex: 45, top: 91, alignSelf: "center", width: "74%", minHeight: 43, borderRadius: 14, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#173B4D", borderWidth: 1, borderColor: "rgba(56,226,159,0.34)" },
   noticeError: { borderColor: "rgba(239,108,132,0.5)" },
-  noticeText: { flex: 1, color: colors.ivory, fontSize: 9, fontWeight: "700" },
+  noticeText: { flex: 1, color: colors.ivory, fontSize: 11, fontWeight: "500" },
   modalRoot: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16, backgroundColor: "rgba(0,0,0,0.78)" },
-  sheet: { width: "100%", maxWidth: 560, maxHeight: "90%", borderRadius: 22, padding: 18, gap: 12, backgroundColor: "#06140f", borderWidth: 1, borderColor: "rgba(232,196,90,0.32)", shadowColor: "#000", shadowOpacity: 0.75, shadowRadius: 26, elevation: 24 },
+  sheet: { width: "100%", maxWidth: 560, maxHeight: "90%", borderTopLeftRadius: 6, borderTopRightRadius: 24, borderBottomLeftRadius: 24, borderBottomRightRadius: 6, overflow: "hidden", backgroundColor: "#102635", borderWidth: 1, borderTopWidth: 2, borderTopColor: "#D9BA81", borderColor: "#617A80", shadowColor: "#000", shadowOpacity: 0.6, shadowRadius: 26, elevation: 24 },
+  sheetContent: { padding: 22, gap: 14 },
   sheetHeader: { flexDirection: "row", alignItems: "center", gap: 11, marginBottom: 2 },
   sheetIcon: { width: 46, height: 46, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(232,196,90,0.11)" },
   sheetTitle: { color: colors.ivory, fontSize: 20, fontWeight: "900" },
-  sheetHint: { color: colors.ivoryMuted, fontSize: 10, lineHeight: 14, marginTop: 2 },
+  sheetHint: { color: colors.ivoryMuted, fontSize: 12, lineHeight: 17, marginTop: 2 },
   closeButton: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: colors.whiteLine },
-  sheetLabel: { color: colors.goldBright, fontSize: 9, fontWeight: "900", letterSpacing: 1.2, marginTop: 2 },
+  sheetLabel: { color: colors.gold, fontSize: 10, fontWeight: "700", letterSpacing: 1.2, marginTop: 2 },
   joinRow: { minHeight: 50, flexDirection: "row", gap: 9 },
   codeInput: { flex: 1, minWidth: 0, borderRadius: 14, paddingHorizontal: 16, color: colors.ivory, fontSize: 18, fontWeight: "900", letterSpacing: 3, backgroundColor: "rgba(255,255,255,0.055)", borderWidth: 1, borderColor: colors.whiteLine },
   sheetPrimary: { width: 100, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.emerald },
@@ -437,13 +430,13 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   switchText: { color: colors.ivoryMuted, fontSize: 8, fontWeight: "900" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { minWidth: 52, minHeight: 43, borderRadius: 14, paddingHorizontal: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: colors.whiteLine },
-  choiceActive: { backgroundColor: "rgba(56,226,159,0.16)", borderColor: colors.emerald },
+  choice: { minWidth: 52, minHeight: 44, borderTopLeftRadius: 4, borderTopRightRadius: 12, borderBottomLeftRadius: 12, borderBottomRightRadius: 4, paddingHorizontal: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#1A3445", borderWidth: 1, borderBottomWidth: 3, borderColor: "#4B6A79" },
+  choiceActive: { backgroundColor: "#493D28", borderColor: colors.gold, borderTopColor: "#FFEDBE" },
   choiceText: { color: colors.ivoryMuted, fontSize: 10, fontWeight: "900" },
-  choiceTextActive: { color: colors.emeraldSoft },
-  widePrimary: { minHeight: 50, borderRadius: 15, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: colors.gold },
+  choiceTextActive: { color: colors.goldBright },
+  widePrimary: { minHeight: 50, borderTopLeftRadius: 4, borderTopRightRadius: 15, borderBottomLeftRadius: 15, borderBottomRightRadius: 4, borderWidth: 1, borderBottomWidth: 4, borderColor: "#9E793F", borderTopColor: "#FFF1C8", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: colors.gold },
   widePrimaryText: { color: colors.ink, fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
-  wideOutline: { minHeight: 48, borderRadius: 15, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: "rgba(56,226,159,0.38)" },
+  wideOutline: { minHeight: 48, borderTopLeftRadius: 4, borderTopRightRadius: 15, borderBottomLeftRadius: 15, borderBottomRightRadius: 4, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderBottomWidth: 3, backgroundColor: "#1B3747", borderColor: "#52798A", borderTopColor: "#93B7C2" },
   wideOutlineText: { color: colors.ivory, fontSize: 10, fontWeight: "900" },
   localReady: { minHeight: 44, borderRadius: 14, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(56,226,159,0.08)", borderWidth: 1, borderColor: "rgba(56,226,159,0.25)" },
   localReadyText: { color: colors.emeraldSoft, fontSize: 9, fontWeight: "800" },
@@ -451,8 +444,8 @@ const styles = StyleSheet.create({
   offlineTitle: { color: colors.ivory, fontSize: 12, fontWeight: "900" },
   friendList: { maxHeight: 280 },
   friendRow: { minHeight: 58, borderBottomWidth: 1, borderBottomColor: colors.whiteLine, flexDirection: "row", alignItems: "center", gap: 10 },
-  friendName: { color: colors.ivory, fontSize: 12, fontWeight: "900" },
-  friendPresence: { color: colors.emerald, fontSize: 9, marginTop: 2 },
+  friendName: { color: colors.ivory, fontSize: 14, fontWeight: "700" },
+  friendPresence: { color: colors.ivoryMuted, fontSize: 11, marginTop: 2 },
   emptySheet: { minHeight: 140, alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 24 },
   emptyTitle: { color: colors.ivory, fontSize: 14, fontWeight: "900", textAlign: "center" },
   disabled: { opacity: 0.45 }

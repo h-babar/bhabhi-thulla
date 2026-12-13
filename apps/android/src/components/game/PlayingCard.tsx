@@ -1,532 +1,133 @@
 import type { Card, Rank, Suit } from "@getaway-cards/shared";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect } from "react";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring
-} from "react-native-reanimated";
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
-import { getCardTheme, type MobileCardTheme } from "@/theme/gameAppearance";
-import { colors, radius } from "@/theme/tokens";
+import { SuitMark } from "@/components/game/SuitMark";
+import { getCardFaceGeometry, SELECTED_CARD_SCALE } from "@/game/cardGeometry";
+import { getCardTheme } from "@/theme/gameAppearance";
+import { colors } from "@/theme/tokens";
 
-const SUIT_SYMBOL: Record<Suit, string> = {
-  spades: "♠",
-  hearts: "♥",
-  diamonds: "♦",
-  clubs: "♣"
-};
-
-const COURT_ROYALS = require("../../../assets/court-royals-v1.png");
-
-const SUIT_NAME: Record<Suit, string> = {
-  spades: "Spades",
-  hearts: "Hearts",
-  diamonds: "Diamonds",
-  clubs: "Clubs"
-};
-
-const RANK_NAME: Record<Rank, string> = {
-  A: "Ace",
-  "2": "2",
-  "3": "3",
-  "4": "4",
-  "5": "5",
-  "6": "6",
-  "7": "7",
-  "8": "8",
-  "9": "9",
-  "10": "10",
-  J: "Jack",
-  Q: "Queen",
-  K: "King"
-};
-
-type PipRank = Exclude<Rank, "A" | "J" | "Q" | "K">;
-
-interface PipPosition {
-  x: number;
-  y: number;
-  rotation?: 0 | 180;
-}
-
-// Conventional, deterministic deck geometry. Coordinates are percentages of the
-// safe central field, leaving both corner indices unobstructed.
-export const PIP_LAYOUTS: Record<PipRank, readonly PipPosition[]> = {
-  "2": [
-    { x: 50, y: 20 },
-    { x: 50, y: 80, rotation: 180 }
-  ],
-  "3": [
-    { x: 50, y: 18 },
-    { x: 50, y: 50 },
-    { x: 50, y: 82, rotation: 180 }
-  ],
-  "4": [
-    { x: 29, y: 22 }, { x: 71, y: 22 },
-    { x: 29, y: 78, rotation: 180 }, { x: 71, y: 78, rotation: 180 }
-  ],
-  "5": [
-    { x: 29, y: 19 }, { x: 71, y: 19 },
-    { x: 50, y: 50 },
-    { x: 29, y: 81, rotation: 180 }, { x: 71, y: 81, rotation: 180 }
-  ],
-  "6": [
-    { x: 29, y: 17 }, { x: 71, y: 17 },
-    { x: 29, y: 50 }, { x: 71, y: 50 },
-    { x: 29, y: 83, rotation: 180 }, { x: 71, y: 83, rotation: 180 }
-  ],
-  "7": [
-    { x: 29, y: 15 }, { x: 71, y: 15 },
-    { x: 50, y: 34 },
-    { x: 29, y: 50 }, { x: 71, y: 50 },
-    { x: 29, y: 85, rotation: 180 }, { x: 71, y: 85, rotation: 180 }
-  ],
-  "8": [
-    { x: 29, y: 14 }, { x: 71, y: 14 },
-    { x: 50, y: 33 },
-    { x: 29, y: 50 }, { x: 71, y: 50 },
-    { x: 50, y: 67, rotation: 180 },
-    { x: 29, y: 86, rotation: 180 }, { x: 71, y: 86, rotation: 180 }
-  ],
-  "9": [
-    { x: 29, y: 12 }, { x: 71, y: 12 },
-    { x: 29, y: 37 }, { x: 71, y: 37 },
-    { x: 50, y: 50 },
-    { x: 29, y: 63, rotation: 180 }, { x: 71, y: 63, rotation: 180 },
-    { x: 29, y: 88, rotation: 180 }, { x: 71, y: 88, rotation: 180 }
-  ],
-  "10": [
-    { x: 29, y: 11 }, { x: 71, y: 11 },
-    { x: 50, y: 27 },
-    { x: 29, y: 37 }, { x: 71, y: 37 },
-    { x: 29, y: 63, rotation: 180 }, { x: 71, y: 63, rotation: 180 },
-    { x: 50, y: 73, rotation: 180 },
-    { x: 29, y: 89, rotation: 180 }, { x: 71, y: 89, rotation: 180 }
-  ]
-};
-
-const PIP_SCALE: Record<PipRank, number> = {
-  "2": 0.27,
-  "3": 0.25,
-  "4": 0.225,
-  "5": 0.215,
-  "6": 0.195,
-  "7": 0.182,
-  "8": 0.17,
-  "9": 0.157,
-  "10": 0.148
-};
+const SUIT_NAME: Record<Suit, string> = { spades: "Spades", hearts: "Hearts", diamonds: "Diamonds", clubs: "Clubs" };
+const RANK_NAME: Record<Rank, string> = { A: "Ace", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6", "7": "7", "8": "8", "9": "9", "10": "10", J: "Jack", Q: "Queen", K: "King" };
+const COURT_COLUMN = { K: 0, Q: 1, J: 2 } as const;
+const COURT_ART = require("../../../assets/royale-courts-v4-transparent.png");
 
 interface PlayingCardProps {
-  card: Card;
-  width: number;
-  styleId?: string;
-  selected?: boolean;
-  playable?: boolean;
-  winning?: boolean;
-  disabled?: boolean;
-  rotation?: number;
-  onPress?: () => void;
-  onDoublePress?: () => void;
+  card: Card; width: number; styleId?: string; selected?: boolean; playable?: boolean; winning?: boolean;
+  laser?: string; highlight?: boolean; dimmed?: boolean; flat?: boolean; disabled?: boolean; grounded?: boolean; rotation?: number; onPress?: () => void; onDoublePress?: () => void;
 }
 
-function PlayingCardComponent({
-  card,
-  width,
-  styleId = "classic",
-  selected = false,
-  playable = true,
-  winning = false,
-  disabled = false,
-  rotation = 0,
-  onPress,
-  onDoublePress
-}: PlayingCardProps) {
+function PlayingCardComponent({ card, width, styleId = "classic", selected = false, playable = true, winning = false, laser = "#00E6AE", highlight = false, dimmed = false, flat = false, disabled = false, grounded = false, rotation = 0, onPress, onDoublePress }: PlayingCardProps) {
   const selection = useSharedValue(selected ? 1 : 0);
+  const lift = useSharedValue(0);
+  useEffect(() => { lift.value = withTiming(highlight ? Math.min(9, width * 0.15) : 0, { duration: 185 }); }, [highlight, width, lift]);
   const pressed = useSharedValue(0);
-  const lastTap = useRef(0);
-  const height = width * 1.4;
-  const red = card.suit === "hearts" || card.suit === "diamonds";
   const palette = getCardTheme(styleId);
+  const geometry = getCardFaceGeometry(width, palette.indexScale, card.rank);
+  const { height, radius } = geometry;
+  const red = card.suit === "hearts" || card.suit === "diamonds";
   const suitColor = red ? palette.red : palette.black;
-  const interactivePlayable = playable && Boolean(onPress) && !disabled;
+  const dark = ["prestige", "digital", "galaxy"].includes(palette.ornament);
 
-  useEffect(() => {
-    selection.value = withSpring(selected ? 1 : 0, { damping: 15, stiffness: 240 });
-  }, [selected, selection]);
-
+  useEffect(() => { selection.value = withSpring(selected ? 1 : 0, { damping: 15, stiffness: 240 }); }, [selected, selection]);
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: interpolate(selection.value, [0, 1], [0, -Math.max(8, width * 0.14)]) },
-      { scale: interpolate(selection.value, [0, 1], [1, 1.03]) - pressed.value * 0.025 },
+      { translateY: -lift.value + interpolate(selection.value, [0, 1], [0, -Math.max(8, width * 0.14)]) },
+      { scale: interpolate(selection.value, [0, 1], [1, SELECTED_CARD_SCALE]) - pressed.value * 0.025 },
       { rotate: `${rotation}deg` }
     ]
   }));
-
   const handlePress = () => {
-    if (disabled || !onPress) return;
+    if (disabled || !playable || !onPress) return;
     void Haptics.selectionAsync();
-    const now = Date.now();
-    if (onDoublePress && now - lastTap.current < 330) {
-      lastTap.current = 0;
-      onDoublePress();
-      return;
-    }
-    lastTap.current = now;
-    onPress();
+    if (selected && onDoublePress) onDoublePress();
+    else onPress();
   };
-
-  return (
-    <Animated.View
-      style={[
-        styles.cardShadow,
-        { width, height, opacity: playable || disabled ? 1 : 0.78 },
-        selected && { shadowColor: palette.accent, shadowOpacity: 0.6, shadowRadius: 12, elevation: 12 },
-        winning && styles.winningShadow,
-        animatedStyle
-      ]}
-    >
-      <View pointerEvents="none" style={[styles.contactShadow, { borderRadius: Math.max(radius.sm, width * 0.1) }]} />
-      <Pressable
-        accessibilityLabel={`${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}${playable ? "" : ", not playable"}`}
-        accessibilityRole="button"
-        accessibilityState={{ selected, disabled: disabled || !playable }}
-        disabled={disabled}
-        onPress={handlePress}
-        onPressIn={() => {
-          pressed.value = withSpring(1, { damping: 18, stiffness: 320 });
-        }}
-        onPressOut={() => {
-          pressed.value = withSpring(0, { damping: 18, stiffness: 320 });
-        }}
-        style={styles.pressable}
-      >
-        <LinearGradient
-          colors={palette.face}
-          locations={[0, 0.64, 1]}
-          style={[
-            styles.face,
-            {
-              borderRadius: Math.max(radius.sm, width * 0.1),
-              borderColor: selected
-                ? palette.accent
-                : interactivePlayable
-                  ? "rgba(46, 183, 126, 0.42)"
-                  : palette.border,
-              borderWidth: selected ? 2 : 1
-            },
-            winning && styles.winning
-          ]}
-        >
-          <CardStockTexture palette={palette} width={width} />
-          <View pointerEvents="none" style={[styles.edgeInset, { borderColor: palette.accent }]} />
-          <CardCornerIndex card={card} color={suitColor} width={width} scale={palette.indexScale} />
-          <CardFaceContent card={card} color={suitColor} palette={palette} width={width} />
-          <CardCornerIndex card={card} color={suitColor} width={width} scale={palette.indexScale} mirrored />
-        </LinearGradient>
-      </Pressable>
-    </Animated.View>
-  );
+  return <Animated.View style={[
+    !flat && styles.cardShadow, { width, height, opacity: dimmed ? 0.58 : 1 },
+    highlight && { shadowColor:laser, shadowOpacity:0.9, shadowRadius:6, elevation:7 },
+    grounded && { shadowOffset: { width: 1, height: 2 }, shadowOpacity: 0.42, shadowRadius: 1.5, elevation: 2 },
+    selected && { shadowColor: "#D1A452", shadowOpacity: 0.42, shadowRadius: 11, elevation: 12 },
+    winning && styles.winningShadow, animatedStyle
+  ]}>
+    {!flat && <View pointerEvents="none" style={[styles.contactShadow, { borderRadius: radius }]} />}
+    {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill, {margin:-3,borderRadius:radius+3,borderWidth:3,borderColor:selected ? "#FFC33B63" : laser+"70"}]} />}
+    <Pressable accessibilityLabel={`${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}${playable ? "" : ", not playable"}`} accessibilityRole={disabled || !onPress ? "image" : "button"} accessibilityState={disabled || !onPress ? undefined : { selected, disabled: !playable }} disabled={disabled || !playable}
+      onPress={handlePress} onPressIn={() => { pressed.value = withSpring(1, { damping: 18, stiffness: 320 }); }} onPressOut={() => { pressed.value = withSpring(0, { damping: 18, stiffness: 320 }); }} style={styles.pressable}>
+      <LinearGradient colors={palette.face} locations={[0, 0.68, 1]} style={[styles.face, {
+        borderRadius: radius, backgroundColor: palette.face[0], borderColor: selected || winning ? palette.accent : palette.border, borderWidth: selected || winning ? 1.4 : 0.8
+      }]}>
+        <CardStockSheen dark={dark} radius={radius} width={width} />
+        <CardFaceArtwork card={card} color={suitColor} width={width} minimal={palette.ornament === "minimal"} />
+        <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} />
+        <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} mirrored />
+        {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{borderRadius:radius,borderWidth:2,borderColor:selected ? "#FFAC13" : laser}]}>
+          <View style={[StyleSheet.absoluteFill,{margin:-1.5,borderRadius:radius-0.5,borderWidth:1,borderColor:selected ? "#FFFFD3" : "#FAFFFF"}]} />
+          <LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:-2,left:1,width:"65%",height:2}}/>
+        </View>}
+        {selected && <View pointerEvents="none" style={[styles.selectedRail, { backgroundColor: palette.accent, height: Math.max(1.5, width * 0.025) }]} />}
+      </LinearGradient>
+    </Pressable>
+  </Animated.View>;
 }
-
 export const PlayingCard = memo(PlayingCardComponent);
 
-function CardCornerIndex({
-  card,
-  color,
-  width,
-  scale,
-  mirrored = false
-}: {
-  card: Card;
-  color: string;
-  width: number;
-  scale: number;
-  mirrored?: boolean;
-}) {
-  const rankSize = width * (card.rank === "10" ? 0.205 : 0.235) * scale;
-  const suitSize = width * 0.16 * scale;
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.corner,
-        mirrored
-          ? { right: width * 0.065, bottom: width * 0.055, transform: [{ rotate: "180deg" }] }
-          : { left: width * 0.065, top: width * 0.055 }
-      ]}
-    >
-      <Text style={[styles.rank, { color, fontSize: rankSize, lineHeight: rankSize * 0.9 }]}>{card.rank}</Text>
-      <Text style={[styles.cornerSuit, { color, fontSize: suitSize, lineHeight: suitSize * 0.9 }]}>{SUIT_SYMBOL[card.suit]}</Text>
-    </View>
-  );
+function CardCornerIndex({ plain, card, color, width, scale, mirrored = false }: { plain:boolean; card: Card; color: string; width: number; scale: number; mirrored?: boolean }) {
+  const geometry = getCardFaceGeometry(width, scale, card.rank);
+  return <View pointerEvents="none" style={[
+    styles.corner,
+    { width: geometry.indexWidth, height: geometry.indexHeight },
+    mirrored ? { right: geometry.indexInset, bottom: geometry.indexInset, transform: [{ rotate: "180deg" }] } : { left: geometry.indexInset, top: geometry.indexInset }
+  ]}>
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.rank, { color, width: geometry.indexWidth, height: geometry.rankHeight, fontSize: geometry.rankSize, lineHeight: geometry.rankHeight, letterSpacing: card.rank === "10" ? -width * 0.012 : 0 }]}>{card.rank}</Text>
+    {!plain && <View style={{ marginTop: geometry.indexGap }}><SuitMark suit={card.suit} color={color} size={geometry.indexSuitSize} /></View>}
+  </View>;
 }
 
-function CardFaceContent({ card, color, palette, width }: { card: Card; color: string; palette: MobileCardTheme; width: number }) {
-  if (card.rank === "J" || card.rank === "Q" || card.rank === "K") {
-    return <FaceCardArtwork rank={card.rank} suit={SUIT_SYMBOL[card.suit]} suitColor={color} palette={palette} width={width} />;
-  }
-  if (card.rank === "A") {
-    return <AceLayout suit={SUIT_SYMBOL[card.suit]} color={color} width={width} scale={palette.pipScale} />;
-  }
-  return <PipLayout rank={card.rank} suit={SUIT_SYMBOL[card.suit]} color={color} width={width} scale={palette.pipScale} />;
+function CourtArtwork({ rank, red, width }: { rank: "K" | "Q" | "J"; red: boolean; width: number }) {
+  const frameWidth = width * 0.66;
+  const frameHeight = width * 0.98;
+  // The six square atlas cells contain alpha cutouts of the original royals.
+  // Inset their silhouettes so crowns, feathers and sleeves remain complete;
+  // the selected card stock shows through instead of a pale paper rectangle.
+  const cell = frameHeight * 0.91;
+  const column = COURT_COLUMN[rank];
+  const row = red ? 1 : 0;
+  const horizontalCrop = (cell - frameWidth) / 2;
+  const verticalInset = (frameHeight - cell) / 2;
+  return <View pointerEvents="none" style={[styles.court, { left: (width - frameWidth) / 2, top: width * 0.21 + verticalInset, width: frameWidth, height: cell }]}>
+    <Image source={COURT_ART} resizeMode="stretch" fadeDuration={0} style={{ position: "absolute", width: cell * 3, height: cell * 2, left: -column * cell - horizontalCrop, top: -row * cell }} />
+  </View>;
 }
 
-function AceLayout({ suit, color, width, scale }: { suit: string; color: string; width: number; scale: number }) {
-  return (
-    <View pointerEvents="none" style={styles.aceField}>
-      <Text style={[styles.aceSuit, { color, fontSize: width * 0.58 * scale, lineHeight: width * 0.64 * scale }]}>{suit}</Text>
-    </View>
-  );
+function CardFaceArtwork({ card, color, width, minimal }: { card: Card; color: string; width: number; minimal: boolean }) {
+  if (!minimal && (card.rank === "J" || card.rank === "Q" || card.rank === "K")) return <CourtArtwork rank={card.rank} red={card.suit === "hearts" || card.suit === "diamonds"} width={width} />;
+  // One central emblem at every rank: the corner indices carry the value, so
+  // players can read a fanned hand without a field of repeated suit symbols.
+  const { emblem } = getCardFaceGeometry(width, 1, card.rank);
+  return <View pointerEvents="none" style={{ position: "absolute", left: emblem.left, top: emblem.top, width: emblem.size, height: emblem.size }}>
+    <SuitMark suit={card.suit} color={color} size={emblem.size} />
+  </View>;
 }
-
-function PipLayout({ rank, suit, color, width, scale }: { rank: PipRank; suit: string; color: string; width: number; scale: number }) {
-  const positions = PIP_LAYOUTS[rank];
-  const size = Math.max(7, width * PIP_SCALE[rank] * scale);
-  return (
-    <View pointerEvents="none" style={styles.pipField}>
-      {positions.map((position, index) => (
-        <Text
-          key={`${rank}-${index}`}
-          style={[
-            styles.pip,
-            {
-              color,
-              fontSize: size,
-              lineHeight: size,
-              left: `${position.x}%`,
-              top: `${position.y}%`,
-              width: size * 1.16,
-              height: size * 1.12,
-              transform: [
-                { translateX: -size * 0.58 },
-                { translateY: -size * 0.56 },
-                { rotate: `${position.rotation ?? 0}deg` }
-              ]
-            }
-          ]}
-        >
-          {suit}
-        </Text>
-      ))}
-    </View>
-  );
+function CardStockSheen({ dark, radius, width }: { dark: boolean; radius: number; width: number }) {
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]}>
+    <LinearGradient colors={[dark ? "rgba(255,255,255,0.085)" : "rgba(255,255,255,0.48)", "rgba(255,255,255,0)", dark ? "rgba(0,0,0,0.14)" : "rgba(150,113,51,0.035)"]} locations={[0, 0.4, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
+    <View style={[styles.stockEdge, { margin: Math.max(1, width * 0.018), borderRadius: Math.max(2, radius - 1.5), borderColor: dark ? "rgba(255,255,255,0.085)" : "rgba(255,255,255,0.76)" }]} />
+    <View style={[styles.stockBevel, { left: radius, right: radius, backgroundColor: dark ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.84)" }]} />
+  </View>;
 }
-
-function FaceCardArtwork({
-  rank,
-  suit,
-  suitColor,
-  palette,
-  width
-}: {
-  rank: "J" | "Q" | "K";
-  suit: string;
-  suitColor: string;
-  palette: MobileCardTheme;
-  width: number;
-}) {
-  const panel = rank === "K" ? 0 : rank === "Q" ? 1 : 2;
-  const darkTheme = palette.ornament === "prestige" || palette.ornament === "digital" || palette.ornament === "galaxy";
-  return (
-    <View pointerEvents="none" style={[styles.court, { borderColor: palette.border, backgroundColor: palette.face[1] }]}>
-      <CourtPortraitHalf panel={panel} width={width} />
-      <View style={styles.courtBottomHalf}>
-        <CourtPortraitHalf panel={panel} width={width} fill />
-      </View>
-      <View style={[styles.courtThemeWash, { backgroundColor: palette.court, opacity: darkTheme ? 0.4 : 0.05 }]} />
-      <View style={[styles.courtSeam, { backgroundColor: palette.accent }]} />
-      <View style={[styles.courtSuitBadge, { borderColor: palette.accent, backgroundColor: palette.face[1] }]}>
-        <Text style={[styles.courtSuit, { color: suitColor, fontSize: width * 0.095 }]}>{suit}</Text>
-      </View>
-    </View>
-  );
-}
-
-function CourtPortraitHalf({ panel, width, fill = false }: { panel: number; width: number; fill?: boolean }) {
-  const artWidth = width * 0.72;
-  return (
-    <View style={[styles.courtHalfClip, fill && styles.courtHalfFill]}>
-      <Image
-        source={COURT_ROYALS}
-        resizeMode="stretch"
-        style={[
-          styles.courtSprite,
-          {
-            width: artWidth * 3,
-            height: artWidth * 2,
-            left: -panel * artWidth,
-            top: -width * 0.08
-          }
-        ]}
-      />
-    </View>
-  );
-}
-
-function CardStockTexture({ palette, width }: { palette: MobileCardTheme; width: number }) {
-  const dark = palette.ornament === "prestige" || palette.ornament === "digital" || palette.ornament === "galaxy";
-  const grain = dark ? "rgba(255,255,255,0.055)" : "rgba(82,61,30,0.045)";
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={["rgba(255,255,255,0.24)", "rgba(255,255,255,0.025)", dark ? "rgba(0,0,0,0.12)" : "rgba(79,57,26,0.055)"]} style={StyleSheet.absoluteFill} />
-      <LinearGradient colors={["rgba(71,50,24,0.035)", "rgba(255,255,255,0)", "rgba(71,50,24,0.045)"]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
-      {[0.18, 0.42, 0.68, 0.84].map((left, index) => (
-        <View key={left} style={[styles.paperGrain, { left: width * left, top: width * (0.24 + index * 0.27), backgroundColor: grain }]} />
-      ))}
-      <View style={styles.topEdgeHighlight} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  cardShadow: {
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 7 },
-    shadowOpacity: 0.3,
-    shadowRadius: 9,
-    elevation: 8
-  },
-  contactShadow: {
-    position: "absolute",
-    left: 1,
-    right: 1,
-    top: 3,
-    bottom: -2,
-    backgroundColor: "rgba(0,0,0,0.3)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.28,
-    shadowRadius: 2,
-    elevation: 2
-  },
-  winningShadow: {
-    shadowColor: colors.goldBright,
-    shadowOpacity: 0.66,
-    shadowRadius: 13,
-    elevation: 14
-  },
-  pressable: { flex: 1 },
-  face: {
-    flex: 1,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "rgba(25, 35, 42, 0.2)"
-  },
-  winning: {
-    borderColor: colors.goldBright,
-    borderWidth: 2.5
-  },
-  corner: {
-    position: "absolute",
-    minWidth: "21%",
-    alignItems: "center",
-    zIndex: 8
-  },
-  rank: {
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }),
-    fontWeight: "900",
-    textAlign: "center"
-  },
-  cornerSuit: {
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }),
-    fontWeight: "900",
-    marginTop: 1,
-    textAlign: "center"
-  },
-  edgeInset: {
-    ...StyleSheet.absoluteFill,
-    margin: 3,
-    borderRadius: 6,
-    borderWidth: 0.55,
-    opacity: 0.25
-  },
-  aceField: {
-    position: "absolute",
-    left: "22%",
-    top: "22%",
-    width: "56%",
-    height: "56%",
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  aceSuit: {
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }),
-    fontWeight: "700",
-    textAlign: "center"
-  },
-  pipField: {
-    position: "absolute",
-    left: "19%",
-    top: "15%",
-    width: "62%",
-    height: "70%"
-  },
-  pip: {
-    position: "absolute",
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }),
-    fontWeight: "700",
-    textAlign: "center"
-  },
-  court: {
-    position: "absolute",
-    alignSelf: "center",
-    top: "13%",
-    width: "72%",
-    height: "74%",
-    borderWidth: 0.7,
-    borderRadius: 5,
-    overflow: "hidden",
-    zIndex: 3
-  },
-  courtHalfClip: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    height: "50%",
-    overflow: "hidden"
-  },
-  courtHalfFill: { height: "100%" },
-  courtBottomHalf: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: "50%",
-    overflow: "hidden",
-    transform: [{ rotate: "180deg" }]
-  },
-  courtSprite: { position: "absolute" },
-  courtThemeWash: { ...StyleSheet.absoluteFill },
-  courtSeam: {
-    position: "absolute",
-    left: "8%",
-    right: "8%",
-    top: "50%",
-    height: 1,
-    opacity: 0.42
-  },
-  courtSuitBadge: {
-    position: "absolute",
-    left: "43%",
-    top: "43%",
-    width: "14%",
-    aspectRatio: 1,
-    borderRadius: 999,
-    borderWidth: 0.7,
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 5
-  },
-  courtSuit: {
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }),
-    fontWeight: "900"
-  },
-  paperGrain: { position: "absolute", width: 1.5, height: 1.5, borderRadius: 1 },
-  topEdgeHighlight: { position: "absolute", left: "8%", right: "8%", top: 1, height: 1, backgroundColor: "rgba(255,255,255,0.38)" }
+  cardShadow: { shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 3.5, elevation: 5 },
+  contactShadow: { position: "absolute", left: 0.8, right: 0.8, top: 2, bottom: -1.4, backgroundColor: "rgba(0,0,0,0.36)" },
+  winningShadow: { shadowColor: colors.goldBright, shadowOpacity: 0.4, shadowRadius: 10, elevation: 12 },
+  pressable: { flex: 1 }, face: { flex: 1, overflow: "hidden" },
+  corner: { position: "absolute", alignItems: "center", zIndex: 8, borderRadius: 2 },
+  rank: { fontFamily: Platform.OS === "ios" ? "Georgia" : "serif", fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false, textAlign: "center", textAlignVertical: "center", padding: 0 },
+  court: { position: "absolute", overflow: "hidden", backgroundColor: "transparent" },
+  stockEdge: { ...StyleSheet.absoluteFill, borderWidth: 0.55 },
+  stockBevel: { position: "absolute", bottom: 0.5, height: 0.75 },
+  selectedRail: { position: "absolute", left: "22%", right: "22%", bottom: 1, borderRadius: 2, opacity: 0.92 }
 });

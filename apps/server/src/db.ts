@@ -20,7 +20,7 @@ import {
   getDailyRewardStatus
 } from "@getaway-cards/shared";
 import { mkdirSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -145,7 +145,43 @@ export class GameDatabase {
     this.migrate();
   }
 
+  private receiptKey(profile?:string, session?:string) {
+    return profile ? "user:"+profile : session ? createHash("sha256").update(session).digest("hex") : "";
+  }
+
+  tableReceipts(profile?:string,session?:string) {
+    return this.db.prepare("SELECT matchId,roomCode,finished,summary,cost FROM table_receipts WHERE owner=? ORDER BY rowid DESC LIMIT 100")
+      .all(this.receiptKey(profile,session)) as unknown as {matchId:string;roomCode:string;finished:number;summary:string;cost:number}[];
+  }
+
+  private settleTables(state:GameState) {
+    const done = state.status === "game_over";
+    if (!done && !state.spectators.some(s=>s.replacedPlayerId)) return;
+    const name = (id?:string)=>state.players.find(p=>p.id===id)?.username ?? "Unknown";
+    for (const player of state.players) {
+      const away = state.spectators.find(s=>s.replacedPlayerId === player.id);
+      if ((!done && !away) || (player.isBot && !away)) continue;
+      const owner = this.receiptKey(player.profileId,away?.sessionId ?? player.sessionId);
+      if (!owner) continue;
+      const key = [owner,state.matchId];
+      const old = this.db.prepare("SELECT cost,finished FROM table_receipts WHERE owner=? AND matchId=?").get(...key) as {cost:number;finished:number}|undefined;
+      if (old?.finished || (old && !done)) continue;
+      const lost = done && player.id === state.bhabhiId;
+      const fee = !old && away ? 5 : 0;
+      const summary = done ? [lost ? "You lost" : player.id===state.championId ? "You won" : "You escaped", "Winner "+name(state.championId), "Bhabhi "+name(state.bhabhiId)].join(" / ") : "";
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        this.db.prepare("INSERT OR REPLACE INTO table_receipts(owner,matchId,roomCode,finished,summary,cost) VALUES(?,?,?,?,?,?)")
+          .run(...key,state.roomCode,done ? state.updatedAt : 0,summary,(old?.cost ?? 0)+fee+(lost?20:0));
+        const charge = fee + (lost ? 20 : 0);
+        if (player.profileId && charge) this.db.prepare("UPDATE users SET coins=MAX(0,coins-?) WHERE id=?").run(charge,player.profileId);
+        this.db.exec("COMMIT");
+      } catch(error) { this.db.exec("ROLLBACK"); throw error; }
+    }
+  }
+
   recordSnapshot(state: GameState): void {
+    this.settleTables(state);
     this.db
       .prepare(
         `INSERT INTO rooms (room_code, status, updated_at, state_json)
@@ -816,7 +852,7 @@ export class GameDatabase {
     if (state.bhabhiId && !positions.includes(state.bhabhiId)) positions.push(state.bhabhiId);
 
     for (const player of state.players) {
-      if (player.isBot || player.accountType !== "registered" || !player.profileId) continue;
+      if ((player.isBot && !state.spectators.some(s=>s.replacedPlayerId===player.id)) || player.accountType !== "registered" || !player.profileId) continue;
       const won = player.id === state.championId || (!state.championId && player.id !== state.bhabhiId);
       const tricksWon = state.history.filter(
         (event) => event.playerId === player.id && event.type === "play" && event.message.toLowerCase().includes("cleared")
@@ -858,8 +894,8 @@ export class GameDatabase {
       this.writeStats(player.profileId, stats);
       const earnedXp = (won ? 100 : 35) + tricksWon * 10;
       const nextXp = profile.xp + earnedXp;
-      this.db.prepare("UPDATE users SET xp = ?, level = ?, rank = ?, coins = coins + ?, updated_at = ? WHERE id = ?")
-        .run(nextXp, levelFromXp(nextXp), rankFromXp(nextXp), won ? 120 : 35, completedAt, player.profileId);
+      this.db.prepare("UPDATE users SET xp = ?, level = ?, rank = ?, coins = MAX(0,coins + ?), updated_at = ? WHERE id = ?")
+        .run(nextXp, levelFromXp(nextXp), rankFromXp(nextXp), player.id === state.bhabhiId || player.isBot || !player.connected ? 0 : won ? 120 : 35, completedAt, player.profileId);
       this.syncAchievements(player.profileId, stats, completedAt);
     }
     this.recordRecentPlayers(state, completedAt, positions);
@@ -1067,6 +1103,10 @@ export class GameDatabase {
       CREATE INDEX IF NOT EXISTS idx_round_summaries_at
         ON round_summaries (at DESC);
 
+      CREATE TABLE IF NOT EXISTS table_receipts (
+        owner TEXT, matchId TEXT, roomCode TEXT, finished INTEGER DEFAULT 0,
+        summary TEXT DEFAULT '', cost INTEGER DEFAULT 0, PRIMARY KEY(owner,matchId)
+      );
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
         auth_provider TEXT NOT NULL,

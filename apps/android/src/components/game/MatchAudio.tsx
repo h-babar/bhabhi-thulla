@@ -19,17 +19,25 @@ export function MatchAudio({ state, preferences, ducked = false }: MatchAudioPro
 
   useEffect(() => {
     player.loop = true;
-    player.volume = Math.max(0, Math.min(1, preferences.masterVolume * preferences.musicVolume * (ducked ? 0.24 : 1)));
     player.shouldCorrectPitch = true;
-    player.setPlaybackRate(intensity);
+  }, [player]);
 
+  useEffect(() => {
+    player.volume = Math.max(0, Math.min(1, preferences.masterVolume * preferences.musicVolume * (ducked ? 0.24 : 1)));
+  }, [ducked, player, preferences.masterVolume, preferences.musicVolume]);
+
+  useEffect(() => {
+    player.setPlaybackRate(intensity);
+  }, [intensity, player]);
+
+  useEffect(() => {
     const enabled =
       preferences.soundEnabled &&
       preferences.musicEnabled &&
       state.status === "playing";
     if (enabled) player.play();
     else player.pause();
-  }, [ducked, intensity, player, preferences.masterVolume, preferences.musicEnabled, preferences.musicVolume, preferences.soundEnabled, state.status]);
+  }, [player, preferences.musicEnabled, preferences.soundEnabled, state.status]);
 
   return null;
 }
