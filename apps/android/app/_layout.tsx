@@ -9,7 +9,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import * as NativeSplashScreen from "expo-splash-screen";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Platform, type LayoutChangeEvent, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -19,7 +19,7 @@ import { colors } from "@/theme/tokens";
 import { useNotificationRouting } from "@/hooks/useNotificationRouting";
 import { EventProgressObserver } from "@/components/events/EventProgressObserver";
 
-if (Platform.OS === "android") NativeSplashScreen.setOptions({fade:true,duration:260});
+if (Platform.OS === "android") NativeSplashScreen.setOptions({fade:true,duration:390});
 void NativeSplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -27,8 +27,12 @@ export default function RootLayout() {
   useClubAccount();
   useEffect(observeOfflineRewards, []);
   useEffect(observeHighlights, []);
+  const splashHandled=useRef(false);
   const onRootLayout = useCallback((_event: LayoutChangeEvent) => {
-    void NativeSplashScreen.hideAsync();
+    if(splashHandled.current)return;
+    splashHandled.current=true;
+    // Let the first React frame reach the compositor before fading the native cover.
+    requestAnimationFrame(()=>requestAnimationFrame(()=>void NativeSplashScreen.hideAsync()));
   }, []);
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.ink);

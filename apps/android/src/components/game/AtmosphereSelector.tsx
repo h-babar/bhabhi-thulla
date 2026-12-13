@@ -1,3 +1,4 @@
+import {SalonInlay} from "./SalonInlay";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
@@ -64,7 +65,8 @@ function AtmospherePreview({ id, width, animate, enabled, reducedMotion }: { id:
     {preset.surfaceMode === "felt" && <View testID="felt-table-preview" style={[styles.previewTable, { width: railWidth, height: railHeight, borderRadius: radius, borderColor: theme.metal[1] }]}>
       <LinearGradient colors={theme.rail} style={[StyleSheet.absoluteFill, { borderRadius: radius }]} />
       <TableAtmosphere id={id} width={railWidth} height={railHeight} quality={!enabled ? "off" : animate ? "high" : "low"} reducedMotion={reducedMotion} />
-      <LinearGradient colors={theme.surface} style={[styles.previewFelt, { borderRadius: radius - 4, borderColor: theme.innerBorder }]}>
+      <LinearGradient colors={theme.surface} style={[styles.previewFelt, { overflow:"hidden", borderRadius: radius - 4, borderColor: theme.innerBorder }]}>
+        <SalonInlay id={id} preview/>
         <MaterialCommunityIcons name="cards-spade" size={width * 0.11} color={theme.metal[1]} style={{opacity:0.55}} />
       </LinearGradient>
     </View>}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CARD_ASPECT_RATIO, SELECTED_CARD_SCALE, getCardFaceGeometry, getHandFanGeometry, getRotatedCardBounds } from "../src/game/cardGeometry.ts";
+import { pipLayout, CARD_ASPECT_RATIO, SELECTED_CARD_SCALE, getCardFaceGeometry, getHandFanGeometry, getRotatedCardBounds } from "../src/game/cardGeometry.ts";
 
 test("every card size reserves complete art and mirrored corner indices", () => {
   for (let width = 36; width <= 100; width += 1) {
@@ -41,5 +41,17 @@ test("fans reserve the rightmost card's rotated and selected extent", () => {
         }
       }
     }
+  }
+});
+
+test("traditional deck pips match the rank and never intersect one another or either corner column",()=>{
+  for(let count=2;count<=10;count++){
+    const marks=pipLayout(count);
+    assert.equal(marks.length,count);
+    marks.forEach(({x,y,size},i)=>{
+      assert.ok(x-size/2>.324 && x+size/2<.676);
+      assert.ok(y-size/2>0 && y+size/2<1.4);
+      for(const other of marks.slice(0,i))assert.ok(Math.max(Math.abs(x-other.x),Math.abs(y-other.y))>=(size+other.size)/2);
+    });
   }
 });

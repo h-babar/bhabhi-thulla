@@ -62,3 +62,17 @@ export function getHandFanGeometry(cardWidth: number, count: number, availableWi
 
   return { width, height, step, padding, topPadding, arcHeight, maxRotation };
 }
+
+/** Face coordinates as fractions of card width. Keep the two index columns clear. */
+export function pipLayout(count:number){
+  if(!Number.isInteger(count) || count<2 || count>10)return [];
+  const rows=count<=3?count:Math.floor(count/2);
+  const size=count<=3 ? .24 : count===9 ? .148 : .16;
+  return Array.from({length:count},(_,i)=>{
+    const extra=count>3 && count%2===1 && i===count-1;
+    const row=count<=3?i:Math.floor(i/2);
+    const x=count<=3 || extra ? .5 : i%2 ? .59 : .41;
+    const y=extra ? (count===7 ? .5 : .7) : count===9 ? [.28,.54,.86,1.12][row]! : .3+.8*row/(rows-1);
+    return {x,y,size};
+  });
+}

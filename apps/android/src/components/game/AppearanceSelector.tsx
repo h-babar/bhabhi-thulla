@@ -74,7 +74,7 @@ export function AppearanceSelector({ cardsOnly = false }: { cardsOnly?: boolean 
       {tab === "back" && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionRow}>
           {MOBILE_CARD_BACK_THEMES.map((theme) => (
-            <Option key={theme.id} name={theme.name} description="Crown and BT signature back" selected={cardBackThemeId === theme.id} onPress={() => setCardBackTheme(theme.id)}>
+            <Option key={theme.id} name={theme.name} description="Reverse design · preview" selected={cardBackThemeId === theme.id} onPress={() => setCardBackTheme(theme.id)}>
               <View style={styles.backPreview}><CardBack themeId={theme.id} width={46} /></View>
             </Option>
           ))}

@@ -313,11 +313,11 @@ test("Take Control cancels a scheduled Auto Play move", async () => {
   }
 });
 
-test("a resolved trick reserves four seconds to review and a full turn after cleanup", () => {
+test("a resolved trick reserves three seconds to review and a full turn after cleanup", () => {
   const state = makeTimeoutState();
   const now = Date.now();
   const resolved = applyMove(state, "human", { type: "play", cardIds: ["high"] }, now);
-  assert.equal(TRICK_REVIEW_MS, 4_000);
+  assert.equal(TRICK_REVIEW_MS, 3_000);
   assert.equal(resolved.lastTrick?.plays.length, 2);
   assert.equal(resolved.turnStartedAt, now + TRICK_REVEAL_MS);
   assert.equal(resolved.turnDeadline! - resolved.turnStartedAt!, state.settings.turnSeconds * 1_000);

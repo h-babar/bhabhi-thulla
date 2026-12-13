@@ -57,7 +57,7 @@ export function EditProfileScreen() {
 }
 
 function Field({ label, ...props }: { label: string; value: string; onChangeText: (value: string) => void; maxLength: number; placeholder: string; multiline?: boolean; autoCapitalize?: "none" }) {
-  return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput placeholderTextColor="#B6D9DD" style={[styles.input, props.multiline && styles.multiline]} {...props} /></View>;
+  return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput disableFullscreenUI keyboardAppearance="dark" selectionColor="#EBC074" autoCorrect={!!props.multiline} autoCapitalize={props.multiline?"sentences":"words"} returnKeyType={props.multiline?"default":"done"} placeholderTextColor="#B6D9DD" style={[styles.input, props.multiline && styles.multiline]} {...props} /></View>;
 }
 
 function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {

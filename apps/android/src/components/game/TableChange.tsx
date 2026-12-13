@@ -1,3 +1,4 @@
+import {inlays} from "./SalonInlay";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, StyleSheet, Text, View } from "react-native";
@@ -24,7 +25,9 @@ export function TableChange({centerY, id, busy, reduced, done, playKey}: ChangeP
     const settle = setTimeout(() => inFlight(false), 350);
     return () => clearTimeout(settle);
   }, [playKey]);
-  const [ready, loaded] = useState(false);
+  const [backdrop, loaded] = useState(false);
+  const [printed,print]=useState(!inlays[id]);
+  const ready=backdrop && printed;
   const [failed, fail] = useState(false);
   const [committed, commit] = useState(false);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -54,6 +57,7 @@ export function TableChange({centerY, id, busy, reduced, done, playKey}: ChangeP
 
   return <>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    {inlays[id] && <Animated.Image accessible={false} source={inlays[id]} onLoad={()=>print(true)} onError={()=>fail(true)} fadeDuration={0} style={[StyleSheet.absoluteFill,{opacity:0.001,width:"100%",height:"100%"}]}/>}
     <Animated.Image accessible={false} source={tableArtwork(id)}
       resizeMode="stretch" fadeDuration={0} onLoad={() => loaded(true)} onError={() => fail(true)}
       style={[StyleSheet.absoluteFill, {width:"100%",height:"100%", opacity: committed ? 1 : opacity}]} />

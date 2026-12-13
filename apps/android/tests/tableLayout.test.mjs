@@ -18,12 +18,12 @@ test("six-card cleanup finishes inside the server reveal window", () => {
   assert.ok(TRICK_REVEAL_MS - latestCardFinish >= 500, "Leave enough time for the cleared table to settle");
 });
 
-test("the table reviews all cards for four seconds, clears, then releases the turn", () => {
+test("the table reviews all cards for three seconds, clears, then releases the turn", () => {
   const state = { lastTrick: { resolvedAt: 1_000 } };
-  assert.equal(TABLE_CLEAR_HOLD_MS, 4_000);
+  assert.equal(TABLE_CLEAR_HOLD_MS, 3_000);
   assert.equal(getTablePhase(state, 1_000), "reviewing");
-  assert.equal(getTablePhase(state, 4_999), "reviewing");
-  assert.equal(getTablePhase(state, 5_000), "clearing");
+  assert.equal(getTablePhase(state, 3_999), "reviewing");
+  assert.equal(getTablePhase(state, 4_000), "clearing");
   assert.equal(getTablePhase(state, 1_000 + TRICK_REVEAL_MS - 1), "clearing");
   assert.equal(getTablePhase(state, 1_000 + TRICK_REVEAL_MS), undefined);
 });

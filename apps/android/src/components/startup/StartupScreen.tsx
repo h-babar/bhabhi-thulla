@@ -60,7 +60,7 @@ function LoadingCards({ motion, orbit, reveal, reducedMotion, compact }: { motio
       <Animated.View style={[styles.floatingFan, { transform: [{ translateY: reducedMotion ? 0 : motion.interpolate({ inputRange: [0, 1], outputRange: [4, -5] }) }] }]}>
         <Animated.View style={[styles.card, styles.cardLeft, { transform: [
           { translateX: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [83, 0] }) },
-          { translateY: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+          { translateY: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) },
           { rotate: reducedMotion ? "-23deg" : reveal.interpolate({ inputRange: [0, 1], outputRange: ["-4deg", "-23deg"] }) }
         ] }]}>
           <PlayingCard card={{ id:"launch-Q",rank:"Q",suit:"hearts" }} styleId="royal" width={102} flat disabled />
@@ -92,7 +92,7 @@ export function StartupScreen(props: StartupScreenProps) {
   const narrow = width < 460;
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = props.reducedMotion || systemReducedMotion;
-  const reveal = useRef(new Animated.Value(0)).current;
+  const reveal = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   const motion = useRef(new Animated.Value(0)).current;
   const orbit = useRef(new Animated.Value(0)).current;
   const currentStep = PHASE_STEP[props.phase];
@@ -101,7 +101,7 @@ export function StartupScreen(props: StartupScreenProps) {
   useEffect(() => {
     reveal.setValue(reducedMotion ? 1 : 0);
     if (reducedMotion) return;
-    const entrance = Animated.timing(reveal, { toValue: 1, duration: 800, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    const entrance = Animated.timing(reveal, { toValue: 1, duration: 940, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     entrance.start();
     return () => entrance.stop();
   }, [reducedMotion, reveal]);
@@ -121,10 +121,10 @@ export function StartupScreen(props: StartupScreenProps) {
   }, [motion, orbit, props.stalled, reducedMotion]);
 
   return (
-    <LinearGradient colors={["#142B40", "#07131F", "#090F1B"]} style={[styles.root, compact && styles.rootCompact]}>
+    <LinearGradient colors={["#102938", "#07131F", "#07131F"]} style={[styles.root, compact && styles.rootCompact]}>
       <ArenaBackdrop reveal={reveal} motion={motion} reducedMotion={reducedMotion} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      <Animated.View style={[styles.content, compact && styles.contentCompact, { opacity: reveal.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
+      <Animated.View style={[styles.content, compact && styles.contentCompact, { opacity: reveal.interpolate({ inputRange: [0, 1], outputRange: [0.18, 1] }), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
         <View style={[styles.hero, narrow && styles.heroNarrow]}>
           <View style={[styles.copy, compact && styles.copyCompact]}>
             <View style={styles.brand}><Image accessible={false} source={require("../../../assets/arena-crest-v5.png")} resizeMode="contain" fadeDuration={0} style={styles.brandCrest} /><Text style={styles.eyebrow}>ROYALE  ♠  CARDS</Text></View>

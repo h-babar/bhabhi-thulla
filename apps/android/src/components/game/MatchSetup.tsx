@@ -1,3 +1,4 @@
+import {SalonInlay} from "./SalonInlay";
 import { CardEffectPicker } from "./CardAura";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -54,6 +55,7 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
       <View style={[s.panel,wide && {flexDirection:"row"}]}>
         <View style={[s.preview,wide && {flex:1}]}>
           <Image source={tableArtwork(table)} resizeMode="cover" fadeDuration={0} style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]}/>
+          {preset.category==="deco" && <View style={{position:"absolute",left:"9%",right:"9%",top:"11%",bottom:"11%",borderRadius:500,overflow:"hidden",borderWidth:2,borderColor:preset.secondary}}><SalonInlay id={table} preview/></View>}
           <LinearGradient colors={["#04162599","#04162500","#041625CC"]} style={StyleSheet.absoluteFill}/>
           <Text style={[s.label,{position:"absolute",top:14}]}>{preset.caption.toUpperCase()}</Text>
           <View pointerEvents="none" style={{flexDirection:"row",alignItems:"center"}}>

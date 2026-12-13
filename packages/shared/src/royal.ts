@@ -5,6 +5,16 @@ export const royalCatalog = [
   {id:"ice",kind:"light",name:"Glacier",price:70,color:"#90fcff",base:"#146596"},
   {id:"rose",kind:"light",name:"Wild Rose",price:110,color:"#ff69aa",base:"#92144a"},
   {id:"feast",kind:"reactions",name:"Royal Feast",price:85,color:"#ffdb88",base:"#8d4322",icons:["👑","🥂","🍰","🍇","🍕","🎁"]},
+  {id:"monarch",kind:"back",name:"Crimson Monarch",price:160,color:"#ffd09a",base:"#a0163f"},
+  {id:"eclipse",kind:"back",name:"Solar Eclipse",price:210,color:"#ffbe54",base:"#342049"},
+  {id:"lotus",kind:"back",name:"Lotus Garden",price:140,color:"#ffc5ec",base:"#006859"},
+  {id:"sapphire",kind:"back",name:"Sapphire Vault",price:185,color:"#8fe8ff",base:"#1845a2"},
+  {id:"lime",kind:"light",name:"Firefly",price:60,color:"#baff26",base:"#427523"},
+  {id:"lilac",kind:"light",name:"Amethyst Mist",price:95,color:"#c490ff",base:"#643295"},
+  {id:"amber",kind:"light",name:"Molten Gold",price:120,color:"#ff9822",base:"#a64519"},
+  {id:"arctic",kind:"reactions",name:"Polar Club",price:75,color:"#a9edff",base:"#18527b",icons:["🐧","❄️","🧊","⛄","🐻‍❄️","🏔️"]},
+  {id:"jungle",kind:"reactions",name:"Wild Table",price:100,color:"#d8ff8b",base:"#28613c",icons:["🦁","🐒","🐯","🦜","🐍","🐘"]},
+  {id:"cosmos",kind:"reactions",name:"Orbit Crew",price:130,color:"#eeb2ff",base:"#482974",icons:["🚀","🪐","👽","🌍","☄️","🌟"]},
   {id:"party",kind:"reactions",name:"Encore",price:120,color:"#ffbffa",base:"#512894",icons:["🎉","🪩","🕺","🎤","🎸","🎆"]}
 ] as const;
 export type ClubAction = {op:"create"|"add";name?:string;group?:string;ids:string[]}

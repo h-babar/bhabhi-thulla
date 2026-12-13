@@ -7,6 +7,10 @@ import { getCardBackTheme } from "@/theme/gameAppearance";
 interface CardBackProps { themeId?: string; width: number; style?: StyleProp<ViewStyle>; elevated?: boolean; }
 function CardBackComponent({ themeId = "emerald-bt", width, style, elevated = true }: CardBackProps) {
   const palette = getCardBackTheme(themeId);
+  const jewel=["royal-blue-bt","purple-bt","opal","sapphire"].includes(themeId);
+  const sun=["black-gold-bt","gold-bt","sun","eclipse"].includes(themeId);
+  const leaf=["teal-bt","lagoon","lotus"].includes(themeId);
+  const heart=themeId==="ruby-bt" || themeId==="monarch";
   const height = width * 1.4;
   const detailed = width >= 28;
   const border = Math.max(0.6, Math.min(1.2, width * 0.015));
@@ -17,14 +21,14 @@ function CardBackComponent({ themeId = "emerald-bt", width, style, elevated = tr
     <View style={[styles.inner, { borderColor: palette.inner, borderRadius: Math.max(1.5, width * 0.045) }]}>
       <View style={[styles.innerFrame, { borderColor: palette.edge, margin: Math.max(1, width * 0.035) }]} />
       {detailed && <>
-        {[-34, 34].map(angle => <View key={angle} style={[styles.guilloche, { borderColor: palette.pattern, transform: [{ rotate: `${angle}deg` }] }]} />)}
+        {sun ? [0,30,60,90,120,150].map(angle=><View key={angle} style={{position:"absolute",width:1,height:"94%",backgroundColor:palette.edge,opacity:.45,transform:[{rotate:(angle+"deg") as `${number}deg`}]}}/>) : (jewel?[0,45,90]:leaf?[-60,-30,0,30,60]:[-34,34]).map(angle => <View key={angle} style={[styles.guilloche, { borderColor: jewel?palette.edge:palette.pattern,borderRadius:jewel?2:999, transform: [{ rotate: `${angle}deg` }] }]} />)}
         <View style={[styles.diamond, { borderColor: palette.mark }]} />
         <View style={[styles.axis, styles.axisVertical, { backgroundColor: palette.pattern }]} />
         <View style={[styles.axis, styles.axisHorizontal, { backgroundColor: palette.pattern }]} />
       </>}
-      <View style={[styles.medallionOuter, { borderColor: palette.edge, backgroundColor: palette.face[1], width: width * 0.46, height: width * 0.59, borderRadius: width * 0.22, padding: Math.max(0.7, width * 0.025) }]}>
-        <View style={[styles.medallionInner, { borderColor: palette.inner, borderRadius: width * 0.18 }]}>
-          <SuitMark suit="spades" size={Math.max(7, width * 0.34)} color={palette.mark} />
+      <View style={[styles.medallionOuter, { borderColor: palette.edge, backgroundColor: palette.face[1], width: width * 0.46, height: width * (jewel || sun ? .46 : .59), transform:[{rotate:jewel?"45deg":"0deg"}],borderRadius: width * (jewel ? .035:.22), padding: Math.max(0.7, width * 0.025) }]}>
+        <View style={[styles.medallionInner, { borderColor: palette.inner, transform:[{rotate:jewel?"-45deg":"0deg"}],borderRadius: width * .18 }]}>
+          <SuitMark suit={jewel?"diamonds":heart?"hearts":leaf?"clubs":"spades"} size={Math.max(7, width * 0.34)} color={palette.mark} />
         </View>
       </View>
       {detailed && <>

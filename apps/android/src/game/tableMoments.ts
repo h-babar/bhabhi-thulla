@@ -67,7 +67,7 @@ export function collectTableMoments(
       cursor.lastImpact = trick.id;
       cursor.seenThulla = [...cursor.seenThulla.slice(-11), thulla.eventId];
       moments.push({
-        kind: "thulla", id: thulla.eventId, startedAt: now, endsAt: now + THULLA_MOMENT_MS,
+        kind: "thulla", id: thulla.eventId, startedAt: now, endsAt: thulla.at + THULLA_MOMENT_MS,
         giverId: giver.id, giverName: giver.username, receiverId: receiver.id, receiverName: receiver.username,
         cardCount: trick.cardCount
       });
@@ -88,7 +88,24 @@ export function collectTableMoments(
     if (startedAt === undefined || endsAt === undefined || !isCurrent(startedAt, endsAt, now)) continue;
     cursor.seenEscapes.push(playerId);
     moments.push({ kind: "escape", id: win?.id ?? `escape:${cursor.tableKey}:${playerId}`, playerId, name: player.username,
-      rank: index + 1, startedAt: now, endsAt: now + ESCAPE_MOMENT_MS });
+      rank: index + 1, startedAt: now, endsAt: Math.min(endsAt,now + ESCAPE_MOMENT_MS) });
   }
   return { cursor, moments };
+}
+
+// A shuffled pass shows each design once and avoids a repeat at the boundary.
+export function celebrationQueue(count:number,random=Math.random){
+  let pool:number[]=[],last=-1;
+  return ()=>{
+    if(!pool.length){
+      pool=Array.from({length:count},(_,i)=>i);
+      for(let i=count-1;i>0;i--){
+        const j=Math.floor(random()*(i+1));
+        [pool[i],pool[j]]=[pool[j]!,pool[i]!];
+      }
+      if(count>1 && pool[count-1]===last)[pool[0],pool[count-1]]=[pool[count-1]!,pool[0]!];
+    }
+    last=pool.pop()!;
+    return last;
+  };
 }

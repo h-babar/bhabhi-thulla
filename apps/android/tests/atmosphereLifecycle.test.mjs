@@ -8,7 +8,7 @@ import { atmosphereTint, DEFAULT_ATMOSPHERE, getAtmosphereBackdrop, getAtmospher
 
 // Exercise the actual component effects with a small hook/native-animation
 // harness. No renderer or real clock is needed to verify compositor cleanup.
-function component(file, { clock = {}, systemReducedMotion = false, viewport = { width: 900, height: 400 } } = {}) {
+function component(file, { atmosphereId=DEFAULT_ATMOSPHERE, clock = {}, systemReducedMotion = false, viewport = { width: 900, height: 400 } } = {}) {
   const state = [];
   const refs = [];
   const effects = [];
@@ -44,6 +44,7 @@ function component(file, { clock = {}, systemReducedMotion = false, viewport = {
       if (focused) focusCleanup = callback();
     } },
     "react-native-reanimated": { useReducedMotion: () => systemReducedMotion },
+    "./SalonInlay": { SalonInlay:"SalonInlay",inlays:{"deco-casino":99} },
     "react-native": {
       View: "View", Image: "Image", useWindowDimensions: () => viewport,
       AppState: { currentState: "active", addEventListener: (_event, callback) => {
@@ -59,7 +60,7 @@ function component(file, { clock = {}, systemReducedMotion = false, viewport = {
     "@/theme/tokens": { colors: {} },
     "@/components/game/CelebrationFireworks": { CelebrationFireworks: "Fireworks" },
     "./ArenaBackdrop": { tableArtwork: id => getAtmosphereBackdrop(id).asset },
-    "@/store/appearanceStore": { useAppearanceStore: selector => selector({ atmosphereId: DEFAULT_ATMOSPHERE }) },
+    "@/store/appearanceStore": { useAppearanceStore: selector => selector({ atmosphereId }) },
     "@/theme/tableAtmosphere": { DEFAULT_ATMOSPHERE, getTableAtmosphere, getAtmosphereBackdrop, getAtmosphereRenderProfile, atmosphereTint },
     "@/components/game/ArenaEnvironment": { ArenaEnvironment: "ArenaEnvironment" }
   };
@@ -333,4 +334,21 @@ test("Classic lighting and Art Deco inlay stop when switching quality",()=>{
     assert.equal(room.stats.stops,1);
     room.unmount();
   }
+});
+
+test("art tables wait for the inlay decode before starting",()=>{
+  const timers=new Map();
+  const clock={setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout(ms){timers.delete(ms);}};
+  const loading=component("TablePreparation",{clock,atmosphereId:"deco-casino"});
+  let calls=0;
+  const images=nodes(loading.render({onReady:()=>calls++})).filter(n=>n.type==="Image");
+  assert.equal(images.length,3);
+  timers.get(650)();
+  for(const image of images)if(image.props.source!==99)image.props.onLoadEnd();
+  loading.render();
+  assert.equal(calls,0);
+  images.find(image=>image.props.source===99).props.onLoadEnd();
+  loading.render();
+  assert.equal(calls,1);
+  loading.unmount();
 });

@@ -1,3 +1,4 @@
+import {inlays} from "./SalonInlay";
 import { memo, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { tableArtwork } from "./ArenaBackdrop";
@@ -24,11 +25,12 @@ export const TablePreparation = memo(function TablePreparation({onReady}: {onRea
     return () => { clearTimeout(show); clearTimeout(timeout); };
   }, [ready]);
   useEffect(() => {
-    if (!onReady || sent.current || !(expired || (minimum && loaded === 3))) return;
+    if (!onReady || sent.current || !(expired || (minimum && loaded === (inlays[id]?7:3)))) return;
     sent.current = true;
     onReady();
-  }, [expired, minimum, loaded, onReady]);
+  }, [expired, minimum, loaded, onReady,id]);
   return <View pointerEvents="none" style={[styles.fill, ready && { backgroundColor:"#102832" }]}>
+    {inlays[id] && <Image accessible={false} source={inlays[id]} fadeDuration={0} onLoadEnd={()=>setLoaded(v=>v|4)} style={{position:"absolute",width,height,opacity:0.001}}/>}
     {artwork && <Image accessible={false} source={artwork} fadeDuration={0} resizeMode="stretch"
       onLoadEnd={() => setLoaded(value => value | 1)}
       style={{position:"absolute", width, height, opacity:ready ? 1 : 0.001}} />}

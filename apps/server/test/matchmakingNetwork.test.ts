@@ -79,7 +79,7 @@ test("separate real network clients share one match, private hands, plays, clean
   assert.ok(states.get(0)!.lastTrick);
   assert.equal(new Set([...states.values()].map(s => s.lastTrick!.id)).size, 1);
   const startsAt = states.get(0)!.turnStartedAt!;
-  assert.ok(startsAt >= states.get(0)!.lastTrick!.resolvedAt + 6_200);
+  assert.ok(startsAt >= states.get(0)!.lastTrick!.resolvedAt + 5_200);
   await until(() => [...states.values()].every(s => !s.lastTrick), 10_000);
   assert.ok([...states.values()].every(s => s.turnDeadline! - s.turnStartedAt! === 20_000));
   const savedHand = states.get(0)!.players.find(p => p.isYou)!.hand!;

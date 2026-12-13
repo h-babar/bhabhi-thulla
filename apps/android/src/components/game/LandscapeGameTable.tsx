@@ -1,3 +1,4 @@
+import {SalonInlay} from "./SalonInlay";
 import type { PublicGameState } from "@getaway-cards/shared";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -73,6 +74,7 @@ function LandscapeGameTableComponent({
   const rail = { body: theme.body, rail: theme.rail, trim: theme.metal, padded: theme.rail, edge: theme.bodyEdge, accent: theme.metal[1] };
   const lightSurface = theme.id === "platinum";
   const simple = atmosphere.category === "classic";
+  const salon=atmosphere.category==="deco";
   const tableRadius = simple ? Math.max(52, height * (theme.texture === "circuit" ? 0.16 : theme.texture === "ornament" ? 0.34 : 0.25)) : height / 2;
   const [dealing, setDealing] = useState(() => state.status === "playing" && (state.dealEndsAt ?? 0) > Date.now());
   const assignments = useMemo<PlayerSeatAssignment[]>(() => {
@@ -148,7 +150,7 @@ function LandscapeGameTableComponent({
         />
         <View pointerEvents="none" style={[styles.railStitching, { borderRadius: tableRadius - 13, borderColor: theme.metalSoft }]} />
         <View style={[styles.innerMetalLine, { borderRadius: tableRadius - 15, borderColor: theme.innerBorder }]} />
-        {!simple && <View pointerEvents="none" style={styles.railHardware}>
+        {!simple && !salon && <View pointerEvents="none" style={styles.railHardware}>
           {["20%", "36%", "64%", "80%"].map((left, index) => <View key={left} style={[styles.railInsert, { left: left as `${number}%`, top: index % 2 ? undefined : 2, bottom: index % 2 ? 2 : undefined }]}>
             <LinearGradient colors={["#1A2D38", "#030A10"]} style={styles.railInsertFace}>
               <View style={styles.railInsertScrew} /><View style={[styles.railInsertLight, { backgroundColor: rail.accent }]} /><View style={styles.railInsertScrew} />
@@ -175,7 +177,7 @@ function LandscapeGameTableComponent({
       <View testID="table-coordinate-frame" style={[styles.feltFrame, { borderRadius: tableRadius - 17, borderColor: theme.innerBorder }, scenic && styles.sceneFrame]}>
         {!scenic && <>
           <View style={[styles.surfaceClip, { borderRadius: tableRadius - 18, backgroundColor: theme.surfaceEdge }]}>
-            <Animated.View key={theme.id} entering={reducedMotion ? undefined : FadeIn.duration(320)} style={StyleSheet.absoluteFill}>
+            <Animated.View key={atmosphere.id} entering={reducedMotion ? undefined : FadeIn.duration(320)} style={StyleSheet.absoluteFill}>
               <LinearGradient
                 colors={theme.surface}
                 locations={[0, 0.36, 0.7, 1]}
@@ -183,7 +185,7 @@ function LandscapeGameTableComponent({
                 end={{ x: 0.95, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
-              {simple ? <ClubCloth theme={theme} radius={tableRadius - 18} compact={compact} /> : <>
+              {salon ? <SalonInlay id={atmosphere.id}/> : simple ? <ClubCloth theme={theme} radius={tableRadius - 18} compact={compact} /> : <>
               {theme.id === "casino" && <Image source={require("../../../assets/royale-felt-v3.webp")} resizeMode="cover" fadeDuration={0} style={[StyleSheet.absoluteFill, styles.feltArtwork]} />}
               <View pointerEvents="none" style={styles.surfaceDetail}>
                 <View style={[styles.surfaceDiamond, { borderColor: theme.metalSoft }]} />

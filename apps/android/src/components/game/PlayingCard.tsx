@@ -8,7 +8,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
 import { SuitMark } from "@/components/game/SuitMark";
-import { getCardFaceGeometry, SELECTED_CARD_SCALE } from "@/game/cardGeometry";
+import { pipLayout, getCardFaceGeometry, SELECTED_CARD_SCALE } from "@/game/cardGeometry";
 import { getCardTheme } from "@/theme/gameAppearance";
 import { colors } from "@/theme/tokens";
 
@@ -65,7 +65,8 @@ function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId 
         borderRadius: radius, backgroundColor: palette.face[0], borderColor: selected || winning ? palette.accent : palette.border, borderWidth: selected || winning ? 1.4 : 0.8
       }]}>
         <CardStockSheen dark={dark} radius={radius} width={width} />
-        <CardFaceArtwork card={card} color={suitColor} width={width} minimal={palette.ornament === "minimal"} />
+        <StockPrint kind={palette.ornament} width={width} ink={palette.accent}/>
+        <FaceDesign card={card} color={suitColor} width={width} kind={palette.ornament}/>
         <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} />
         <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} mirrored />
         {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{borderRadius:radius,borderWidth:2,borderColor:selected ? "#FFAC13" : laser}]}>
@@ -115,6 +116,52 @@ function CardFaceArtwork({ card, color, width, minimal }: { card: Card; color: s
   return <View pointerEvents="none" style={{ position: "absolute", left: emblem.left, top: emblem.top, width: emblem.size, height: emblem.size }}>
     <SuitMark suit={card.suit} color={color} size={emblem.size} />
   </View>;
+}
+type Ornament=ReturnType<typeof getCardTheme>["ornament"];
+function StockPrint({kind,width,ink}:{kind:Ornament;width:number;ink:string}){
+  const rule=Math.max(.65,width*.018);
+  const frame={position:"absolute" as const,borderColor:ink,borderWidth:rule};
+  switch(kind){
+    case "regal":case "prestige":case "vintage":
+      return <View pointerEvents="none" style={[frame,StyleSheet.absoluteFill,{margin:width*.036,borderRadius:width*.055,opacity:kind==="vintage" ? .38:.73}]}>
+        {kind!=="vintage" && [0,1].map(i=><View key={i} style={[frame,{width:width*.145,height:width*.145,left:"42%",top:i?"87%":"2%",transform:[{rotate:"45deg"}]}]}/>)}
+      </View>;
+    case "sunset":case "ocean":
+      return <View pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:"hidden"}]}>
+        {[0,1,2].map(i=><View key={i} style={{position:"absolute",height:width*1.1,width:width*1.8,left:-width*(kind==="ocean" ? .67:.2),top:width*(.77+i*.14),backgroundColor:ink,opacity:.12+i*.04,borderRadius:width,transform:[{rotate:kind==="ocean"?"17deg":"-19deg"}]}}/>)}
+      </View>;
+    case "digital":case "elite":
+      return <View pointerEvents="none" style={[StyleSheet.absoluteFill,{margin:width*.06,opacity:.85}]}>
+        {[false,true].map(end=><View key={String(end)} style={[frame,{width:"29%",height:"14%",borderWidth:0},end?{right:0,top:0,borderRightWidth:rule*2,borderTopWidth:rule*2}:{bottom:0,left:0,borderBottomWidth:rule*2,borderLeftWidth:rule*2}]}/>)}
+      </View>;
+    case "jade":case "galaxy":
+      return <View pointerEvents="none" style={[frame,{width:width*.69,height:width*.69,left:width*.155,top:width*.355,borderRadius:width*(kind==="jade" ? .12:.5),opacity:.48,transform:[{rotate:kind==="jade"?"45deg":"-30deg"}]}]}>
+        <View style={[frame,StyleSheet.absoluteFill,{margin:width*.045,borderRadius:width*.5,transform:[{scaleY:kind==="galaxy" ? .45:1}]}]}/>
+      </View>;
+    default:return null;
+  }
+}
+
+function FaceDesign({card,color,width,kind}:{card:Card;color:string;width:number;kind:Ornament}){
+  const count=Number(card.rank);
+  if((kind==="clean" || kind==="digital" || kind==="elite")){
+    const font=kind==="digital"?"monospace":kind==="elite"?"serif":"sans-serif";
+    return <View pointerEvents="none" style={[StyleSheet.absoluteFill,{justifyContent:"center",alignItems:"center"}]}>
+      <Text style={{color,fontFamily:font,fontWeight:"900",includeFontPadding:false,fontSize:width*(card.rank==="10" ? .42:.57),lineHeight:width*.62}} allowFontScaling={false}>{card.rank}</Text>
+      <SuitMark suit={card.suit} size={width*.26} color={color}/>
+    </View>;
+  }
+  if((kind==="regal" || kind==="ocean") && count>=2 && count<=10){
+    return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {pipLayout(count).map(({x,y,size:ratio},i)=>{
+        const size=width*ratio;
+        return <View key={i} style={{position:"absolute",top:width*y-size/2,left:width*x-size/2,transform:[{rotate:y>.71?"180deg":"0deg"}]}}>
+          <SuitMark suit={card.suit} color={color} size={size}/>
+        </View>;
+      })}
+    </View>;
+  }
+  return <CardFaceArtwork card={card} color={color} width={width} minimal={kind==="minimal"}/>;
 }
 function CardStockSheen({ dark, radius, width }: { dark: boolean; radius: number; width: number }) {
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]}>

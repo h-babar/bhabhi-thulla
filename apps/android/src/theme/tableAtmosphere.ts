@@ -126,7 +126,7 @@ const SIMPLE_TABLES: readonly { id: SimpleTableThemeId; name: string; primary: s
 export const TABLE_ATMOSPHERE_CATEGORIES: readonly { id: AtmosphereCategory; name: string; description: string }[] = [
   { id: "scene", name: "Scenic", description: "Illustrated worlds. The scenery is your playing surface." },
   { id: "classic", name: "Classic", description: "Tailored felt, polished rails and patterned surrounds." },
-  { id: "deco", name: "Art Deco", description: "Gilded fans, cut gems and geometric inlays around oval tables." }
+  { id: "deco", name: "Art Deco", description: "Jewel glass, gilded fans and cut crystal set into oval tables." }
 ];
 
 const LEGACY: TableAtmospherePreset[] = [
@@ -140,7 +140,7 @@ export const TABLE_ATMOSPHERES: readonly TableAtmospherePreset[] = [
   ...(["classic", "deco"] as const).flatMap(category => SIMPLE_TABLES.map((item, index): TableAtmospherePreset => ({
     id: category === "deco" ? `deco-${item.id}` : `simple-${item.id}`,
     name: category === "deco" ? DECO_NAMES[index]! : item.name,
-    description: category === "deco" ? "An oval salon table with geometric inlay." : item.name + " felt with a tailored surround.",
+    description: category === "deco" ? "A luminous glass mosaic with a hand-cut gold border." : item.name + " felt with a tailored surround.",
     caption: category === "deco" ? "Art Deco salon" : "Classic club", category, surfaceMode: "felt", tableThemeId: item.id, environment: `simple-${item.id}`, primary: item.primary, secondary: item.secondary, kind: category==="deco" ? "glints" : item.id==="jungle" ? "leaves" : "lights", rail: { ...sanctumRail, accent: item.primary }, controlTheme: controls(item.background, item.secondary, "#E0EBE8", [item.background[0], item.background[2]], item.primary, item.background[1], item.background[2], item.id === "neon" ? "circuit" : item.id === "jungle" ? "natural" : "classic"), background: item.background })))
 ];
 

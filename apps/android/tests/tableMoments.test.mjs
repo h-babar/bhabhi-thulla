@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyMove, chooseBotMove, createGameState, createPlayer, startRound, toPublicGameState, TRICK_REVEAL_MS } from "../../../packages/shared/dist/index.js";
-import { thullaSoundDelay, collectTableMoments, createTableMomentCursor } from "../src/game/tableMoments.ts";
+import { celebrationQueue, thullaSoundDelay, collectTableMoments, createTableMomentCursor } from "../src/game/tableMoments.ts";
 
 const now = 10_000;
 const table = () => ({ roomCode: "ROOM", matchId: "match", round: 1, escapeOrder: [], history: [],
@@ -28,7 +28,7 @@ test("a live Thulla identifies its actual giver, receiver and collected card cou
   const before = createTableMomentCursor(table());
   const result = collectTableMoments(before, thullaTable(), thulla, now + 100);
   assert.equal(result.moments.length, 1);
-  assert.deepEqual(result.moments[0], { kind: "thulla", id: "thulla-1", giverId: "me", giverName: "Alex", receiverId: "bot", receiverName: "Vega", cardCount: 4, startedAt: now + 100, endsAt: now + 3_000 });
+  assert.deepEqual(result.moments[0], { kind: "thulla", id: "thulla-1", giverId: "me", giverName: "Alex", receiverId: "bot", receiverName: "Vega", cardCount: 4, startedAt: now + 100, endsAt: now + 2_900 });
   assert.deepEqual(collectTableMoments(result.cursor, thullaTable(), thulla, now + 200).moments, []);
   assert.deepEqual(before.seenThulla, []);
 });
@@ -142,4 +142,22 @@ test("Thulla audio leaves a full second after the card even on delayed snapshots
       assert.ok(wait >= 0 && wait + elapsed >= 1000);
     }
   }
+});
+
+test("a full set of celebration designs plays before repeats",()=>{
+ for(const count of [4,6]){
+   const next=celebrationQueue(count,()=>.42);
+   let last=-1;
+   for(let pass=0;pass<10;pass++){
+     const picks=Array.from({length:count},next);
+     assert.notEqual(picks[0],last);
+     assert.equal(new Set(picks).size,count);
+     last=picks.at(-1);
+   }
+ }
+});
+test("late events cannot cover the following turn",()=>{
+ const before=createTableMomentCursor(table());
+ assert.equal(collectTableMoments(before,escaped(),undefined,now+1200).moments[0].endsAt,now+2000);
+ assert.equal(collectTableMoments(before,thullaTable(),thulla,now+1400).moments[0].endsAt,now+2900);
 });
