@@ -1,3 +1,4 @@
+import type {RankedFinish, Rankings, RankingScope, PlayerProfile} from "@getaway-cards/shared";
 import type {
   AuthProfileResponse,
   DailyRewardResponse,
@@ -98,3 +99,8 @@ async function request<T>(path: string, _token: string, init: RequestInit = {}):
     throw error;
   }
 }
+
+export const loadRankings=(scope:RankingScope,token:string)=>request<Rankings>("/api/rankings?scope="+scope,token);
+export const claimSeason=(token:string)=>request<{coins:number;profile:PlayerProfile}>("/api/rankings/claim",token,{method:"POST"});
+
+export const rankedFinish=(matchId:string,token:string)=>request<{finish:RankedFinish|null}>("/api/rankings/finish?matchId="+encodeURIComponent(matchId),token);

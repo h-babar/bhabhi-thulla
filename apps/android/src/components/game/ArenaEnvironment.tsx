@@ -37,7 +37,7 @@ function ArenaEnvironmentComponent({ id = DEFAULT_ATMOSPHERE, quality = "high", 
   useFocusEffect(useCallback(() => {
     cycle.setValue(0);
     if (!profile.animated || !foreground || !active) return;
-    const duration = { none: 0, lights: 22_000, mist: 24_000, aurora: 32_000, embers: 17_000, glints: 28_000, waves: 21_000, dust: 26_000, leaves: 23_000, clouds: 36_000, rain: 14_000, stars: 34_000 }[preset.kind];
+    const duration = { none: 0, lights: 22_000, mist: 24_000, aurora: 32_000, embers: 17_000, glints: 28_000, waves: 21_000, dust: 26_000, leaves: 12_000, clouds: 36_000, rain: 3_800, stars: 34_000 }[preset.kind];
     const motion = Animated.loop(Animated.timing(cycle, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: true, isInteraction: false }));
     motion.start();
     return () => { motion.stop(); cycle.stopAnimation(); };
@@ -48,6 +48,13 @@ function ArenaEnvironmentComponent({ id = DEFAULT_ATMOSPHERE, quality = "high", 
   const drift = (distance: number) => profile.animated ? cycle.interpolate({ inputRange: [0, 0.5, 1], outputRange: [-distance, distance, -distance] }) : 0;
   const breathe = (alternate = false) => profile.animated ? cycle.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: alternate ? [0.7, 0.32, 0.7, 0.4, 0.7] : [0.35, 0.7, 0.4, 0.8, 0.35] }) : 0.55;
   const count = preview ? Math.min(4, profile.particleCount) : profile.particleCount;
+
+  // Offset each particle within one native clock. Wrapped positions are hidden
+  // at the seam so the whole table never fades out at the same instant.
+  const phase=(index:number)=>{
+    const split=.08+((index*37)%84)/100;
+    return cycle.interpolate({inputRange:[0,split-.001,split,1],outputRange:[1-split,.999,0,1-split]});
+  };
 
   return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" testID={`arena-environment-${preset.id}`} style={styles.room}>
     {preset.kind === "lights" && [false, true].map(right => <View key={String(right)} style={[styles.lightCorner, right ? { right: 0 } : { left: 0 }, { width: width * 0.22, height: height * 0.44 }]}>
@@ -63,6 +70,25 @@ function ArenaEnvironmentComponent({ id = DEFAULT_ATMOSPHERE, quality = "high", 
     </View>)}
 
     {[false, true].map(right => <View key={String(right)} testID={`arena-edge-${right ? "right" : "left"}`} style={[styles.edgeClip, right ? { right: 0 } : { left: 0 }]}>
+      {profile.animated && !preview && preset.kind==="leaves" &&
+        <Animated.View testID="bamboo-sprig" style={{position:"absolute",top:height*.08,left:right?"98%":"2%",opacity:.68,
+          transform:[{rotate:cycle.interpolate({inputRange:[0,.32,.62,1],outputRange:right?["17deg","10deg","22deg","17deg"]:["-17deg","-10deg","-22deg","-17deg"]})}]}}>
+          {Array.from({length:5},(_,n)=><View key={n} style={{position:"absolute",width:width*.058,height:7,top:n*10,
+            left:right?-width*.047:-width*.011,borderTopLeftRadius:9,borderBottomRightRadius:9,overflow:"hidden",
+            transform:[{rotate:((right?-1:1)*(12+n*11))+"deg"}]}}>
+            <LinearGradient colors={["#183b25","#8eb956","#d2d78b"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
+          </View>)}
+        </Animated.View>}
+      {profile.animated && !preview && ["embers","mist","dust","lights"].includes(preset.kind) &&
+        <Animated.View testID="edge-bloom" style={{position:"absolute",top:"5%",left:"16%",width:width*.12,height:width*.12,
+          opacity:cycle.interpolate({inputRange:[0,.14,.18,.26,.49,.55,.72,.85,1],outputRange:right?[.36,.6,.49,.72,.43,.6,.72,.56,.36]:[.54,.4,.6,.52,.63,.8,.32,.57,.54]}),
+          transform:[{scale:cycle.interpolate({inputRange:[0,.5,1],outputRange:[.86,1.2,.86]})}]}}>
+          {[0,1,2,3].map(n=><View key={n} style={[StyleSheet.absoluteFill,{margin:width*n*.013,borderRadius:width*.1,backgroundColor:atmosphereTint(preset.kind==="embers"?"#ffae41":preset.primary,.056+n*.026)}]}/>)}
+        </Animated.View>}
+      {profile.animated && !preview && preset.category==="deco" &&
+        <Animated.View testID="deco-inlay" style={{position:"absolute",top:"44%",left:right?"80%":"10%",opacity:breathe(right),transform:[{translateY:drift(12)}]}}>
+          {[0,1,2].map(n=><View key={n} style={{width:12,height:12,marginTop:6,transform:[{rotate:"45deg"}],borderWidth:1,borderColor:preset.primary,backgroundColor:n===1?preset.secondary:"transparent"}}/>)}
+        </Animated.View>}
       {Array.from({ length: Math.ceil(count / 2) }, (_, localIndex) => {
         const index = localIndex * 2 + (right ? 1 : 0);
         if (index >= count) return null;
@@ -72,20 +98,28 @@ function ArenaEnvironmentComponent({ id = DEFAULT_ATMOSPHERE, quality = "high", 
         const rain = preset.kind === "rain";
         const wave = preset.kind === "waves";
         const feather = preset.kind === "clouds";
-        const size = (petal ? 5 : lantern ? 5 : star ? 2 : 2.5) * scale;
+        const size = (petal ? 6+index%4 : lantern ? 8 : star ? 2 : 2.5) * scale;
         const x = 0.1 + ((index * 29) % 68) / 100;
         const y = 0.08 + ((index * 17) % 84) / 100;
-        const vertical = preset.kind === "embers" ? [-height * 0.04, -height * 0.36] : preset.kind === "dust" ? [height * 0.02, -height * 0.18] : rain || preset.kind === "aurora" && !star ? [-height * 0.12, height * 0.18] : wave ? [-3 * scale, 3 * scale] : [0, (petal ? 22 : -12) * scale];
+        const progress=profile.animated ? phase(index) : null;
+        const falling=rain || preset.kind==="leaves";
+        const vertical = falling ? [-height*.08,height*1.08] : preset.kind === "embers" ? [-height * 0.04, -height * 0.36] : preset.kind === "dust" ? [height * 0.02, -height * 0.18] : rain || preset.kind === "aurora" && !star ? [-height * 0.12, height * 0.18] : wave ? [-3 * scale, 3 * scale] : [0, (petal ? 22 : -12) * scale];
         const color = petal ? preset.kind === "leaves" ? preset.primary : "#EADFC9" : star ? preset.kind === "glints" ? preset.primary : "#E2F5FF" : preset.kind === "aurora" ? "#C9E1EA" : preset.primary;
         const shape = preset.kind === "leaves" ? "leaf" : petal ? "petal" : lantern ? "lantern" : preset.kind === "glints" ? "glint" : star ? "star" : rain ? "rain" : wave ? "wave" : feather ? "feather" : preset.kind === "dust" ? "dust" : preset.kind === "mist" ? "firefly" : preset.kind === "aurora" ? "snow" : "fleck";
         return <Animated.View key={index} testID={`arena-${shape}-${index}`} style={[styles.particle, {
-          left: `${x * 100}%`, top: `${(wave ? 0.72 + y * 0.23 : y) * 100}%`, width: rain ? size * 0.4 : wave ? size * 3 : size, height: rain ? size * 3 : wave ? size * 0.5 : petal || feather ? size * 1.7 : lantern ? size * 1.35 : size,
+          left: `${x * 100}%`, top: `${(falling && progress ? 0 : wave ? 0.72 + y * 0.23 : y) * 100}%`, width: rain ? size * 0.4 : wave ? size * 3 : size, height: rain ? size * (5+index%5) : wave ? size * 0.5 : petal || feather ? size * 1.7 : lantern ? size * 1.35 : size,
           borderRadius: petal ? size : lantern ? 1 : size / 2,
           borderTopLeftRadius: petal || feather ? 0 : lantern ? 1 : size / 2,
           backgroundColor: color,
-          opacity: profile.animated ? star || wave || preset.kind === "mist" && !petal ? breathe(index % 2 === 1) : cycle.interpolate({ inputRange: [0, 0.12, 0.75, 1], outputRange: [0, 0.65, 0.42, 0] }) : 0.45,
-          transform: [{ translateX: drift((index % 2 ? 6 : -6) * scale) }, { translateY: profile.animated && !star ? cycle.interpolate({ inputRange: [0, 1], outputRange: vertical }) : 0 }, { rotate: petal && profile.animated ? cycle.interpolate({ inputRange: [0, 1], outputRange: ["-28deg", "48deg"] }) : lantern ? "-5deg" : "25deg" }]
+          opacity: progress ? progress.interpolate({inputRange:[0,.12,.5,.8,1],outputRange:star?[.08,.35,.95,.45,.08]:wave?[.23,.56,.22,.63,.23]:[0,rain ? .38:.72,.6,.54,0]}) : .45,
+          transform: [
+            {translateX:progress && petal ? progress.interpolate({inputRange:[0,.23,.5,.72,1],outputRange:[0,17,-9,12,0]}) : drift((index%2?6:-6)*scale)},
+            {translateY:progress && !star ? progress.interpolate({inputRange:[0,1],outputRange:vertical}) : 0},
+            {rotate:petal && progress ? progress.interpolate({inputRange:[0,.45,1],outputRange:["-30deg","92deg","226deg"]}) : lantern?"-5deg":rain?"12deg":wave?"0deg":"25deg"},
+            {scaleX:progress && wave ? progress.interpolate({inputRange:[0,.5,1],outputRange:[.4,3,.4]}) : 1}
+          ]
         }]}>
+          {petal && <View style={{position:"absolute",left:"48%",height:"100%",width:1,backgroundColor:"#fff7b577"}}/>}
           {lantern && <View style={[styles.lanternCore, { backgroundColor: "#FFF0C5" }]} />}
           {star && <View style={[styles.starRay, { backgroundColor: color, height: size * 3, left: size * 0.4, top: -size }]} />}
         </Animated.View>;

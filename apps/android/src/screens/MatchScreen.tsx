@@ -1,6 +1,7 @@
+import { useTableQuality } from "@/hooks/useTableQuality";
 import { TableChat } from "@/components/game/TableChat";
 import { useVoiceOptions } from "@/store/voiceOptions";
-import { mountOfflineDeal } from "@/store/gameStore";
+import { retryTable, mountOfflineDeal } from "@/store/gameStore";
 import { useLayoutEffect } from "react";
 import { useOfflineWallet } from "@/store/offlineWallet";
 import { TableChange } from "@/components/game/TableChange";
@@ -11,6 +12,7 @@ import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+  AppState,
   BackHandler,
   Platform,
   Modal,
@@ -66,6 +68,7 @@ export function MatchScreen() {
   const playerId = useNativeGameStore((state) => state.playerId);
   const hand = useNativeGameStore((state) => state.hand);
   const selectedCardId = useNativeGameStore((state) => state.selectedCardId);
+  const latency=useNativeGameStore(s=>s.lastMoveLatencyMs);
   const connectionState = useNativeGameStore((state) => state.connectionState);
   const localMatch = useNativeGameStore((state) => state.localMatch);
   const connectionMessage = useNativeGameStore((state) => state.connectionMessage);
@@ -79,7 +82,8 @@ export function MatchScreen() {
   const playTaps = useAppearanceStore(state => state.playTaps);
   const cardFaceTheme = useAppearanceStore((state) => state.cardFaceThemeId);
   const cardBackTheme = useAppearanceStore((state) => state.cardBackThemeId);
-  const effectsQuality = useAppearanceStore((state) => state.effectsQuality);
+  const requestedQuality = useAppearanceStore((state) => state.effectsQuality);
+  const effectsQuality=useTableQuality(requestedQuality,pathname==="/match" && roomState?.status==="playing");
   const atmosphereId = useAppearanceStore((state) => state.atmosphereId);
   const sceneControls = getSceneControlTheme(atmosphereId);
   const scenic = getTableAtmosphere(atmosphereId).surfaceMode === "scene";
@@ -166,6 +170,24 @@ export function MatchScreen() {
     return () => clearTimeout(timer);
   }, [state?.reactions]);
 
+  const interruptedMatch=pathname==="/match" && !localMatch && state?.status==="playing" &&
+    ["reconnecting","error","offline"].includes(connectionState) ? state.matchId : undefined;
+  useEffect(()=>{
+    if(!interruptedMatch) return;
+    let cancelled=false, delay=5000;
+    let timer:ReturnType<typeof setTimeout>;
+    const recover=async()=>{
+      if(AppState.currentState==="active") await retryTable(interruptedMatch);
+      if(cancelled) return;
+      delay=Math.min(delay*2,30000);
+      timer=setTimeout(recover,delay);
+    };
+    timer=setTimeout(recover,delay);
+    const sub=AppState.addEventListener("change",next=>{
+      if(next==="active") void retryTable(interruptedMatch);
+    });
+    return ()=>{cancelled=true;clearTimeout(timer);sub.remove();};
+  },[interruptedMatch]);
   if (!state) {
     const savedEvent = eventProgress.run && ["ready", "stage_complete"].includes(eventProgress.run.status);
     return <View style={styles.screen}><View style={styles.emptyMatch}><Text style={styles.emptyTitle}>{savedEvent ? "Your event stage is saved" : "No active table"}</Text>{savedEvent ? <Text style={styles.emptyCopy}>Resume your journey from Events with a fresh hand.</Text> : (notice || actionError) && <Text accessibilityRole="alert" style={styles.emptyCopy}>{notice ?? actionError}</Text>}<Pressable accessibilityRole="button" onPress={() => { clearMessage(); router.replace(savedEvent ? "/(tabs)/events" : "/(tabs)/play"); }} style={styles.emptyButton}><Text style={styles.emptyButtonText}>{savedEvent ? "RETURN TO EVENTS" : "RETURN TO PLAY"}</Text></Pressable></View></View>;
@@ -337,7 +359,12 @@ export function MatchScreen() {
       {menuOpen && <Pressable accessibilityRole="button" accessibilityLabel="Close game menu" onPress={() => setMenuOpen(false)} style={[StyleSheet.absoluteFill, { zIndex: 99 }]} />}
       {menuOpen && (
         <View style={[styles.quickMenu, { backgroundColor: sceneControls.base[2], borderColor: sceneControls.border, right: insets.right + 10, top: insets.top + (compact ? 54 : 72), maxHeight: height - insets.top - insets.bottom - (compact ? 66 : 84) }]}>
-          <View style={styles.menuHeading}><MaterialCommunityIcons name="crown-outline" size={15} color={colors.goldBright} /><Text style={styles.menuHeadingText}>TABLE COMMANDS</Text></View>
+          <View style={styles.menuHeading}><MaterialCommunityIcons name="crown-outline" size={15} color={colors.goldBright} /><Text style={styles.menuHeadingText}>TABLE COMMANDS</Text>
+            {!localMatch && <View style={{flex:1,flexDirection:"row",justifyContent:"flex-end",alignItems:"center",gap:4}}>
+              <MaterialCommunityIcons name={connectionInterrupted?"wifi-off":"wifi"} size={14} color={connectionInterrupted || (latency??0)>600?"#ffb878":"#83e5c4"}/>
+              <Text style={{color:colors.ivory,fontSize:10}}>{connectionInterrupted?"Retrying":latency?latency+" ms":"Online"}</Text>
+            </View>}
+          </View>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 4 }}>
           <QuickMenuRow icon="book-open-variant" label="Rules" onPress={() => { setMenuOpen(false); router.push("/rules" as never); }} />
           <QuickMenuRow icon={autoPlayActive ? "account-reactivate-outline" : "robot-outline"} label={autoPlayActive ? "Take Control" : "Auto play"} onPress={() => { setMenuOpen(false); void (autoPlayActive ? takeControl() : setAutoPlay(true)); }} />
@@ -356,7 +383,7 @@ export function MatchScreen() {
       )}
 
       {tableFeedback && !leaveOpen && (
-        <View accessibilityRole="alert" style={[styles.connectionBanner, actionError && styles.actionErrorBanner, { top: insets.top + (compact ? 57 : 76) }]}><MaterialCommunityIcons name={actionError ? "alert-circle-outline" : connectionState === "offline" ? "wifi-off" : "cloud-sync-outline"} size={18} color={actionError || connectionState === "error" ? colors.danger : colors.goldBright} /><Text style={styles.connectionText}>{tableFeedback}</Text>{actionError && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss table message" onPress={clearMessage} style={styles.feedbackClose}><MaterialCommunityIcons name="close" size={17} color={colors.ivoryMuted} /></Pressable>}</View>
+        <View accessibilityRole="alert" style={[styles.connectionBanner, actionError && styles.actionErrorBanner, { top: insets.top + (compact ? 57 : 76) }]}><MaterialCommunityIcons name={actionError ? "alert-circle-outline" : connectionState === "offline" ? "wifi-off" : "cloud-sync-outline"} size={18} color={actionError || connectionState === "error" ? colors.danger : colors.goldBright} /><Text style={styles.connectionText}>{tableFeedback}</Text>{interruptedMatch && <Pressable accessibilityRole="button" onPress={()=>void retryTable(interruptedMatch)} style={{padding:9}}><Text style={{color:colors.goldBright,fontWeight:"900"}}>Retry</Text></Pressable>}{actionError && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss table message" onPress={clearMessage} style={styles.feedbackClose}><MaterialCommunityIcons name="close" size={17} color={colors.ivoryMuted} /></Pressable>}</View>
       )}
       {voice.error && <View style={[styles.connectionBanner, { top: insets.top + (compact ? 57 : 76) + (tableFeedback ? 42 : 0) }]}><MaterialCommunityIcons name="microphone-off" size={18} color={colors.danger} /><Text style={styles.connectionText}>{voice.error}</Text></View>}
 

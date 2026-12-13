@@ -57,6 +57,21 @@ export function createProfileRouter(db: GameDatabase): Router {
     response.json({ ok: true, profile });
   });
 
+  router.get("/rankings",requireAuth(),(request:AuthenticatedRequest,response)=>{
+    const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
+    const scope=request.query.scope;
+    response.json(db.rankings(viewer.id,scope==="country" || scope==="weekly" || scope==="season"?scope:"global"));
+  });
+  router.get("/rankings/finish",requireAuth(),(request:AuthenticatedRequest,response)=>{
+    const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
+    response.json({finish:db.rankedFinish(viewer.id,String(request.query.matchId??"").slice(0,120))});
+  });
+  router.post("/rankings/claim",requireAuth(),updateLimit,(request:AuthenticatedRequest,response)=>{
+    const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
+    const coins=db.claimSeason(viewer.id);
+    response.json({coins,profile:db.getPlayerProfile(viewer.id)});
+  });
+
   router.get("/rewards/daily", requireAuth(), (request: AuthenticatedRequest, response: Response<DailyRewardResponse>) => {
     const profile = db.findProfileByProviderUserId(request.authUser!.uid) ?? profileForDecodedUser(db, request.authUser!);
     response.json(db.getDailyReward(profile.id));

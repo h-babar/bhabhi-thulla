@@ -53,6 +53,7 @@ export function PlayScreen() {
           <MaterialCommunityIcons name="arrow-top-right" size={25} color={colors.gold} />
         </Pressable>
         <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Offline tables</Text><Text style={styles.meta}>2–6 players</Text></View>
+        <Pressable style={[styles.mode,{flex:undefined,minHeight:52}]} accessibilityRole="button" onPress={()=>router.push("/rankings" as never)}><MaterialCommunityIcons name="trophy" size={24} color="#ffda89"/><View style={styles.grow}><Text style={styles.modeTitle}>Rankings</Text><Text style={styles.modeHint}>Weekly standings · Season prizes</Text></View><MaterialCommunityIcons name="chevron-right" size={20} color={colors.ivory}/></Pressable>
         <View style={styles.modeRow}>
           <ModeCard icon="lightning-bolt-outline" label="Quick Match" hint="Offline · 4 seats" onPress={() => setup({difficulty})} />
           <ModeCard icon="robot-outline" label="Bot Table" hint={`${players} seats · ${difficulty} bots`} onPress={() => setup({bots:"1",players:String(players),difficulty})} />

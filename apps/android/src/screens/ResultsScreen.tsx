@@ -1,3 +1,7 @@
+import { useNativeAuthStore } from "@/store/authStore";
+import { rankedFinish } from "@/services/api";
+import { rankTier, type RankedFinish } from "@getaway-cards/shared";
+import { matchHighlights } from "@/store/highlights";
 import { ClubArtwork } from "@/components/ui/ClubArtwork";
 import { EventMedal } from "@/components/events/EventUi";
 import { useMatchSetup } from "@/components/game/MatchSetup";
@@ -31,6 +35,16 @@ export function ResultsScreen() {
   const clearRoom = useNativeGameStore(store => store.clearRoom);
   const error = useNativeGameStore(store => store.error);
   const cardRef = useRef<View>(null);
+  const token=useNativeAuthStore(s=>s.authToken);
+  const [finish,setFinish]=useState<RankedFinish|null>(null);
+  useEffect(()=>{
+    let active=true;
+    setFinish(null);
+    if(token && state?.roomMode==="online_quick_match" && state.status==="game_over"){
+      void rankedFinish(state.matchId,token).then(({finish})=>{if(active)setFinish(finish);}).catch(()=>{});
+    }
+    return ()=>{active=false;};
+  },[token,state?.matchId,state?.roomMode,state?.status]);
   const [sharing, setSharing] = useState(false);
   const [rematchAccepted, setRematchAccepted] = useState(false);
   const placements = useMemo(() => {
@@ -47,6 +61,7 @@ export function ResultsScreen() {
   if (!state) return <AppScreen title="Result unavailable" back><Text style={styles.body}>This completed match is no longer available.</Text></AppScreen>;
   const self = state.players.find(player => player.isYou);
   const eventOutcome = eventProgress.lastOutcome?.matchId === state.matchId && eventProgress.lastOutcome.runId === eventProgress.run?.id ? eventProgress.lastOutcome : undefined;
+  const recap=matchHighlights.read(state);
   const prize = wallet?.receipt.matchId === state.matchId ? wallet.receipt : undefined;
   const won = eventOutcome ? eventOutcome.qualified : Boolean(self && self.id !== state.bhabhiId);
   const place = self ? placements.findIndex(p => p?.id === self.id)+1 : 0;
@@ -70,7 +85,7 @@ export function ResultsScreen() {
       <View style={[styles.summary, landscape && styles.summaryWide, compact && styles.summaryCompact]}>
         <ClubArtwork scene={won?"palace":"city"}/>
         <LinearGradient pointerEvents="none" colors={["#061B3100","#071E2EED"]} style={StyleSheet.absoluteFill} />
-        <ResultCelebration resultId={`${state.matchId}:${state.round}`} earnedAt={Math.max(state.lastTrick?.resolvedAt ?? 0, state.winCelebration?.endsAt ?? 0)} won={won && Boolean(self)} />
+        <ResultCelebration resultId={`${state.matchId}:${state.round}`} champion={first} streak={recap.streak} earnedAt={recap.earnedAt ?? state.lastTrick?.resolvedAt ?? state.updatedAt} won={won && Boolean(self)} />
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
           <EventMedal icon={won ? first ? "crown" : "trophy" : "cards-spade"} size={compact?50:75} earned={won}/>
           {!!place && <View style={{alignItems:"flex-end"}}>
@@ -80,6 +95,10 @@ export function ResultsScreen() {
         </View>
         <Text style={styles.kicker}>{eventOutcome ? won ? "GOAL ACHIEVED" : "YOUR NEXT RUN AWAITS" : self ? won ? first ? "TABLE WINNER" : "HAND CLEARED" : "THE COMEBACK STARTS HERE" : "THANKS FOR WATCHING"}</Text>
         <Text style={[styles.outcome, compact && styles.outcomeCompact]}>{eventOutcome ? won ? eventProgress.run?.status === "won" ? "Journey complete." : "You’re through." : "Another route?" : self ? won ? first ? "You won!" : "You escaped!" : "You’re Bhabhi" : "Final standings"}</Text>
+        {recap.streak>=2 && <View style={styles.streak}>
+          <MaterialCommunityIcons name="fire" size={20} color="#ffd677"/>
+          <Text style={{color:"#ffe39e",fontWeight:"900"}} numberOfLines={1} adjustsFontSizeToFit>{recap.streak} wins in a row{recap.streak>=10?" · Legend":recap.streak>=5?" · Unstoppable":recap.streak>=3?" · On fire":""}</Text>
+        </View>}
         {prize && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="circle-multiple" size={20} color={colors.goldBright}/><Text style={{color:colors.goldBright,fontWeight:"800",flex:1,fontSize:13}}>+{prize.total} coins{prize.daily || prize.weekly ? " · Base "+prize.base : ""}{prize.daily ? " · Daily +" + prize.daily : ""}{prize.weekly ? " · Weekly +" + prize.weekly : ""}</Text></View>}
         {!prize && !eventOutcome && <Text style={styles.body}>{self ? won ? "You cleared your hand." : "Ready for another hand?" : "The final standings are in."}</Text>}
         {eventOutcome ? <EventResultActions matchId={state.matchId} /> : <>
@@ -104,6 +123,22 @@ export function ResultsScreen() {
           <View style={styles.grow}><Text numberOfLines={1} style={[styles.player,index===0 && {color:"#FFEDBE",fontWeight:"900",fontSize:15}]}>{player.username}{player.isYou ? " · You" : ""}</Text>{!crowded && <Text style={styles.playerKind}>{player.isBot ? "BOT" : "PLAYER"}</Text>}</View>
           <View style={styles.placementStatus}>{index === 0 && player.id !== state.bhabhiId && <MaterialCommunityIcons name="star-four-points" size={15} color={colors.gold} />}<Text style={[styles.status,index===0 && {color:"#FFE49F"}, player.id === state.bhabhiId && styles.bhabhiText]}>{player.id === state.bhabhiId ? "BHABHI" : index === 0 ? "FIRST OUT" : "ESCAPED"}</Text></View>
         </View>)}</View>
+        {finish && finish.matchId===state.matchId && <Pressable accessibilityRole="button" onPress={()=>router.push("/rankings" as never)} style={[styles.streak,{marginTop:9,backgroundColor:"#102d3f"}]}>
+          <MaterialCommunityIcons name="shield-star" size={18} color={rankTier(finish.career).color}/>
+          <Text style={{color:rankTier(finish.career).color,fontWeight:"800"}}>{rankTier(finish.career).name} · {finish.career} pts</Text>
+          <Text style={{color:colors.ivory}}>{finish.delta>0?"+":""}{finish.delta} this match</Text>
+        </Pressable>}
+        {recap.tricks>0 && <View style={styles.highlights}>
+          <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:4}}>
+            <Text style={styles.kicker}>{recap.partial?"HIGHLIGHTS WHILE SEATED":"MATCH HIGHLIGHTS"}</Text>
+            <Text style={styles.numbers}>{recap.tricks} tricks · {recap.thullas} Thullas</Text>
+          </View>
+          {recap.highlights.map(item=><View key={item.title} style={styles.award}>
+            <MaterialCommunityIcons name={item.icon} size={17} color={item.icon==="fire"?"#ffad68":"#f3ce86"}/>
+            <Text style={{fontSize:11,color:"#ffe5ac",fontWeight:"800"}}>{item.title}</Text>
+            <Text style={{flex:1,textAlign:"right",fontSize:12,color:"#e2f7fa"}}>{item.detail}</Text>
+          </View>)}
+        </View>}
         <View style={[styles.captureFooter,compact && {marginTop:5}]}><Text style={styles.caption}>{state.settings.funMode.toUpperCase()} · {state.players.length} PLAYERS</Text><Text style={[styles.caption,{color:colors.gold}]}>♠   ♥   ♦   ♣</Text></View>
       </View>
     </View>
@@ -112,6 +147,10 @@ export function ResultsScreen() {
   </AppScreen>;
 }
 const styles = StyleSheet.create({
+  highlights:{marginTop:10,borderRadius:14,padding:12,gap:9,backgroundColor:"#061c30de",borderWidth:1,borderColor:"#345066"},
+  award:{flexDirection:"row",alignItems:"center",gap:6},
+  numbers:{fontSize:11,fontWeight:"700",color:"#91e3d2"},
+  streak:{alignSelf:"flex-start",flexDirection:"row",alignItems:"center",backgroundColor:"#562c19",borderRadius:14,paddingHorizontal:10,paddingVertical:5,gap:5},
   layout: { gap: 14 }, layoutWide: { flexDirection: "row", alignItems: "flex-start" }, grow: { flex: 1, minWidth: 0 },
   summary: { gap: 15,padding:19,borderRadius:20,overflow:"hidden",borderColor:"#9B865C",borderWidth:1,backgroundColor:"#102D3E" }, summaryWide: { flex: 0.8, maxWidth: 380 }, summaryCompact: { gap: 7,padding:13 },
   kicker: { color: colors.gold, fontSize: 9, letterSpacing: 1.8, fontWeight: "700" }, outcome: { color: colors.ivory, fontSize: 36, lineHeight: 41, fontWeight: "700", letterSpacing: -1 }, outcomeCompact: { fontSize: 27, lineHeight: 32 },

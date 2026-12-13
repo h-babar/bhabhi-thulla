@@ -1,3 +1,4 @@
+import {rankTier,rankedChange} from "@getaway-cards/shared";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -389,4 +390,51 @@ test("leaving and bot loss settle once, including after repeated snapshots",()=>
     assert.equal(db.tableReceipts(profile.id)[0]?.cost,25);
     assert.deepEqual(db.tableReceipts(undefined,"other"),[]);
   });
+});
+
+test("leaderboards rank online play once, isolate seasons and pay each prize once",()=>{
+  withDatabase(db=>{
+    const now=Date.UTC(2026,11,13);
+    const users=["Ada","Bea","Cal"].map(name=>db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name}));
+    for(const [index,user] of users.entries()) db.updatePlayerProfile(user.id,{country:index===1?"UK":"Pakistan"});
+    const [a,b,c]=users.map(u=>createPlayer({id:u.id,username:u.username,avatar:u.avatarId,profileId:u.id,accountType:"registered"}));
+    const table=createGameState("RANK01",a!,undefined,now);
+    table.players=[a!,b!,c!];
+    table.roomMode="online_quick_match";
+    table.escapeOrder=[a!.id,b!.id];
+    table.status="game_over";
+    table.championId=a!.id;
+    table.bhabhiId=c!.id;
+    table.updatedAt=now;
+    db.recordSnapshot(table);
+    db.recordSnapshot(table);
+    const board=db.rankings(a!.id,"global",now);
+    assert.deepEqual(board.entries.map(e=>e.points),[100,50,0]);
+    assert.equal(board.me?.place,1);
+    assert.equal(db.rankedFinish(a!.id,table.matchId)?.delta,100);
+    assert.equal(db.rankedFinish(b!.id,table.matchId)?.delta,50);
+    assert.equal(db.rankedFinish(a!.id,"missing"),null);
+    assert.equal(db.rankings(a!.id,"country",now).entries.length,2);
+    assert.equal(db.rankings(a!.id,"weekly",now+86400000*8).entries.length,0);
+    const jan=Date.UTC(2027,0,2);
+    assert.equal(db.rankings(a!.id,"season",jan).entries.length,0);
+    assert.equal(db.rankings(a!.id,"global",jan).prize,500);
+    const coins=db.getPlayerProfile(a!.id)!.coins;
+    assert.equal(db.claimSeason(a!.id,jan),500);
+    assert.equal(db.claimSeason(a!.id,jan),0);
+    assert.equal(db.getPlayerProfile(a!.id)!.coins,coins+500);
+    assert.equal(db.claimSeason(b!.id,jan),300);
+    assert.equal(db.claimSeason(c!.id,jan),0);
+    assert.ok(!JSON.stringify(board.entries).includes("@example.com"));
+    table.matchId="private";
+    table.roomMode="quick";
+    db.recordSnapshot(table);
+    assert.equal(db.rankings(a!.id,"global",jan).career,100);
+  });
+});
+test("league thresholds and bot penalties",()=>{
+  assert.deepEqual([0,499,500,1000,2000,3500,5000,7500].map(n=>rankTier(n).name),["Bronze","Bronze","Silver","Gold","Platinum","Diamond","Master","Thulla Legend"]);
+  assert.equal(rankedChange(1,false,true,true),-5);
+  assert.equal(rankedChange(4,true,true,true),-25);
+  assert.equal(rankedChange(2,false,false,false),50);
 });

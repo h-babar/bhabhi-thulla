@@ -141,7 +141,7 @@ export const TABLE_ATMOSPHERES: readonly TableAtmospherePreset[] = [
     id: category === "deco" ? `deco-${item.id}` : `simple-${item.id}`,
     name: category === "deco" ? DECO_NAMES[index]! : item.name,
     description: category === "deco" ? "An oval salon table with geometric inlay." : item.name + " felt with a tailored surround.",
-    caption: category === "deco" ? "Art Deco salon" : "Classic club", category, surfaceMode: "felt", tableThemeId: item.id, environment: `simple-${item.id}`, primary: item.primary, secondary: item.secondary, kind: "none", rail: { ...sanctumRail, accent: item.primary }, controlTheme: controls(item.background, item.secondary, "#E0EBE8", [item.background[0], item.background[2]], item.primary, item.background[1], item.background[2], item.id === "neon" ? "circuit" : item.id === "jungle" ? "natural" : "classic"), background: item.background })))
+    caption: category === "deco" ? "Art Deco salon" : "Classic club", category, surfaceMode: "felt", tableThemeId: item.id, environment: `simple-${item.id}`, primary: item.primary, secondary: item.secondary, kind: category==="deco" ? "glints" : item.id==="jungle" ? "leaves" : "lights", rail: { ...sanctumRail, accent: item.primary }, controlTheme: controls(item.background, item.secondary, "#E0EBE8", [item.background[0], item.background[2]], item.primary, item.background[1], item.background[2], item.id === "neon" ? "circuit" : item.id === "jungle" ? "natural" : "classic"), background: item.background })))
 ];
 
 export const DEFAULT_ATMOSPHERE: TableAtmosphereId = "bamboo";

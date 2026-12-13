@@ -1,3 +1,4 @@
+import { rankedChange, type RankingScope, type Rankings, type RankingEntry } from "@getaway-cards/shared";
 import type {
   AchievementDefinition,
   GameEvent,
@@ -173,11 +174,78 @@ export class GameDatabase {
       try {
         this.db.prepare("INSERT OR REPLACE INTO table_receipts(owner,matchId,roomCode,finished,summary,cost) VALUES(?,?,?,?,?,?)")
           .run(...key,state.roomCode,done ? state.updatedAt : 0,summary,(old?.cost ?? 0)+fee+(lost?20:0));
+        if(done && state.roomMode==="online_quick_match" && player.accountType==="registered" && player.profileId &&
+          state.players.filter(p=>!p.isBot || state.spectators.some(s=>s.replacedPlayerId===p.id)).length>=2){
+          const place=state.escapeOrder.indexOf(player.id)+1;
+          const covered=player.isBot || !player.connected || player.autoPlayEnabled || player.controlState==="temporary-bot";
+          if(place || lost){
+            const change=rankedChange(place,lost,!!covered,!!(fee || old?.cost));
+            this.db.prepare("INSERT OR IGNORE INTO ranked_games(match_id,user_id,played,delta,win) VALUES(?,?,?,?,?)")
+              .run(state.matchId,player.profileId,state.updatedAt,Math.max(-this.careerPoints(player.profileId),change),Number(!lost && !covered && place===1));
+          }
+        }
         const charge = fee + (lost ? 20 : 0);
         if (player.profileId && charge) this.db.prepare("UPDATE users SET coins=MAX(0,coins-?) WHERE id=?").run(charge,player.profileId);
         this.db.exec("COMMIT");
       } catch(error) { this.db.exec("ROLLBACK"); throw error; }
     }
+  }
+
+  private careerPoints(user:string){
+    return Number(this.db.prepare("SELECT COALESCE(SUM(delta),0) AS n FROM ranked_games WHERE user_id=?").get(user)?.n??0);
+  }
+
+  private seasonPrize(user:string,month:number){
+    const date=new Date(month);
+    const start=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()-1,1);
+    if(this.db.prepare("SELECT 1 FROM season_claims WHERE user_id=? AND season=?").get(user,start)) return {start,amount:0};
+    const podium=this.db.prepare(`SELECT user_id FROM ranked_games WHERE played>=? AND played<?
+      GROUP BY user_id HAVING SUM(delta)>0 ORDER BY SUM(delta) DESC,SUM(win) DESC,MAX(played),user_id LIMIT 3`).all(start,month);
+    return {start,amount:[500,300,150][podium.findIndex(p=>p.user_id===user)]??0};
+  }
+
+  claimSeason(user:string,now=Date.now()){
+    const date=new Date(now);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const {start,amount}=this.seasonPrize(user,Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1));
+      if(amount){
+        this.db.prepare("INSERT INTO season_claims(season,user_id,coins) VALUES (?,?,?)").run(start,user,amount);
+        this.db.prepare("UPDATE users SET coins=coins+? WHERE id=?").run(amount,user);
+      }
+      this.db.exec("COMMIT");
+      return amount;
+    }catch(error){this.db.exec("ROLLBACK");throw error;}
+  }
+
+  rankedFinish(user:string,matchId:string) {
+    const row=this.db.prepare("SELECT delta FROM ranked_games WHERE user_id=? AND match_id=?").get(user,matchId);
+    return row ? {matchId,delta:Number(row.delta),career:this.careerPoints(user)} : null;
+  }
+
+  rankings(user:string,scope:RankingScope,now=Date.now()):Rankings {
+    const date=new Date(now);
+    const month=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1);
+    const monday=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()-(date.getUTCDay()+6)%7);
+    const start=scope==="season"?month:scope==="weekly"?monday:0;
+    const country=String(this.db.prepare("SELECT country FROM users WHERE id=?").get(user)?.country??"").trim();
+    const rows=this.db.prepare(`WITH scores AS (
+      SELECT user_id, SUM(delta) points, SUM(win) wins, COUNT(*) games, MAX(played) last
+      FROM ranked_games WHERE played>=? GROUP BY user_id
+    ), board AS (
+      SELECT u.username,s.*,ROW_NUMBER() OVER(ORDER BY points DESC,wins DESC,last,user_id) place
+      FROM scores s JOIN users u ON u.id=s.user_id
+      WHERE ?=0 OR (?<>'' AND lower(trim(u.country))=lower(?))
+    )
+    SELECT username,place,games,wins,points,user_id=? mine,
+      (SELECT SUM(delta) FROM ranked_games r WHERE r.user_id=b.user_id) career
+    FROM board b WHERE (place<=50 OR user_id=?) AND NOT EXISTS (
+      SELECT 1 FROM player_blocks WHERE (blocker_user_id=? AND blocked_user_id=b.user_id)
+        OR (blocked_user_id=? AND blocker_user_id=b.user_id))
+    ORDER BY place`).all(start,Number(scope==="country"),country,country,user,user,user,user);
+    const entries=rows.map(row=>({...row,mine:!!row.mine})) as unknown as RankingEntry[];
+    return {scope,entries:entries.filter(e=>e.place<=50),me:entries.find(e=>e.mine),
+      career:this.careerPoints(user),country,season:date.toISOString().slice(0,7),prize:this.seasonPrize(user,month).amount};
   }
 
   recordSnapshot(state: GameState): void {
@@ -1103,6 +1171,17 @@ export class GameDatabase {
       CREATE INDEX IF NOT EXISTS idx_round_summaries_at
         ON round_summaries (at DESC);
 
+      CREATE TABLE IF NOT EXISTS ranked_games (
+        match_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        played INTEGER NOT NULL,delta INTEGER NOT NULL,win INTEGER NOT NULL,
+        PRIMARY KEY(match_id,user_id)
+      );
+      CREATE INDEX IF NOT EXISTS ranked_by_player ON ranked_games(user_id,played);
+      CREATE INDEX IF NOT EXISTS ranked_by_time ON ranked_games(played);
+      CREATE TABLE IF NOT EXISTS season_claims (
+        season INTEGER NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        coins INTEGER NOT NULL,PRIMARY KEY(season,user_id)
+      );
       CREATE TABLE IF NOT EXISTS table_receipts (
         owner TEXT, matchId TEXT, roomCode TEXT, finished INTEGER DEFAULT 0,
         summary TEXT DEFAULT '', cost INTEGER DEFAULT 0, PRIMARY KEY(owner,matchId)

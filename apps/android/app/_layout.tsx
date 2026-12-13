@@ -1,3 +1,4 @@
+import { observeHighlights } from "@/store/highlights";
 import "react-native-gesture-handler";
 import "react-native-reanimated";
 
@@ -23,6 +24,7 @@ void NativeSplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   useNotificationRouting();
   useEffect(observeOfflineRewards, []);
+  useEffect(observeHighlights, []);
   const onRootLayout = useCallback((_event: LayoutChangeEvent) => {
     void NativeSplashScreen.hideAsync();
   }, []);
@@ -54,6 +56,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
           <Stack.Screen name="lobby" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="rankings" />
           <Stack.Screen name="edit-profile" />
           <Stack.Screen name="rules" />
           <Stack.Screen name="join/[code]" />

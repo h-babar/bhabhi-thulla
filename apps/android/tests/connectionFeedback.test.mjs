@@ -509,3 +509,30 @@ test("rejoining after a restart sends the exact room code before reclaiming",asy
   assert.deepEqual(app.emissions.map(e=>e.event),["room:join","room:reclaimSeat"]);
   assert.ok(app.emissions.every(e=>e.payload.roomCode===app.snapshot.roomCode));
 });
+
+test("rapid taps send one play and late failures cannot replace the next turn",async()=>{
+  let pending;
+  const app=loadStore({respond:r=>{pending=r;}});
+  const snapshot={...room(),turnId:"one",updatedAt:10};
+  seat(app,snapshot);
+  app.socket.connected=true;
+  app.store.setState({connectionState:"connected",hand:[{id:"ace"},{id:"king"}]});
+  const play=app.store.getState().playCard("ace");
+  assert.equal(await app.store.getState().playCard("king"),false);
+  assert.equal(app.emissions.length,1);
+  const newer={...snapshot,turnId:"two",updatedAt:20,players:[{...snapshot.players[0],hand:[{id:"king"}]}]};
+  app.socket.server("room:state",newer);
+  app.socket.server("room:state",snapshot);
+  pending.acknowledge({ok:false,error:"Expired move"});
+  await play;
+  assert.equal(app.store.getState().roomState.turnId,"two");
+  assert.equal(app.store.getState().hand.length,1);
+  assert.equal(app.store.getState().error,undefined);
+});
+test("disconnected taps never queue a card for the next socket",async()=>{
+  const app=loadStore();
+  seat(app);
+  app.store.setState({connectionState:"reconnecting",hand:[{id:"ace"}]});
+  assert.equal(await app.store.getState().playCard("ace"),false);
+  assert.equal(app.emissions.length,0);
+});

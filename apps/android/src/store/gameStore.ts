@@ -61,6 +61,7 @@ interface NativeGameStore {
   connectionState: NativeConnectionState;
   connectionMessage?: string;
   connectionNoticeDismissed: boolean;
+  lastMoveLatencyMs?:number;
   error?: string;
   notice?: string;
   roomState: PublicGameState | null;
@@ -121,7 +122,14 @@ let offlineSettings: Partial<GameSettings> = {};
 let offlineTurnTimer: ReturnType<typeof setTimeout> | undefined;
 let lastOfflineThullaId: string | undefined;
 let onlineRoomGeneration = 0;
+let pendingPlay: {key:string} | undefined;
+
+function sameHand(a:Card[],b:Card[]) {
+  return a.length===b.length && a.every((card,i)=>card.id===b[i]?.id);
+}
+
 let onlineRecoveryRequest = 0;
+let recoveringRequest:number|undefined;
 
 export function getNativeSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
   if (socket) return socket;
@@ -180,6 +188,8 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
     if (retiredRoom === roomState.roomCode && !roomState.players.some(p => p.isYou)) return;
     const previous = useNativeGameStore.getState();
     if (previous.localMatch) return;
+    const old=previous.roomState;
+    if(old?.matchId===roomState.matchId && old?.roomCode===roomState.roomCode && old.updatedAt>roomState.updatedAt) return;
     if (previous.activeRoomCode !== roomState.roomCode || previous.roomState?.matchId !== roomState.matchId) onlineRoomGeneration++;
     const self = roomState.players.find((candidate) => candidate.isYou);
     const trick = roomState.lastTrick;
@@ -198,6 +208,8 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
     if (previous.activeRoomCode !== roomState.roomCode) void rememberRoom(roomState.roomCode);
     useNativeGameStore.setState({
       ...(impact ? { lastThulla: impact } : {}),
+      ...(self?.hand && !sameHand(previous.hand,self.hand) ? {hand:self.hand} : {}),
+      ...(prior?.turnId!==roomState.turnId || prior?.matchId!==roomState.matchId ? {selectedCardId:undefined} : {}),
       roomState,
       lastCompletedState: roomState.status === "game_over" ? roomState : useNativeGameStore.getState().lastCompletedState,
       playerId: self?.id ?? useNativeGameStore.getState().playerId,
@@ -221,6 +233,9 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
     else updateRealtimeConnection("connected");
   });
   client.on("disconnect", (reason) => {
+    pendingPlay=undefined;
+    onlineRecoveryRequest++;
+    recoveringRequest=undefined;
     const state = useNativeGameStore.getState();
     if (state.localMatch || state.connectionState === "offline") return;
     updateRealtimeConnection(reason === "io server disconnect" ? "error" : "reconnecting");
@@ -242,7 +257,7 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
   client.on("privateHand", ({ hand, playerId }) => {
     const state = useNativeGameStore.getState();
     if (state.localMatch || state.awaySeat) return;
-    if (!state.playerId || state.playerId === playerId) useNativeGameStore.setState({ hand, playerId });
+    if (!state.playerId || (state.playerId === playerId && !sameHand(state.hand,hand))) useNativeGameStore.setState({ hand, playerId });
   });
   client.on("chat:message", (message) => { if (!useNativeGameStore.getState().awaySeat) appendChat(message); });
   client.on("reaction:message", (reaction) => { if (!useNativeGameStore.getState().awaySeat) appendReaction(reaction); });
@@ -386,13 +401,32 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
       if (ok) set({ selectedCardId: undefined });
       return ok;
     }
-    const ok = await roomBasic("playCard", {
-      roomCode: state.roomState.roomCode,
-      cardId,
-      turnId: state.roomState.turnId
-    });
-    if (ok) set({ selectedCardId: undefined });
-    return ok;
+    const {roomCode,matchId,turnId}=state.roomState;
+    if(state.connectionState!=="connected" || !getNativeSocket().connected) return false;
+    const key=JSON.stringify([roomCode,matchId,turnId]);
+    if(pendingPlay?.key===key) return false;
+    const request={key};
+    pendingPlay=request;
+    const submitted=Date.now();
+    const current=()=>{
+      const live=get();
+      return pendingPlay===request && !live.localMatch && live.roomState?.matchId===matchId &&
+        live.roomState?.roomCode===roomCode && live.roomState?.turnId===turnId;
+    };
+    try {
+      const response=await ackEmit("playCard",{roomCode,cardId,turnId}) as BasicResponse;
+      if(response.ok && pendingPlay===request && get().roomState?.matchId===matchId) {
+        set({lastMoveLatencyMs:Math.max(1,Date.now()-submitted)});
+      }
+      if(current()) {
+        if(response.ok) set({selectedCardId:undefined,error:undefined});
+        else set({error:response.error ?? "Could not play that card. Try again."});
+      }
+      return response.ok;
+    } catch {
+      if(current()) set({error:"Could not play that card. Try again."});
+      return false;
+    } finally {if(pendingPlay===request) pendingPlay=undefined;}
   },
   sortHand: () => {
     const suitOrder = { spades: 0, hearts: 1, diamonds: 2, clubs: 3 } as const;
@@ -886,7 +920,9 @@ export function applyJoinResponse(response: RoomJoinResponse): boolean {
   void rememberRoom(response.roomCode);
   useNativeGameStore.setState({
     roomState: response.state,
-    hand: response.state.players.find(p => p.isYou)?.hand ?? useNativeGameStore.getState().hand,
+    selectedCardId:undefined,
+    lastMoveLatencyMs:undefined,
+    hand: response.state.players.find(p => p.isYou)?.hand ?? (useNativeGameStore.getState().roomState?.matchId===response.state.matchId ? useNativeGameStore.getState().hand : []),
     awaySeat: undefined,
     lastCompletedState: null,
     playerId: response.playerId,
@@ -913,6 +949,7 @@ async function reconnectToRoom(roomCode?: string, reportError = false): Promise<
   if (reportError) useNativeGameStore.setState({ error: undefined });
   const away = useNativeGameStore.getState().awaySeat;
   if (away) return reconnectAway(away);
+  recoveringRequest=request;
   if (roomCode) updateRealtimeConnection("reconnecting");
   else useNativeGameStore.setState({ connectionState: "connecting", error: undefined });
   try {
@@ -931,6 +968,8 @@ async function reconnectToRoom(roomCode?: string, reportError = false): Promise<
     if (!isCurrent()) return false;
     updateRealtimeConnection("reconnecting");
     if (reportError) useNativeGameStore.setState({ error: "Your table could not be recovered. Try again." });
+  } finally {
+    if(recoveringRequest===request) recoveringRequest=undefined;
   }
   return false;
 }
@@ -1097,4 +1136,17 @@ export async function returnToTable(code:string) {
     return applyJoinResponse(joined);
   } catch(error){return failOnlineJoin(error);}
   finally {returning=false;}
+}
+
+
+// Retry the seat lookup only while the same match is still interrupted.
+let seatRetry=false;
+export async function retryTable(matchId:string){
+  const state=useNativeGameStore.getState();
+  if(seatRetry || recoveringRequest!==undefined || state.localMatch || state.awaySeat || state.roomState?.matchId!==matchId ||
+    state.roomState.status==="game_over" || state.connectionState==="connected") return;
+  if(!getNativeSocket().connected){connectSocket();return;}
+  seatRetry=true;
+  try {await reconnectToRoom(state.activeRoomCode,true);}
+  finally {seatRetry=false;}
 }

@@ -39,6 +39,11 @@ export function ProfileScreen() {
         {profile ? <><EventProgressBar value={Math.min(needed,currentXP)} total={needed}/><Text style={styles.handle}>{currentXP} / {needed} XP · Level {level+1}</Text></> :
         <Text style={{color:colors.goldBright,fontWeight:"700",fontSize:11}}>+{wallet?.coins??0} offline coins</Text>}
       </View></View><View style={styles.coins}><MaterialCommunityIcons name="circle-multiple" size={21} color={colors.goldBright} /><Text style={styles.coinText}>{coins}</Text></View><MaterialCommunityIcons name="chevron-right" size={22} color={colors.ivoryMuted} /></Pressable>
+    <Pressable accessibilityRole="button" onPress={()=>router.push("/rankings" as never)} style={{backgroundColor:"#202f47",padding:15,borderRadius:16,borderWidth:1,borderColor:"#937c52",flexDirection:"row",alignItems:"center",gap:12}}>
+      <MaterialCommunityIcons name="shield-star" size={26} color={colors.gold}/>
+      <View style={styles.grow}><Text style={styles.rank}>COMPETITIVE RANKINGS</Text><Text style={{fontSize:13,color:colors.ivory,fontWeight:"700",marginTop:3}}>Career tiers · Weekly and country standings</Text></View>
+      <MaterialCommunityIcons name="chevron-right" size={18} color={colors.gold}/>
+    </Pressable>
     <Pressable accessibilityRole="button" onPress={()=>router.push("/(tabs)/events")} style={{backgroundColor:"#10383E",paddingHorizontal:15,paddingVertical:12,borderRadius:15,flexDirection:"row",alignItems:"center",gap:10,borderColor:"#346062",borderWidth:1}}>
       <MaterialCommunityIcons name="trophy" size={24} color={colors.gold}/>
       <View style={styles.grow}><Text style={styles.rank}>OFFLINE WINS</Text><Text style={{fontSize:13,color:colors.ivory,fontWeight:"700",marginTop:3}}>Today {wins.dailyWins}   ·   This week {wins.weeklyWins}</Text></View>

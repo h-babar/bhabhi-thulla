@@ -50,7 +50,7 @@ function component(file, { clock = {}, systemReducedMotion = false, viewport = {
         listeners.add(callback); return { remove: () => listeners.delete(callback) };
       } },
       StyleSheet: { create: value => value, absoluteFill: {} }, Easing: { sin: value => value, linear: value => value, inOut: value => value },
-      Animated: { View: "AnimatedView", Value: class { setValue() {} stopAnimation() {} interpolate(value) { return value; } },
+      Animated: { View: "AnimatedView", Value: class { setValue() {} stopAnimation() {} interpolate(value) { return {...value,interpolate:next=>next}; } },
         timing: (_value, options) => { stats.interaction.push(options.isInteraction); stats.timings.push(options); return { start() {} }; },
         loop: () => ({ start: () => { stats.starts++; }, stop: () => { stats.stops++; } }) }
     },
@@ -320,4 +320,17 @@ test("the Thulla overlay waits for landing, then uses a single nonblocking nativ
   assert.equal(screen.stats.timings[0].duration,2560);
   screen.unmount();
   assert.equal(timers.size,0);
+});
+
+test("Classic lighting and Art Deco inlay stop when switching quality",()=>{
+  for (const id of ["simple-casino","deco-casino","bamboo","rooftop"]){
+    const room=component("ArenaEnvironment");
+    const tree=room.render({id,quality:"high"});
+    assert.equal(room.stats.starts,1);
+    const pattern=id==="simple-casino"?"edge-bloom":id==="bamboo"?"bamboo-sprig":id==="deco-casino"?"deco-inlay":"arena-rain-0";
+    assert.ok(nodes(tree).some(n=>n.props.testID===pattern),pattern);
+    assert.equal(room.render({id,quality:"off"}),null);
+    assert.equal(room.stats.stops,1);
+    room.unmount();
+  }
 });
