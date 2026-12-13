@@ -1,3 +1,4 @@
+import {Groups} from "@/components/Groups";
 import { ClubArtwork } from "@/components/ui/ClubArtwork";
 import { LinearGradient } from "expo-linear-gradient";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -17,9 +18,21 @@ export function SocialScreen() {
   const { fromMatch } = useLocalSearchParams<{ fromMatch?: string }>();
   const [filter,setFilter]=useState<"All"|"Online"|"Recent">("All");
   const [query, setQuery] = useState("");
+  const [joining,waitForTable]=useState(false);
+  const viewer=useNativeAuthStore(s=>s.profile?.id);
   const token = useNativeAuthStore((state) => state.authToken);
   const activeTable = useNativeGameStore((state) => state.roomState);
   const { snapshot, results, loading, error, authenticate, search, sendRequest, accept, decline, removeFriend, blockPlayer, invite, join, acceptInvite, declineInvite } = useFriendsStore();
+  useEffect(()=>{
+    if(!joining)return;
+    if(error){waitForTable(false);return;}
+    if(activeTable && (activeTable.status==="lobby" || activeTable.status==="playing")){
+      waitForTable(false);
+      router.push(activeTable.status==="lobby"?"/lobby":"/match");
+    }
+    const timer=setTimeout(()=>waitForTable(false),12000);
+    return ()=>clearTimeout(timer);
+  },[joining,error,activeTable,router]);
   useEffect(() => { authenticate(token); }, [authenticate, token]);
   const canReturnToTable = fromMatch === "1" && Boolean(activeTable && activeTable.status !== "game_over");
   const returnButton = canReturnToTable ? <Pressable accessibilityLabel="Return to table" onPress={() => router.replace("/match")} style={styles.returnTable}><MaterialCommunityIcons name="cards-playing-outline" size={19} color={colors.ink} /><Text style={styles.returnTableText}>TABLE</Text></Pressable> : undefined;
@@ -37,13 +50,14 @@ export function SocialScreen() {
         <Text style={styles.heroNote}>{snapshot.friends.length} friends  /  {snapshot.incomingRequests.length} requests</Text>
       </View>
     </View>
-    {snapshot.gameInvites.filter((invite) => invite.status === "pending").map((invite) => <View key={invite.id} style={[styles.inviteCard, glassPanel]}><MaterialCommunityIcons name="cards-playing-outline" size={26} color={colors.goldBright} /><View style={styles.grow}><Text style={styles.name}>{invite.sender.displayName} invited you</Text><Text style={styles.muted}>Join their private table</Text></View><Small icon="check" onPress={() => acceptInvite(invite.id)} /><Small icon="close" danger onPress={() => declineInvite(invite.id)} /></View>)}
+    <Groups/>
+    {snapshot.gameInvites.filter((invite) => invite.status === "pending" && invite.recipient.id===viewer).map((invite) => <View key={invite.id} style={[styles.inviteCard, glassPanel]}><MaterialCommunityIcons name="cards-playing-outline" size={26} color={colors.goldBright} /><View style={styles.grow}><Text style={styles.name}>{invite.sender.displayName} invited you</Text><Text style={styles.muted}>Join their private table</Text></View><Small icon="check" onPress={() => {waitForTable(true);acceptInvite(invite.id);}} /><Small icon="close" danger onPress={() => declineInvite(invite.id)} /></View>)}
     <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}>FIND PLAYERS</Text><View style={styles.searchRow}><TextInput onChangeText={(value) => { setQuery(value); search(value); }} autoCapitalize="none" autoCorrect={false} placeholder="Search by username" placeholderTextColor="#B6D9DD" style={styles.input} value={query} /><MaterialCommunityIcons name="magnify" size={22} color={colors.emerald} /></View>{results.map((player) => <Person key={player.id} profile={player} action={player.relationship === "friends" ? "FRIEND" : player.relationship === "request_sent" ? "SENT" : "ADD"} onPress={() => sendRequest(player.id)} />)}</View>
     {snapshot.incomingRequests.length > 0 && <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}>REQUESTS</Text>{snapshot.incomingRequests.map((request) => <View key={request.id} style={styles.person}><PlayerAvatar name={request.profile.displayName} url={request.profile.avatarUrl} size={44} /><View style={styles.grow}><Text style={styles.name}>{request.profile.displayName}</Text><Text style={styles.muted}>@{request.profile.username}</Text></View><Small icon="check" onPress={() => accept(request.id)} /><Small icon="close" danger onPress={() => decline(request.id)} /></View>)}</View>}
     <View style={styles.tabs}>{(["All","Online","Recent"] as const).map(item=><Pressable accessibilityRole="tab" accessibilityState={{selected:item===filter}} key={item} onPress={()=>setFilter(item)} style={[styles.tab,item===filter && styles.chosen]}><Text style={[styles.tabText,item===filter && {color:"#18271f"}]}>{item}</Text></Pressable>)}</View>
-    {filter!=="Recent" && <View style={[styles.panel, glassPanel]}><View style={styles.sectionHead}><Text style={styles.kicker}>YOUR FRIENDS</Text><Text style={styles.count}>{friends.length}</Text></View>{friends.length ? friends.map((friend) => <Person key={friend.id} profile={friend} action={friend.presence.joinable ? "JOIN" : friend.presence.status === "offline" ? "OFFLINE" : "INVITE"} onPress={() => friend.presence.joinable ? join(friend.id) : invite(friend.id)} onLongPress={() => Alert.alert(friend.displayName, "Manage this player", [{ text: "Cancel", style: "cancel" }, { text: "Remove friend", onPress: () => removeFriend(friend.id) }, { text: "Block", style: "destructive", onPress: () => blockPlayer(friend.id) }])} />) : <Text style={styles.empty}>{filter==="Online"?"No friends online right now. Check Recent to find past opponents.":"Search for a player above to add your first friend."}</Text>}</View>}
+    {filter!=="Recent" && <View style={[styles.panel, glassPanel]}><View style={styles.sectionHead}><Text style={styles.kicker}>YOUR FRIENDS</Text><Text style={styles.count}>{friends.length}</Text></View>{friends.length ? friends.map((friend) => <Person key={friend.id} profile={friend} action={friend.presence.joinable ? "JOIN" : friend.presence.status === "offline" ? "OFFLINE" : "INVITE"} onPress={() => {waitForTable(true);friend.presence.joinable ? join(friend.id) : invite(friend.id);}} onLongPress={() => Alert.alert(friend.displayName, "Manage this player", [{ text: "Cancel", style: "cancel" }, { text: "Remove friend", onPress: () => removeFriend(friend.id) }, { text: "Block", style: "destructive", onPress: () => blockPlayer(friend.id) }])} />) : <Text style={styles.empty}>{filter==="Online"?"No friends online right now. Check Recent to find past opponents.":"Search for a player above to add your first friend."}</Text>}</View>}
     {filter==="Recent" && !snapshot.recentPlayers.length && <Text style={styles.empty}>Players you meet at online tables will appear here.</Text>}
-    {filter==="Recent" && snapshot.recentPlayers.length > 0 && <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}>RECENTLY PLAYED WITH</Text>{snapshot.recentPlayers.map((recent) => recent.profile ? <Person key={recent.id} profile={recent.profile} action={recent.profile.relationship === "friends" ? "INVITE" : recent.profile.relationship === "request_sent" ? "SENT" : "ADD"} onPress={() => recent.profile!.relationship === "friends" ? invite(recent.profile!.id) : sendRequest(recent.profile!.id)} /> : <View key={recent.id} style={styles.person}><PlayerAvatar name={recent.displayName} size={44} /><View style={styles.grow}><Text style={styles.name}>{recent.displayName}</Text><Text style={styles.muted}>{recent.gameMode} · {new Date(recent.playedAt).toLocaleDateString()}</Text></View></View>)}</View>}
+    {filter==="Recent" && snapshot.recentPlayers.length > 0 && <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}>RECENTLY PLAYED WITH</Text>{snapshot.recentPlayers.map((recent) => recent.profile ? <Person key={recent.id} profile={recent.profile} action={recent.profile.relationship === "friends" ? "INVITE" : recent.profile.relationship === "request_sent" ? "SENT" : "ADD"} onPress={() => recent.profile!.relationship === "friends" ? (waitForTable(true),invite(recent.profile!.id)) : sendRequest(recent.profile!.id)} /> : <View key={recent.id} style={styles.person}><PlayerAvatar name={recent.displayName} size={44} /><View style={styles.grow}><Text style={styles.name}>{recent.displayName}</Text><Text style={styles.muted}>{recent.gameMode} · {new Date(recent.playedAt).toLocaleDateString()}</Text></View></View>)}</View>}
     {loading && <Text style={styles.muted}>Updating player network...</Text>}{error && <Text style={styles.error}>{error}</Text>}
   </AppScreen>;
 }

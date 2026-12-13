@@ -1,3 +1,4 @@
+import {LanguagePicker} from "@/store/language";
 import { useVoiceOptions } from "@/store/voiceOptions";
 import { DEFAULT_PLAYER_AUDIO_PREFERENCES, type PlayerPreferences } from "@getaway-cards/shared";
 import { useRouter } from "expo-router";
@@ -51,6 +52,7 @@ export function SettingsScreen() {
     router.back();
   };
   return <AppScreen title="Settings" eyebrow="GAME PREFERENCES" back>
+    <LanguagePicker/>
     <View style={styles.tabs}>{(["table", "audio", "preferences"] as const).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: section === item }} onPress={() => setSection(item)} style={[styles.tab, section === item && styles.tabActive]}><Text style={[styles.tabText, section === item && styles.tabTextActive]}>{item === "table" ? "Appearance" : item === "audio" ? "Sound & voice" : "Preferences"}</Text></Pressable>)}</View>
     {section === "table" && <AppearanceSelector />}
     {section === "audio" && <View style={[styles.panel, glassPanel]}><Text style={styles.section}>AUDIO & FEEDBACK</Text><Toggle label="Master sound" value={prefs.soundEnabled} onChange={(value) => patch({ soundEnabled: value })} /><VolumeControl label="Master volume" value={prefs.masterVolume} onChange={(value) => patch({ masterVolume: value })} /><Toggle label="Dynamic music" value={prefs.musicEnabled} onChange={(value) => patch({ musicEnabled: value })} /><VolumeControl label="Music volume" value={prefs.musicVolume} onChange={(value) => patch({ musicVolume: value })} /><Toggle label="Gameplay sounds" value={prefs.gameplaySoundsEnabled} onChange={(value) => patch({ gameplaySoundsEnabled: value })} /><VolumeControl label="Gameplay volume" value={prefs.gameplaySoundsVolume} onChange={(value) => patch({ gameplaySoundsVolume: value })} /><Toggle label="UI sounds" value={prefs.uiSoundsEnabled} onChange={(value) => patch({ uiSoundsEnabled: value })} /><Toggle label="Voice chat" value={prefs.voiceEnabled} onChange={(value) => patch({ voiceEnabled: value })} /><Toggle label="Mute other players" value={voice.muteOthers} onChange={muteOthers=>useVoiceOptions.setState({muteOthers})}/><VolumeControl label="Voice volume" value={prefs.voiceVolume} onChange={(value) => patch({ voiceVolume: value })} />

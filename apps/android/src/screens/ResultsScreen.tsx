@@ -1,3 +1,4 @@
+import {useT} from "@/store/language";
 import { useNativeAuthStore } from "@/store/authStore";
 import { rankedFinish } from "@/services/api";
 import { rankTier, type RankedFinish } from "@getaway-cards/shared";
@@ -23,6 +24,7 @@ import { useOnlineMatchStore } from "@/store/onlineMatchStore";
 import { colors } from "@/theme/tokens";
 
 export function ResultsScreen() {
+  const t=useT();
   const wallet = useOfflineWallet();
   const setup = useMatchSetup();
   const router = useRouter();
@@ -103,7 +105,7 @@ export function ResultsScreen() {
         {!prize && !eventOutcome && <Text style={styles.body}>{self ? won ? "You cleared your hand." : "Ready for another hand?" : "The final standings are in."}</Text>}
         {eventOutcome ? <EventResultActions matchId={state.matchId} /> : <>
         {(state.rematch || rematchAccepted) && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="account-check-outline" size={17} color={colors.emerald} /><Text style={styles.rematchStatusText}>{acceptedCount} of {requiredCount} players accepted{state.roomMode === "online_quick_match" ? " · Open seats will search for players" : ""}</Text></View>}
-        {self && <Pressable accessibilityRole="button" disabled={rematchAccepted || acceptedBySelf} onPress={() => state.roomCode==="OFFLINE" ? setup.ask(replay) : void replay()} style={({ pressed }) => [styles.rematch, (rematchAccepted || acceptedBySelf) && styles.disabled, pressed && styles.pressed]}><MaterialCommunityIcons name={rematchAccepted || acceptedBySelf ? "check" : "refresh"} size={19} color={colors.ink} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "Rematch accepted" : "Play again"}</Text></Pressable>}
+        {self && <Pressable accessibilityRole="button" disabled={rematchAccepted || acceptedBySelf} onPress={() => state.roomCode==="OFFLINE" ? setup.ask(replay) : void replay()} style={({ pressed }) => [styles.rematch, (rematchAccepted || acceptedBySelf) && styles.disabled, pressed && styles.pressed]}><MaterialCommunityIcons name={rematchAccepted || acceptedBySelf ? "check" : "refresh"} size={19} color={colors.ink} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "Rematch accepted" : t("Play again")}</Text></Pressable>}
         <View style={styles.actions}><Pressable accessibilityRole="button" disabled={sharing} onPress={() => void share()} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.gold} /><Text style={styles.secondaryText}>{sharing ? "Preparing…" : "Share result"}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { clearRoom(); router.replace("/(tabs)"); }} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="home-outline" size={17} color={colors.ivoryMuted} /><Text style={styles.secondaryText}>Home</Text></Pressable></View>
         </>}
       </View>

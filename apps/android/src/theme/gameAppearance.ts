@@ -1,3 +1,4 @@
+import {royalCatalog} from "@getaway-cards/shared";
 export type TableEffectsQuality = "off" | "low" | "high";
 export { TABLE_ATMOSPHERES, DEFAULT_ATMOSPHERE, getTableAtmosphere, normalizeAtmosphereId } from "./tableAtmosphere";
 export type { TableAtmosphereId, TableAtmospherePreset } from "./tableAtmosphere";
@@ -270,7 +271,8 @@ export const MOBILE_CARD_BACK_THEMES: MobileCardBackTheme[] = [
 
 export const getTableTheme = (id?: string) => MOBILE_TABLE_THEMES.find((theme) => theme.id === id) ?? MOBILE_TABLE_THEMES[0]!;
 export const getCardTheme = (id?: string) => MOBILE_CARD_THEMES.find((theme) => theme.id === id) ?? MOBILE_CARD_THEMES[0]!;
-export const getCardBackTheme = (id?: string) => MOBILE_CARD_BACK_THEMES.find((theme) => theme.id === id) ?? MOBILE_CARD_BACK_THEMES[0]!;
+const collectorBacks:MobileCardBackTheme[]=royalCatalog.filter(i=>i.kind==="back").map(i=>({id:i.id,name:i.name,face:[i.base,"#191435","#080e1e"],edge:i.color,inner:i.color+"66",mark:i.color,pattern:i.base}));
+export const getCardBackTheme = (id?: string) => collectorBacks.find(t=>t.id===id) ?? MOBILE_CARD_BACK_THEMES.find((theme) => theme.id === id) ?? MOBILE_CARD_BACK_THEMES[0]!;
 
 export function cardThemeForServer(id: string): string {
   if (["classic", "royal", "midnight", "minimal"].includes(id)) return id;

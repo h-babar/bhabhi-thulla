@@ -1,3 +1,4 @@
+import {useT} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Tabs, useRouter } from "expo-router";
@@ -9,6 +10,7 @@ import { colors } from "@/theme/tokens";
 const icons: Record<string, ComponentProps<typeof MaterialCommunityIcons>["name"]> = { index: "home-variant", play: "cards-playing", social: "account-group", events: "trophy", profile: "account-circle" };
 const accents: Record<string, string> = { index: "#A6F5DD", play: "#BCE4FF", social: "#B7E9EF", events: "#FFE09C", profile: "#D1DBFF" };
 export default function TabsLayout() {
+  const t=useT();
   const { width, height } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -21,12 +23,12 @@ export default function TabsLayout() {
     <View style={landscape ? styles.links : styles.bottomLinks}>{props.state.routes.map((route, index) => {
       const active = props.state.index === index;
       const title = props.descriptors[route.key]?.options.title ?? route.name;
-      return <Pressable key={route.key} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={String(title)} onPress={() => { const event = props.navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true }); if (!active && !event.defaultPrevented) props.navigation.navigate(route.name, route.params); }} style={({ pressed }) => [styles.item, compact && styles.itemCompact, !landscape && styles.bottomItem, active && styles.active, pressed && styles.pressed]}>
+      return <Pressable key={route.key} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={t(String(title))} onPress={() => { const event = props.navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true }); if (!active && !event.defaultPrevented) props.navigation.navigate(route.name, route.params); }} style={({ pressed }) => [styles.item, compact && styles.itemCompact, !landscape && styles.bottomItem, active && styles.active, pressed && styles.pressed]}>
         <LinearGradient pointerEvents="none" colors={active ? ["#FFE9B1", "#D8B56E"] : ["rgba(90,158,174,0.22)", "rgba(20,61,80,0.24)"]} style={[StyleSheet.absoluteFill, styles.itemFace]} />
-        {active && landscape && <View style={styles.indicator} />}<View style={[styles.iconGem, compact && styles.iconGemCompact, { borderColor: active ? "#B18C4D" : `${accents[route.name] ?? "#BCE4FF"}66`, backgroundColor: active ? "rgba(255,248,215,0.38)" : "rgba(8,40,57,0.58)" }]}><View pointerEvents="none" style={styles.gemLight} /><MaterialCommunityIcons name={icons[route.name] ?? "circle-outline"} size={compact ? 21 : 24} color={active ? "#36505A" : accents[route.name] ?? "#D3EBF3"} /></View><Text style={[styles.label, active && styles.activeLabel]}>{String(title)}</Text>
+        {active && landscape && <View style={styles.indicator} />}<View style={[styles.iconGem, compact && styles.iconGemCompact, { borderColor: active ? "#B18C4D" : `${accents[route.name] ?? "#BCE4FF"}66`, backgroundColor: active ? "rgba(255,248,215,0.38)" : "rgba(8,40,57,0.58)" }]}><View pointerEvents="none" style={styles.gemLight} /><MaterialCommunityIcons name={icons[route.name] ?? "circle-outline"} size={compact ? 21 : 24} color={active ? "#36505A" : accents[route.name] ?? "#D3EBF3"} /></View><Text style={[styles.label, active && styles.activeLabel]}>{t(String(title))}</Text>
       </Pressable>;
     })}</View>
-    {landscape && <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.push("/settings")} style={({ pressed }) => [styles.settings, pressed && styles.pressed]}><View style={styles.settingsGem}><MaterialCommunityIcons name="cog" color="#C6E7E8" size={21} /></View>{!compact && <Text style={styles.label}>Settings</Text>}</Pressable>}
+    {landscape && <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.push("/settings")} style={({ pressed }) => [styles.settings, pressed && styles.pressed]}><View style={styles.settingsGem}><MaterialCommunityIcons name="cog" color="#C6E7E8" size={21} /></View>{!compact && <Text style={styles.label}>{t("Settings")}</Text>}</Pressable>}
   </View>}>
     <Tabs.Screen name="index" options={{ title: "Home" }} /><Tabs.Screen name="play" options={{ title: "Play" }} /><Tabs.Screen name="social" options={{ title: "Friends" }} /><Tabs.Screen name="events" options={{ title: "Events" }} /><Tabs.Screen name="profile" options={{ title: "Profile" }} />
   </Tabs>;

@@ -1,3 +1,4 @@
+import {useEquipped} from "@/store/club";
 import { LASERS, useAppearanceStore } from "@/store/appearanceStore";
 import { isCardPlayableForState, type Card, type PublicGameState } from "@getaway-cards/shared";
 import { LinearGradient } from "expo-linear-gradient";
@@ -32,7 +33,8 @@ const HandCard = memo(function HandCard({ id, rank, suit, actions, width, styleI
   actions: RefObject<HandActions>; width: number; styleId: string; selected: boolean;
   playable: boolean; rotation: number; confirm: boolean; turn: boolean;
 }) {
-  const laser = useAppearanceStore(s => LASERS[s.laser]);
+  const baseLaser = useAppearanceStore(s => LASERS[s.laser]);
+  const laser=useEquipped("light")?.color??baseLaser;
   return <PlayingCard laser={laser} card={{id, rank, suit}} width={width} styleId={styleId}
     selected={selected} playable={playable} highlight={turn && playable} dimmed={turn && !playable} rotation={rotation}
     onPress={() => actions.current.onSelect(id)}

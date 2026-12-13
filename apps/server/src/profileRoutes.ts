@@ -57,6 +57,13 @@ export function createProfileRouter(db: GameDatabase): Router {
     response.json({ ok: true, profile });
   });
 
+  const clubRequest=(request:AuthenticatedRequest,response:import("express").Response)=>{
+    const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
+    try {response.set("Cache-Control","no-store").json(db.club(viewer.id,request.method==="GET"?undefined:request.body));}
+    catch(error){response.status(400).json({error:error instanceof Error?error.message:"Club unavailable"});}
+  };
+  router.get("/club",requireAuth(),clubRequest);
+  router.post("/club",requireAuth(),createRateLimiter(30,60000),clubRequest);
   router.get("/rankings",requireAuth(),(request:AuthenticatedRequest,response)=>{
     const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
     const scope=request.query.scope;

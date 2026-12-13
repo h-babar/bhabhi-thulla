@@ -1,3 +1,4 @@
+import {useT} from "@/store/language";
 import { OnlineBadge } from "./OnlineBadge";
 import { HomeTableArt } from "./HomeTableArt";
 import { useAppearanceStore } from "@/store/appearanceStore";
@@ -12,6 +13,7 @@ interface PlayOnlineHeroProps {
   onPlay: () => void; onOffline: () => void; onRejoin: () => void; onCancel: () => void; onInvite: () => void;
 }
 export function PlayOnlineHero(props: PlayOnlineHeroProps) {
+  const t=useT();
   const { width, height } = useWindowDimensions();
   const portrait = width <= height;
   const short = !portrait && height < 430;
@@ -32,7 +34,7 @@ export function PlayOnlineHero(props: PlayOnlineHeroProps) {
         <LinearGradient colors={["#FFDE9B", "#E8AC4B", "#F4C77D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <View style={styles.buttonSheen} />
         {props.matching ? <ActivityIndicator color="#302419" /> : <OnlineBadge/>}
-        <Text style={styles.primaryText}>PLAY ONLINE</Text><MaterialCommunityIcons name="arrow-right" size={18} color="#5C4227" />
+        <Text style={styles.primaryText}>{t("Play online")}</Text><MaterialCommunityIcons name="arrow-right" size={18} color="#5C4227" />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Offline Quick Match" onPress={props.onOffline} style={({ pressed }) => [styles.offline, props.compact && styles.offlineCompact, pressed && styles.pressed]}><LinearGradient pointerEvents="none" colors={["#197565", "#0A473F"]} style={StyleSheet.absoluteFill} /><MaterialCommunityIcons name="cards-playing-outline" size={19} color="#FFE5AE" /><View style={styles.offlineCopy}><Text style={styles.offlineText}>Quick Match</Text><Text style={styles.offlineCaption}>OFFLINE</Text></View></Pressable>
       {!props.compact && <Pressable accessibilityRole="button" accessibilityLabel="Invite friends" onPress={props.onInvite} style={styles.invite}><MaterialCommunityIcons name="account-plus-outline" size={18} color="#DBE8DE" /><Text style={styles.inviteText}>Invite friends</Text></Pressable>}

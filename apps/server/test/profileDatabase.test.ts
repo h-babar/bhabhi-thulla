@@ -426,6 +426,13 @@ test("leaderboards rank online play once, isolate seasons and pay each prize onc
     assert.equal(db.claimSeason(b!.id,jan),300);
     assert.equal(db.claimSeason(c!.id,jan),0);
     assert.ok(!JSON.stringify(board.entries).includes("@example.com"));
+    const uid=a!.id;
+    const balance=db.club(uid,undefined,now).coins;
+    assert.throws(()=>db.club(uid,{op:"claim",id:"chest"},now));
+    assert.equal(db.club(uid,{op:"claim",id:"first"},now).coins,balance+15);
+    assert.throws(()=>db.club(uid,{op:"claim",id:"first"},now));
+    assert.throws(()=>db.club(uid,{op:"claim",id:"first"},now+86400000));
+    assert.equal(db.club(uid,undefined,now+86400000).goals[0]?.count,0);
     table.matchId="private";
     table.roomMode="quick";
     db.recordSnapshot(table);
@@ -438,3 +445,58 @@ test("league thresholds and bot penalties",()=>{
   assert.equal(rankedChange(4,true,true,true),-25);
   assert.equal(rankedChange(2,false,false,false),50);
 });
+
+test("group invitations require friendship, consent and the owner's authority",()=>withDatabase(db=>{
+ const [a,b,c]=["Ada","Bea","Cal"].map(name=>db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name}).id) as [string,string,string];
+ assert.throws(()=>db.club(a,{op:"create",name:"Friday",ids:[b]}));
+ assert.equal(db.club(a).groups.length,0);
+ db.acceptFriendRequest(b,db.sendFriendRequest(a,b).id);
+ const group=db.club(a,{op:"create",name:"Friday",ids:[b]}).groups[0]!.id;
+ assert.equal(db.club(b).groups[0]?.pending,true);
+ assert.throws(()=>db.club(c,{op:"accept",group}));
+ assert.equal(db.club(b,{op:"accept",group}).groups[0]?.pending,false);
+ assert.throws(()=>db.club(b,{op:"add",group,ids:[c]}));
+ db.blockPlayer(b,a);
+ assert.equal(db.club(b).groups.length,0);
+ assert.equal(db.club(a).groups[0]?.members.length,1);
+ db.club(a,{op:"leave",group});
+ assert.equal(db.club(a).groups.length,0);
+}));
+test("collection rejects replay, overdraw and unowned items, equips one per kind",()=>withDatabase(db=>{
+ const id=db.getOrCreateGoogleProfile({providerUserId:"A",email:"a@example.com",displayName:"Ada"}).id;
+ const coins=db.club(id).coins;
+ assert.throws(()=>db.club(id,{op:"equip",id:"sun"}));
+ assert.throws(()=>db.club(id,{op:"buy",id:"fake"}));
+ assert.equal(db.club(id,{op:"buy",id:"lagoon"}).coins,coins-90);
+ assert.throws(()=>db.club(id,{op:"buy",id:"lagoon"}));
+ assert.throws(()=>db.club(id,{op:"buy",id:"sun"}));
+ assert.deepEqual(db.club(id,{op:"equip",id:"lagoon"}).active,["lagoon"]);
+ assert.equal(db.club(id,{op:"buy",id:"opal"}).coins,coins-230);
+ assert.deepEqual(db.club(id,{op:"equip",id:"opal"}).active,["opal"]);
+ assert.deepEqual(db.club(id,{op:"equip",id:"opal"}).active,[]);
+}));
+
+test("daily chest needs all three claims and bot coverage earns no progress",()=>withDatabase(db=>{
+ const now=Date.UTC(2026,11,13);
+ const [a,b]=["Ana","Bo"].map(name=>{
+   const u=db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name});
+   return createPlayer({id:u.id,username:u.username,avatar:u.avatarId,profileId:u.id,accountType:"registered"});
+ });
+ for(let i=0;i<3;i++){
+   const table=createGameState("PLAY01",a!,undefined,now+i);
+   table.matchId="daily-"+i;
+   table.players=[a!,{...b!,autoPlayEnabled:true}];
+   table.roomMode="online_quick_match";
+   table.escapeOrder=[a!.id];
+   table.status="game_over";
+   table.championId=a!.id;
+   table.bhabhiId=b!.id;
+   table.updatedAt=now+i;
+   db.recordSnapshot(table);
+ }
+ assert.equal(db.club(b!.id,undefined,now).goals[0]?.count,0);
+ const before=db.club(a!.id,undefined,now);
+ for(const goal of before.goals)db.club(a!.id,{op:"claim",id:goal.id},now);
+ assert.equal(db.club(a!.id,undefined,now).coins,before.coins+before.goals.reduce((sum,g)=>sum+g.reward,0));
+ assert.throws(()=>db.club(a!.id,{op:"claim",id:"chest"},now));
+}));

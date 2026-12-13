@@ -1,3 +1,4 @@
+import {useEquipped} from "@/store/club";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -11,6 +12,7 @@ export const WORDS=["Well played!","Nice move!","Oops!","What a hand!","Thulla!"
 export const EMOJIS=["😂","🔥","👏","😮","👍","🎉","😎","🤝","😅","💔","👑","🎯"];
 
 export function ReactionTray({compact,onReact}:{compact:boolean;onReact:(value:string)=>void}) {
+  const pack=useEquipped("reactions");
   const scene=useSceneControls();
   const {width}=useWindowDimensions();
   const insets=useSafeAreaInsets();
@@ -26,7 +28,7 @@ export function ReactionTray({compact,onReact}:{compact:boolean;onReact:(value:s
   },[compact,open,words]);
   if(!open) return <ArenaControl accessibilityLabel="Open reactions" icon="emoticon-happy-outline" compact tone="gold" onPress={()=>setOpen(true)} style={[s.trigger,edge]}/>;
   const accent=scene?.accent ?? "#ffda91";
-  const choices=words?WORDS:EMOJIS;
+  const choices=words?WORDS:pack?.kind==="reactions"?[...pack.icons,...EMOJIS.slice(0,6)]:EMOJIS;
   const count=choices.length/2;
   return <Animated.View entering={reduced?undefined:FadeInDown.duration(160)} style={[s.panel,edge,{width:Math.min(width-insets.left-insets.right-16,324),borderColor:accent}]}>
     <LinearGradient colors={scene?.base ?? ["#28404d","#132735","#081926"]} style={StyleSheet.absoluteFill}/>

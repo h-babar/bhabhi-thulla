@@ -1,3 +1,4 @@
+import {useT} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useSegments } from "expo-router";
@@ -11,6 +12,7 @@ import { ClubEntrance } from "@/components/ui/ClubMotion";
 import { ArenaAmbient } from "@/components/ui/ArenaAmbient";
 
 export function AppScreen({ children, title, eyebrow, back = false, right, footer, scroll = true }: PropsWithChildren<{ title: string; eyebrow?: string; back?: boolean; right?: ReactNode; footer?: ReactNode; scroll?: boolean }>) {
+  const t=useT();
   const router = useRouter();
   const segments = useSegments();
   const insets = useSafeAreaInsets();
@@ -30,7 +32,7 @@ export function AppScreen({ children, title, eyebrow, back = false, right, foote
         {back && <ArenaControl accessibilityLabel="Go back" icon="arrow-left" compact onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} />}
         <View style={styles.heading}>
           {eyebrow && !compact && <Text style={styles.eyebrow}>{eyebrow}</Text>}
-          <Text numberOfLines={1} style={[styles.title, compact && styles.titleCompact]}>{title}</Text>
+          <Text numberOfLines={1} style={[styles.title, compact && styles.titleCompact]}>{t(title)}</Text>
         </View>
         {right && <View style={styles.right}>{right}</View>}
         {!right && <View style={styles.signature}><MaterialCommunityIcons name="cards-spade" size={14} color={colors.gold} /><Text style={styles.signatureText}>BHABHI THULLA</Text></View>}

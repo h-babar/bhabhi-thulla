@@ -1,3 +1,4 @@
+import {useT} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -20,6 +21,7 @@ interface LandscapeActionBarProps {
 }
 
 export function LandscapeActionBar(props: LandscapeActionBarProps) {
+  const t=useT();
   const scene = useSceneControls();
   const primaryEnabled = props.autoPlayActive || props.canPlay;
   const playColors: [string, string, string] = scene ? (props.autoPlayActive || props.isYourTurn ? scene.primary : scene.base) : props.autoPlayActive
@@ -33,7 +35,7 @@ export function LandscapeActionBar(props: LandscapeActionBarProps) {
       {!props.compact && <Text style={[styles.turnState, props.isYourTurn && styles.turnStateActive, scene && { color: props.isYourTurn ? scene.accent : scene.muted, backgroundColor: scene.base[2], paddingHorizontal: 8, borderRadius: 4 }]}>{props.autoPlayActive ? "Auto play is on · take control at any time" : props.isYourTurn ? (props.playTaps === 1 ? "Tap a card to play" : "Tap a card twice to play") : "Waiting for your turn"}</Text>}
       <View style={styles.row}>
         <View pointerEvents="none" style={[styles.dockRail, scene && { backgroundColor: scene.base[2], borderColor: scene.border, borderRadius: scene.radius }]} />
-        {(props.autoPlayActive || props.playTaps === 2 || props.canPlay) && <Pressable accessibilityRole="button" accessibilityLabel={props.autoPlayActive ? "Take control" : "Play selected card"} accessibilityState={{ disabled: !primaryEnabled }} disabled={!primaryEnabled} onPress={props.autoPlayActive ? props.onTakeControl : props.onPlay} style={({ pressed }) => [styles.play, props.compact && styles.playCompact, props.compact && props.autoPlayActive && styles.takeControlCompact, props.isYourTurn && styles.playYourTurn, scene && { borderColor: scene.accent, borderTopLeftRadius: scene.radius, borderBottomRightRadius: scene.radius, shadowColor: scene.accent }, !primaryEnabled && (props.isYourTurn ? styles.awaitingSelection : styles.disabled), pressed && styles.pressed]}>
+        {(props.autoPlayActive || props.playTaps === 2 || props.canPlay) && <Pressable accessibilityRole="button" accessibilityLabel={props.autoPlayActive ? t("Take control") : "Play selected card"} accessibilityState={{ disabled: !primaryEnabled }} disabled={!primaryEnabled} onPress={props.autoPlayActive ? props.onTakeControl : props.onPlay} style={({ pressed }) => [styles.play, props.compact && styles.playCompact, props.compact && props.autoPlayActive && styles.takeControlCompact, props.isYourTurn && styles.playYourTurn, scene && { borderColor: scene.accent, borderTopLeftRadius: scene.radius, borderBottomRightRadius: scene.radius, shadowColor: scene.accent }, !primaryEnabled && (props.isYourTurn ? styles.awaitingSelection : styles.disabled), pressed && styles.pressed]}>
           <LinearGradient colors={playColors} locations={[0, 0.45, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.15, y: 1 }} style={styles.playGradient}>
             <View pointerEvents="none" style={styles.playInnerFrame} />
             <View pointerEvents="none" style={styles.playHighlight} />

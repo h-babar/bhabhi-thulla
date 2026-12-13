@@ -1,3 +1,4 @@
+import {RoyalLink} from "@/components/RoyalLink";
 import { refreshTables, useTables } from "@/store/tableSession";
 import { returnToTable } from "@/store/gameStore";
 import { useCoinNotice } from "@/components/ui/CoinNotice";
@@ -189,6 +190,7 @@ export function HomeScreen() {
           </View>
         </View>
       </Modal>
+      <RoyalLink/>
       <HomeSecondaryGrid
         compact={compact}
         portrait={portrait}

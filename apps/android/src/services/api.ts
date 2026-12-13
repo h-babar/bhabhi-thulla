@@ -104,3 +104,5 @@ export const loadRankings=(scope:RankingScope,token:string)=>request<Rankings>("
 export const claimSeason=(token:string)=>request<{coins:number;profile:PlayerProfile}>("/api/rankings/claim",token,{method:"POST"});
 
 export const rankedFinish=(matchId:string,token:string)=>request<{finish:RankedFinish|null}>("/api/rankings/finish?matchId="+encodeURIComponent(matchId),token);
+
+export const clubRequest=(token:string,action?:import("@getaway-cards/shared").ClubAction)=>request<import("@getaway-cards/shared").Club>("/api/club",token,action?{method:"POST",body:JSON.stringify(action)}:{});

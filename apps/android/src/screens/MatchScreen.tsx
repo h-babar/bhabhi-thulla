@@ -1,3 +1,5 @@
+import {useT} from "@/store/language";
+import {useEquipped} from "@/store/club";
 import { useTableQuality } from "@/hooks/useTableQuality";
 import { TableChat } from "@/components/game/TableChat";
 import { useVoiceOptions } from "@/store/voiceOptions";
@@ -56,6 +58,7 @@ import { colors, radius, touchTarget, type } from "@/theme/tokens";
 import { getSceneControlTheme, getTableAtmosphere } from "@/theme/tableAtmosphere";
 
 export function MatchScreen() {
+  const t=useT();
   const wallet = useOfflineWallet();
   useMatchLifecycle();
   const router = useRouter();
@@ -81,7 +84,8 @@ export function MatchScreen() {
   const currentTheme = useAppearanceStore((state) => state.tableThemeId);
   const playTaps = useAppearanceStore(state => state.playTaps);
   const cardFaceTheme = useAppearanceStore((state) => state.cardFaceThemeId);
-  const cardBackTheme = useAppearanceStore((state) => state.cardBackThemeId);
+  const savedBack = useAppearanceStore((state) => state.cardBackThemeId);
+  const cardBackTheme=useEquipped("back")?.id??savedBack;
   const requestedQuality = useAppearanceStore((state) => state.effectsQuality);
   const effectsQuality=useTableQuality(requestedQuality,pathname==="/match" && roomState?.status==="playing");
   const atmosphereId = useAppearanceStore((state) => state.atmosphereId);
@@ -366,7 +370,7 @@ export function MatchScreen() {
             </View>}
           </View>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 4 }}>
-          <QuickMenuRow icon="book-open-variant" label="Rules" onPress={() => { setMenuOpen(false); router.push("/rules" as never); }} />
+          <QuickMenuRow icon="book-open-variant" label={t("Rules")} onPress={() => { setMenuOpen(false); router.push("/rules" as never); }} />
           <QuickMenuRow icon={autoPlayActive ? "account-reactivate-outline" : "robot-outline"} label={autoPlayActive ? "Take Control" : "Auto play"} onPress={() => { setMenuOpen(false); void (autoPlayActive ? takeControl() : setAutoPlay(true)); }} />
           {!autoPlayActive && <QuickMenuRow icon="hand-back-left-outline" label="Take cards" onPress={() => {setMenuOpen(false);void takeNextPlayerCards();}} />}
           {voiceAllowed && !localMatch && <QuickMenuRow icon={muted?"volume-high":"volume-off"} label={muted?"Restore voices":"Mute other players"} onPress={voice.muteAll}/>}
@@ -377,7 +381,7 @@ export function MatchScreen() {
           <QuickMenuRow icon="sort" label="Sort hand" onPress={() => { sortHand(); setMenuOpen(false); }} />
           <QuickMenuRow icon="account-group-outline" label="Social & progress" onPress={() => { setSocialOpen(true); setMenuOpen(false); }} />
           <QuickMenuRow icon="cog-outline" label="Settings" onPress={() => { setMenuOpen(false); router.push("/settings"); }} />
-          <QuickMenuRow danger icon="exit-to-app" label="Leave table" onPress={exit} />
+          <QuickMenuRow danger icon="exit-to-app" label={t("Leave table")} onPress={exit} />
           </ScrollView>
         </View>
       )}
@@ -428,7 +432,7 @@ export function MatchScreen() {
             <Text style={styles.confirmBody}>{activeEvent ? "Your stage progress stays saved. Resume this stage from Events with a fresh hand." : localMatch ? "This offline hand will end. You can start a fresh hand whenever you are ready." : "A bot will play for you. Leaving costs 5 coins once per match. A loss costs 20 coins, even with a bot. Rejoin from Home."}</Text>
             {leaveError && <Text style={styles.confirmError}>{leaveError}</Text>}
             <View style={styles.confirmActions}>
-              <ArenaControl disabled={leaving} icon="exit-to-app" label={leaving ? "Leaving…" : "Leave table"}
+              <ArenaControl disabled={leaving} icon="exit-to-app" label={leaving ? "Leaving…" : t("Leave table")}
                 style={{flex:1}} onPress={() => void confirmLeave(!localMatch && !activeEvent && state.status !== "game_over")} />
               <ArenaControl disabled={leaving} icon="cards-playing-outline" tone="gold" label="Stay at table"
                 style={{flex:1}} onPress={() => setLeaveOpen(false)} />

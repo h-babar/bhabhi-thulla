@@ -1,3 +1,4 @@
+import {royalCatalog} from "../../../packages/shared/src/royal.ts";
 import {allowedEffect,CARD_EFFECTS} from "../src/game/cardEffects.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -36,7 +37,11 @@ function existingFeltThemes() {
   const source = readFileSync(new URL("../src/theme/gameAppearance.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
-  vm.runInNewContext(compiled, { module, exports: module.exports, require: () => ({}) });
+  vm.runInNewContext(compiled, { module, exports: module.exports, require: () => ({royalCatalog}) });
+  for(const item of royalCatalog.filter(i=>i.kind==="back")){
+    assert.equal(module.exports.getCardBackTheme(item.id).name,item.name);
+    assert.ok(!module.exports.MOBILE_CARD_BACK_THEMES.some(t=>t.id===item.id));
+  }
   return module.exports.MOBILE_TABLE_THEMES;
 }
 

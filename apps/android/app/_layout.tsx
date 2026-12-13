@@ -1,6 +1,7 @@
 import { observeHighlights } from "@/store/highlights";
 import "react-native-gesture-handler";
 import "react-native-reanimated";
+import {useClubAccount} from "@/store/club";
 
 import * as SystemUI from "expo-system-ui";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -23,6 +24,7 @@ void NativeSplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   useNotificationRouting();
+  useClubAccount();
   useEffect(observeOfflineRewards, []);
   useEffect(observeHighlights, []);
   const onRootLayout = useCallback((_event: LayoutChangeEvent) => {

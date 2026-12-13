@@ -1,3 +1,4 @@
+import {RoyalLink} from "@/components/RoyalLink";
 import { ClubArtwork } from "@/components/ui/ClubArtwork";
 import { useMatchSetup } from "@/components/game/MatchSetup";
 import { dailyTargets, weeklyTargets, winProgress } from "@/game/offlineRewards";
@@ -43,6 +44,7 @@ export function EventsScreen() {
   const detail = (id: string) => router.push(`/event/${id}` as never);
   const minutes = Math.max(1, Math.ceil(((Math.floor(now / 86_400_000) + 1) * 86_400_000 - now) / 60_000));
   return <AppScreen title="Events" eyebrow="THE ARENA SERIES" right={<StarPill stars={progress.stars} />}>
+    <RoyalLink daily/>
     <View style={s.tabs}>{(["play", "collection"] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)}><ArenaPlate tone={tab === value ? "cyan" : "steel"} style={s.tab}><MaterialCommunityIcons name={value === "play" ? "flag-checkered" : "trophy-outline"} size={17} color={tab === value ? "#C5F6F2" : colors.ivoryMuted} /><Text style={[s.tabText, tab === value && s.tabTextActive]}>{value === "play" ? "Challenges" : "Trophy room"}</Text></ArenaPlate></Pressable>)}</View>
     {reward.celebration}
     <EventNotice text={error ?? notice} error={Boolean(error)} onClose={useEventsStore.getState().clearMessage} />

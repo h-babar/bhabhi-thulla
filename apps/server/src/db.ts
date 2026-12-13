@@ -1,3 +1,4 @@
+import { dailyGoals, royalCatalog, type Club, type ClubAction } from "@getaway-cards/shared";
 import { rankedChange, type RankingScope, type Rankings, type RankingEntry } from "@getaway-cards/shared";
 import type {
   AchievementDefinition,
@@ -179,6 +180,7 @@ export class GameDatabase {
           const place=state.escapeOrder.indexOf(player.id)+1;
           const covered=player.isBot || !player.connected || player.autoPlayEnabled || player.controlState==="temporary-bot";
           if(place || lost){
+            if(!covered && !fee && !old?.cost) this.db.prepare("INSERT OR IGNORE INTO daily_eligible VALUES(?,?)").run(state.matchId,player.profileId);
             const change=rankedChange(place,lost,!!covered,!!(fee || old?.cost));
             this.db.prepare("INSERT OR IGNORE INTO ranked_games(match_id,user_id,played,delta,win) VALUES(?,?,?,?,?)")
               .run(state.matchId,player.profileId,state.updatedAt,Math.max(-this.careerPoints(player.profileId),change),Number(!lost && !covered && place===1));
@@ -189,6 +191,90 @@ export class GameDatabase {
         this.db.exec("COMMIT");
       } catch(error) { this.db.exec("ROLLBACK"); throw error; }
     }
+  }
+
+  club(user:string, action?:ClubAction, now=Date.now()):Club {
+    const db=this.db;
+    const day=Math.floor(now/86400000);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const score=db.prepare("SELECT COUNT(*) games,SUM(delta>0) positive,SUM(win) wins FROM ranked_games JOIN daily_eligible USING(match_id,user_id) WHERE user_id=? AND played>=? AND played<?").get(user,day*86400000,(day+1)*86400000)!;
+      const goals=()=>dailyGoals(day,Number(score.games),Number(score.positive),Number(score.wins),
+        db.prepare("SELECT goal FROM daily_claim WHERE player=? AND day=?").all(user,day).map(r=>String(r.goal)));
+      const inventory=()=>db.prepare("SELECT item,active FROM collection WHERE player=?").all(user);
+      const membership=(id:string)=>db.prepare("SELECT * FROM circles WHERE id=?").get(id);
+      const capacity=(id:string)=>Number(db.prepare("SELECT COUNT(*) n FROM seats_club WHERE player=?").get(id)?.n)<20;
+      if(action!==undefined){
+        if(!action || typeof action!=="object") throw Error("Invalid action");
+        switch(action.op){
+          case "claim":{
+            const goal=goals().find(t=>t.id===action.id);
+            if(!goal || goal.claimed || goal.count<goal.target) throw Error("Reward unavailable");
+            db.prepare("INSERT INTO daily_claim VALUES (?,?,?)").run(user,day,goal.id);
+            db.prepare("UPDATE users SET coins=coins+? WHERE id=?").run(goal.reward,user);
+            break;
+          }
+          case "buy":
+          case "equip":{
+            const item=royalCatalog.find(i=>i.id===action.id);
+            if(!item) throw Error("Unknown item");
+            const existing=inventory().find(i=>i.item===item.id);
+            if(action.op==="buy"){
+              if(existing) throw Error("Already owned");
+              if(!db.prepare("UPDATE users SET coins=coins-? WHERE id=? AND coins>=?").run(item.price,user,item.price).changes) throw Error("Not enough coins");
+              db.prepare("INSERT INTO collection VALUES (?,?,?,0)").run(user,item.id,item.kind);
+            }else{
+              if(!existing) throw Error("Item not owned");
+              db.prepare("UPDATE collection SET active=0 WHERE player=? AND kind=?").run(user,item.kind);
+              if(!existing.active) db.prepare("UPDATE collection SET active=1 WHERE player=? AND item=?").run(user,item.id);
+            }
+            break;
+          }
+          case "create":
+          case "add":{
+            const id=action.op==="create"?randomUUID():String(action.group);
+            if(action.op==="create"){
+              const name=typeof action.name==="string"?action.name.trim():"";
+              if(!name || name.length>28 || /[\x00-\x1f]/.test(name) || !capacity(user)) throw Error("Choose a short group name. Maximum 20 groups.");
+              db.prepare("INSERT INTO circles VALUES(?,?,?)").run(id,user,name);
+              db.prepare("INSERT INTO seats_club VALUES(?,?,0)").run(id,user);
+            }
+            if(membership(id)?.owner!==user || !Array.isArray(action.ids) || !action.ids.length || action.ids.length>5) throw Error("Select up to five friends");
+            for(const friend of action.ids){
+              if(typeof friend!=="string" || this.getRelationship(user,friend)!=="friends" || !capacity(friend)) throw Error("Friend unavailable");
+              db.prepare("INSERT OR IGNORE INTO seats_club VALUES(?,?,1)").run(id,friend);
+            }
+            if(Number(db.prepare("SELECT COUNT(*) n FROM seats_club WHERE circle=?").get(id)?.n)>6) throw Error("Six seats per group");
+            break;
+          }
+          case "accept":
+          case "leave":{
+            const id=String(action.group);
+            const group=membership(id);
+            if(!group) throw Error("Group closed");
+            if(action.op==="accept"){
+              if(this.getRelationship(user,String(group.owner))!=="friends" || !db.prepare("UPDATE seats_club SET pending=0 WHERE circle=? AND player=? AND pending=1").run(id,user).changes) throw Error("Invitation unavailable");
+            }else if(group.owner===user){
+              db.prepare("DELETE FROM seats_club WHERE circle=?").run(id);
+              db.prepare("DELETE FROM circles WHERE id=?").run(id);
+            }else db.prepare("DELETE FROM seats_club WHERE circle=? AND player=?").run(id,user);
+            break;
+          }
+          default: throw Error("Invalid action");
+        }
+      }
+      const groups=db.prepare("SELECT c.*,s.pending FROM circles c JOIN seats_club s ON s.circle=c.id WHERE s.player=? ORDER BY s.pending DESC").all(user)
+        .filter(g=>g.owner===user || this.getRelationship(user,String(g.owner))==="friends")
+        .map(g=>({id:String(g.id),name:String(g.name),owner:String(g.owner),pending:!!g.pending,
+          members:db.prepare("SELECT u.id,u.username,s.pending FROM seats_club s JOIN users u ON u.id=s.player WHERE s.circle=?").all(String(g.id))
+            .filter(m=>m.id===user || m.id===g.owner || (!g.pending && !m.pending && this.getRelationship(user,String(m.id))!=="blocked") || g.owner===user)
+            .map(m=>({id:String(m.id),name:String(m.username),pending:!!m.pending}))}));
+      const items=inventory();
+      const result={day,groups,goals:goals(),coins:Number(db.prepare("SELECT coins FROM users WHERE id=?").get(user)?.coins),
+        owned:items.map(i=>String(i.item)),active:items.filter(i=>i.active).map(i=>String(i.item))};
+      db.exec("COMMIT");
+      return result;
+    }catch(error){db.exec("ROLLBACK");throw error;}
   }
 
   private careerPoints(user:string){
@@ -696,16 +782,23 @@ export class GameDatabase {
     return request;
   }
 
+  private unlinkGroups(a:string,b:string){
+    const del=this.db.prepare("DELETE FROM seats_club WHERE player=? AND circle IN (SELECT id FROM circles WHERE owner=?)");
+    del.run(a,b);del.run(b,a);
+  }
+
   removeFriend(userId: string, friendUserId: string): void {
     const friendship = this.friendshipForPair(userId, friendUserId);
     if (!friendship || friendship.status !== "accepted") throw new Error("That player is not in your friends list.");
     this.db.prepare("DELETE FROM friendships WHERE id = ?").run(friendship.id);
+    this.unlinkGroups(userId,friendUserId);
   }
 
   blockPlayer(blockerUserId: string, blockedUserId: string, now = Date.now()): void {
     if (blockerUserId === blockedUserId) throw new Error("You cannot block yourself.");
     this.db.exec("BEGIN IMMEDIATE;");
     try {
+      this.unlinkGroups(blockerUserId,blockedUserId);
       const friendship = this.friendshipForPair(blockerUserId, blockedUserId);
       if (friendship) this.db.prepare("DELETE FROM friendships WHERE id = ?").run(friendship.id);
       this.db.prepare(
@@ -1171,6 +1264,12 @@ export class GameDatabase {
       CREATE INDEX IF NOT EXISTS idx_round_summaries_at
         ON round_summaries (at DESC);
 
+      CREATE TABLE IF NOT EXISTS circles(id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS seats_club(circle TEXT,player TEXT,pending INTEGER,PRIMARY KEY(circle,player));
+      CREATE INDEX IF NOT EXISTS seats_by_player ON seats_club(player);
+      CREATE TABLE IF NOT EXISTS daily_eligible(match_id TEXT,user_id TEXT,PRIMARY KEY(match_id,user_id));
+      CREATE TABLE IF NOT EXISTS daily_claim(player TEXT,day INTEGER,goal TEXT,PRIMARY KEY(player,day,goal));
+      CREATE TABLE IF NOT EXISTS collection(player TEXT,item TEXT,kind TEXT,active INTEGER,PRIMARY KEY(player,item));
       CREATE TABLE IF NOT EXISTS ranked_games (
         match_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         played INTEGER NOT NULL,delta INTEGER NOT NULL,win INTEGER NOT NULL,

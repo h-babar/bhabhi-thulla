@@ -24,6 +24,7 @@ test("portrait tabs protect both sides because navigation sits at the bottom", (
 
 function renderScreen({ inTabs, insets, width = 917, height = 411 }) {
   const dependencies = {
+    "@/store/language": { useT: () => label => label },
     "@expo/vector-icons": { MaterialCommunityIcons: "Icon" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
     "expo-router": { useRouter: () => ({}), useSegments: () => inTabs ? ["(tabs)", "play"] : ["settings"] },

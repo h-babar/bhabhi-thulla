@@ -13,3 +13,4 @@ export * from "./socket.js";
 export * from "./types.js";
 
 export * from "./rankings.js";
+export * from "./royal.js";
