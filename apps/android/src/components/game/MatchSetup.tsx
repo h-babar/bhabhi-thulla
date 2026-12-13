@@ -1,3 +1,4 @@
+import { CardEffectPicker } from "./CardAura";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRef, useState } from "react";
@@ -31,6 +32,7 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
   const saved=useAppearanceStore.getState();
   const [table,setTable]=useState(saved.atmosphereId);
   const [deck,setDeck]=useState(getCardTheme(saved.cardFaceThemeId).id);
+  const [cardEffect,setCardEffect]=useState(saved.cardEffect);
   const [laser,setLaser]=useState(saved.laser);
   const [loading,setLoading]=useState(false);
   const suggestion=useRef(0);
@@ -43,7 +45,7 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
   };
   const begin=()=>{
     if(loading)return;
-    useAppearanceStore.setState({atmosphereId:table,tableThemeId:preset.tableThemeId??saved.tableThemeId,cardFaceThemeId:deck,laser});
+    useAppearanceStore.setState({atmosphereId:table,tableThemeId:preset.tableThemeId??saved.tableThemeId,cardFaceThemeId:deck,laser,cardEffect});
     setLoading(true);
   };
   if(loading)return <View style={{flex:1}}><TablePreparation onReady={proceed}/></View>;
@@ -56,7 +58,7 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
           <Text style={[s.label,{position:"absolute",top:14}]}>{preset.caption.toUpperCase()}</Text>
           <View pointerEvents="none" style={{flexDirection:"row",alignItems:"center"}}>
             {(["Q","A","K"] as const).map((rank,i)=><View key={rank} style={{marginHorizontal:-size*.13,zIndex:i===1?2:1,marginTop:i===1?0:26}}>
-              <PlayingCard width={size} card={{id:rank,rank,suit:i===0?"hearts":i===1?"spades":"clubs"}} disabled styleId={deck} rotation={(i-1)*14} highlight={i===1} laser={LASERS[laser]}/>
+              <PlayingCard width={size} card={{id:rank,rank,suit:i===0?"hearts":i===1?"spades":"clubs"}} disabled styleId={deck} rotation={(i-1)*14} effectPreview={i===1?cardEffect:undefined} highlight={i===1} laser={LASERS[laser]}/>
             </View>)}
           </View>
           <Pressable accessibilityRole="button" onPress={suggest} style={s.suggest}>
@@ -70,9 +72,10 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
           </View>
           <Stepper label="Table" name={preset.name} step={n=>setTable(TABLE_ATMOSPHERES[(TABLE_ATMOSPHERES.indexOf(preset)+n+TABLE_ATMOSPHERES.length)%TABLE_ATMOSPHERES.length]!.id)}/>
           <Stepper label="Cards" name={getCardTheme(deck).name} step={n=>setDeck(MOBILE_CARD_THEMES[(MOBILE_CARD_THEMES.findIndex(c=>c.id===deck)+n+MOBILE_CARD_THEMES.length)%MOBILE_CARD_THEMES.length]!.id)}/>
+          <CardEffectPicker value={cardEffect} onChange={setCardEffect}/>
           <LaserPicker value={laser} onChange={setLaser}/>
           <View style={{flexDirection:"row",gap:10}}>
-            <Pressable accessibilityRole="button" onPress={()=>{setTable(DEFAULT_ATMOSPHERE);setDeck("vintage");setLaser("Mint");}} style={[s.action,{backgroundColor:"#21434F"}]}><Text style={s.text}>Defaults</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={()=>{setTable(DEFAULT_ATMOSPHERE);setDeck("vintage");setCardEffect("Off");setLaser("Mint");}} style={[s.action,{backgroundColor:"#21434F"}]}><Text style={s.text}>Defaults</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={begin} style={[s.action,{flex:1.6,backgroundColor:"#FFD68A"}]}><Text style={[s.text,{color:"#0D2433"}]}>Continue  →</Text></Pressable>
           </View>
         </View>

@@ -24,13 +24,13 @@ const SPARKS = [
 
 function ArenaBackdrop({ reveal, motion, reducedMotion }: { reveal: Animated.Value; motion: Animated.Value; reducedMotion: boolean }) {
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-    <Animated.Image accessible={false} fadeDuration={0} source={require("../../../assets/arena-lobby-v4.png")} resizeMode="cover"
+    <Animated.Image accessible={false} fadeDuration={0} source={require("../../../assets/arena-palace-v8.png")} resizeMode="cover"
       style={[styles.backgroundArt, { transform: [
         { scale: reducedMotion ? 1.04 : reveal.interpolate({ inputRange: [0, 1], outputRange: [1.11, 1.04] }) },
         { translateX: reducedMotion ? 0 : motion.interpolate({ inputRange: [0, 1], outputRange: [-7, 7] }) },
         { translateY: reducedMotion ? 0 : motion.interpolate({ inputRange: [0, 1], outputRange: [3, -3] }) }
       ] }]} />
-    <LinearGradient colors={["rgba(4,14,24,0.96)", "rgba(4,14,24,0.73)", "rgba(4,14,24,0.2)"]} locations={[0, 0.42, 1]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+    <LinearGradient colors={["rgba(4,14,24,0.96)", "rgba(4,24,30,0.68)", "rgba(4,14,24,0.15)"]} locations={[0, 0.42, 1]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
     <LinearGradient colors={["rgba(4,14,24,0.12)", "transparent", "rgba(4,14,24,0.72)"]} locations={[0, 0.48, 1]} style={StyleSheet.absoluteFill} />
     <Animated.View style={[styles.lightSweep, { opacity: reducedMotion ? 0.55 : motion.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.7] }), transform: [
       { rotate: "-28deg" }, { translateX: reducedMotion ? 0 : motion.interpolate({ inputRange: [0, 1], outputRange: [-24, 24] }) }
@@ -52,18 +52,21 @@ function LoadingCards({ motion, orbit, reveal, reducedMotion, compact }: { motio
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.cardsStage, compact && styles.cardsStageCompact]}>
       <LinearGradient colors={["rgba(117,220,198,0)", "rgba(117,220,198,0.095)", "rgba(117,220,198,0)"]} style={styles.cardHalo} />
       <Animated.View style={[styles.orbit, { transform: [{ rotate: reducedMotion ? "0deg" : orbit.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }]}>
-        <View style={styles.orbitLight} /><View style={styles.orbitLightSecondary} />
+        {Array.from({length:12},(_,index)=>{
+          const a=index*Math.PI/6;
+          return <View key={index} style={{position:"absolute",left:116+118*Math.cos(a),top:116+118*Math.sin(a),width:5,height:5,backgroundColor:index%3===0?"#ffdb86":"#ffdb8655",transform:[{rotate:"45deg"}]}}/>;
+        })}
       </Animated.View>
       <Animated.View style={[styles.floatingFan, { transform: [{ translateY: reducedMotion ? 0 : motion.interpolate({ inputRange: [0, 1], outputRange: [4, -5] }) }] }]}>
         <Animated.View style={[styles.card, styles.cardLeft, { transform: [
-          { translateX: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [47, 0] }) },
+          { translateX: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [83, 0] }) },
           { translateY: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
           { rotate: reducedMotion ? "-23deg" : reveal.interpolate({ inputRange: [0, 1], outputRange: ["-4deg", "-23deg"] }) }
         ] }]}>
           <PlayingCard card={{ id:"launch-Q",rank:"Q",suit:"hearts" }} styleId="royal" width={102} flat disabled />
         </Animated.View>
         <Animated.View style={[styles.card, styles.cardRight, { transform: [
-          { translateX: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [-47, 0] }) },
+          { translateX: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [-83, 0] }) },
           { translateY: reducedMotion ? 0 : reveal.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
           { rotate: reducedMotion ? "23deg" : reveal.interpolate({ inputRange: [0, 1], outputRange: ["-4deg", "23deg"] }) }
         ] }]}>
@@ -85,8 +88,8 @@ function LoadingCards({ motion, orbit, reveal, reducedMotion, compact }: { motio
 
 export function StartupScreen(props: StartupScreenProps) {
   const { width, height } = useWindowDimensions();
-  const compact = height < 480;
-  const narrow = width < 580;
+  const compact = height < 510 || width<720;
+  const narrow = width < 460;
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = props.reducedMotion || systemReducedMotion;
   const reveal = useRef(new Animated.Value(0)).current;
@@ -98,7 +101,7 @@ export function StartupScreen(props: StartupScreenProps) {
   useEffect(() => {
     reveal.setValue(reducedMotion ? 1 : 0);
     if (reducedMotion) return;
-    const entrance = Animated.timing(reveal, { toValue: 1, duration: 950, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    const entrance = Animated.timing(reveal, { toValue: 1, duration: 800, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     entrance.start();
     return () => entrance.stop();
   }, [reducedMotion, reveal]);
@@ -124,10 +127,10 @@ export function StartupScreen(props: StartupScreenProps) {
       <Animated.View style={[styles.content, compact && styles.contentCompact, { opacity: reveal.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
         <View style={[styles.hero, narrow && styles.heroNarrow]}>
           <View style={[styles.copy, compact && styles.copyCompact]}>
-            <View style={styles.brand}><Image accessible={false} source={require("../../../assets/arena-crest-v5.png")} resizeMode="contain" fadeDuration={0} style={styles.brandCrest} /><Text style={styles.eyebrow}>THE ROYALE ARENA</Text></View>
-            <Text style={[styles.title, compact && styles.titleCompact]}>Bhabhi{"\n"}Thulla<Text style={styles.titleDot}>.</Text></Text>
-            <Text style={[styles.tagline, compact && styles.taglineCompact]}>Read the table. Own the next hand.</Text>
-            {!narrow && <View style={styles.signature}><MaterialCommunityIcons name="cards-outline" size={14} color={colors.gold} /><Text style={styles.signatureText}>CLASSIC GAME. ROYALE MOMENTS.</Text></View>}
+            <View style={styles.brand}><Image accessible={false} source={require("../../../assets/arena-crest-v5.png")} resizeMode="contain" fadeDuration={0} style={styles.brandCrest} /><Text style={styles.eyebrow}>ROYALE  ♠  CARDS</Text></View>
+            <Text style={[styles.title, compact && styles.titleCompact]}>Bhabhi{"\n"}<Text style={styles.titleDot}>Thulla</Text></Text>
+            <Text style={[styles.tagline, compact && styles.taglineCompact]}>Play your cards. Escape the table.</Text>
+            {!narrow && <View style={styles.signature}><MaterialCommunityIcons name="cards-outline" size={14} color={colors.gold} /><Text style={styles.signatureText}>THE ACE OF SPADES OPENS</Text></View>}
           </View>
           {!narrow && <LoadingCards motion={motion} orbit={orbit} reveal={reveal} reducedMotion={reducedMotion} compact={compact} />}
         </View>
@@ -135,7 +138,7 @@ export function StartupScreen(props: StartupScreenProps) {
           <View accessibilityLiveRegion="polite" style={styles.loading}>
             <View style={styles.statusIcon}>{props.stalled || reducedMotion ? <MaterialCommunityIcons name={props.error ? "wifi-alert" : "cards-outline"} size={18} color={props.error ? colors.danger : colors.gold} /> : <ActivityIndicator size="small" color={colors.gold} />}</View>
             <View style={styles.statusCopy}><Text style={styles.statusLabel}>{props.stalled ? "LET’S GET YOU PLAYING" : "YOUR NEXT HAND AWAITS"}</Text><Text style={styles.message}>{props.message}</Text></View>
-            {!compact && <Text style={styles.versionMark}>BT / ARENA</Text>}
+            {!compact && <Text style={styles.versionMark}>♠   ♥   ♦   ♣</Text>}
           </View>
           {!props.error && <View style={styles.steps}>{STEPS.map((label, index) => <View key={label} style={styles.step}><View style={[styles.stepLine, index < currentStep && styles.stepLineComplete, index === currentStep && styles.stepLineActive]} /><Text style={[styles.stepText, index <= currentStep && styles.stepTextActive]}>{index < currentStep ? "✓ " : ""}{label}</Text></View>)}</View>}
           {props.slow && !props.error && <Text style={styles.detail}>Taking a little longer. Your saved progress is safe.</Text>}
@@ -152,7 +155,7 @@ export function StartupScreen(props: StartupScreenProps) {
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden", padding: 30 },
   rootCompact: { paddingHorizontal: 30, paddingVertical: 14 },
-  backgroundArt: { position: "absolute", top: -25, left: -25, right: -25, bottom: -25, opacity: 0.82 },
+  backgroundArt: { position: "absolute", top: -25, left: -25, right: -25, bottom: -25, opacity: 0.94 },
   lightSweep: { position: "absolute", width: 245, height: 900, right: "12%", top: -320 },
   tealHaze: { position: "absolute", width: 700, height: 330, right: -130, bottom: -80, borderRadius: 200, overflow: "hidden" },
   sceneSpark: { position: "absolute", borderRadius: 3, backgroundColor: "#F6D899" },
@@ -163,24 +166,24 @@ const styles = StyleSheet.create({
   hero: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }, heroNarrow: { justifyContent: "center" },
   copy: { flex: 1, paddingVertical: 20 }, copyCompact: { paddingVertical: 0 },
   brand: { flexDirection: "row", alignItems: "center", gap: 9 },
-  brandCrest: { width: 42, height: 42, marginLeft: -5 },
+  brandCrest: { width: 56, height: 56, marginLeft: -7 },
   eyebrow: { color: colors.gold, fontSize: 9, fontWeight: "800", letterSpacing: 2.4 },
   title: { color: colors.ivory, fontSize: 56, lineHeight: 57, fontWeight: "900", letterSpacing: -1.8, marginTop: 14 },
-  titleCompact: { fontSize: 39, lineHeight: 40, marginTop: 9 }, titleDot: { color: colors.gold },
+  titleCompact: { fontSize: 46, lineHeight: 47, marginTop: 4 }, titleDot: { color: "#ffda8a" },
   tagline: { color: "#CBD8DF", fontSize: 14, marginTop: 15 }, taglineCompact: { fontSize: 11, marginTop: 9 },
   signature: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 20 }, signatureText: { fontSize: 8, fontWeight: "700", letterSpacing: 1.1, color: "#8CA5B7" },
   cardsStage: { width: 265, height: 252, alignItems: "center", justifyContent: "center" },
   cardsStageCompact: { width: 215, height: 177, transform: [{ scale: 0.82 }] },
   cardHalo: { position: "absolute", width: 202, height: 202, borderRadius: 101, backgroundColor: "rgba(117,220,198,0.055)", borderWidth: 1, borderColor: "rgba(117,220,198,0.1)" },
   orbit: { position: "absolute", width: 238, height: 238, borderRadius: 119, borderWidth: 1, borderColor: "rgba(237,191,120,0.15)" },
-  orbitLight: { position: "absolute", top: 31, left: 29, width: 5, height: 5, borderRadius: 3, backgroundColor: colors.gold },
-  orbitLightSecondary: { position: "absolute", bottom: 31, right: 29, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.emerald },
+
+
   floatingFan: { width: 210, height: 184 },
   card: { position: "absolute", width: 102, height: 143, overflow:"hidden", borderRadius: 8, backgroundColor:"#FFF9EB" },
   cardLeft: { left: 0, top: 23 },
   cardRight: { right: 0, top: 23 },
   cardCenter: { left: 54, top: 1, transform: [{ rotate: "-4deg" }] },
-  statusPanel: { marginTop: 15, padding: 18, borderRadius: 14, backgroundColor: "rgba(16,33,50,0.86)", borderWidth: 1, borderColor: "rgba(177,193,205,0.15)" },
+  statusPanel: { marginTop: 15, padding: 18, borderRadius: 14, backgroundColor: "rgba(6,28,37,0.90)", borderWidth: 1, borderColor: "rgba(255,214,149,0.35)" },
   statusPanelCompact: { marginTop: 7, padding: 11, borderRadius: 11 },
   loading: { flexDirection: "row", gap: 10, alignItems: "center" }, statusIcon: { width: 29, height: 29, alignItems: "center", justifyContent: "center" }, statusCopy: { flex: 1 },
   statusLabel: { color: colors.gold, fontSize: 8, fontWeight: "800", letterSpacing: 1.5 }, message: { color: colors.ivory, fontSize: 12, marginTop: 4 }, versionMark: { color: "#59758B", fontSize: 9, fontWeight: "700", letterSpacing: 2 },

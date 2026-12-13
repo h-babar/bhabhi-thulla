@@ -17,6 +17,7 @@ import { colors } from "@/theme/tokens";
 import { useNotificationRouting } from "@/hooks/useNotificationRouting";
 import { EventProgressObserver } from "@/components/events/EventProgressObserver";
 
+if (Platform.OS === "android") NativeSplashScreen.setOptions({fade:true,duration:260});
 void NativeSplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {

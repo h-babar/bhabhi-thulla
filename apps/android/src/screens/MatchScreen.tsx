@@ -1,3 +1,4 @@
+import { TableChat } from "@/components/game/TableChat";
 import { useVoiceOptions } from "@/store/voiceOptions";
 import { mountOfflineDeal } from "@/store/gameStore";
 import { useLayoutEffect } from "react";
@@ -18,7 +19,6 @@ import {
   Share as NativeShare,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View
 } from "react-native";
@@ -101,13 +101,16 @@ export function MatchScreen() {
   const [socialOpen, setSocialOpen] = useState(false);
   const [pendingTable, requestTable] = useState<TableAtmosphereId>();
   const [themeOpen, setThemeOpen] = useState<"table" | "cards" | false>(false);
-  const [chatBody, setChatBody] = useState("");
+  const state = roomState;
+  const [lastRead,setLastRead]=useState<string>();
+  const latestIncoming=state?.chatMessages.reduce<PublicGameState["chatMessages"][number] | undefined>(
+    (latest,m)=>m.playerId!==playerId && (!latest || latest.at<=m.at) ? m : latest,undefined)?.id;
+  useEffect(()=>{if(chatOpen) setLastRead(latestIncoming);},[chatOpen,latestIncoming]);
   const [tutorialVisible, setTutorialVisible] = useState(practice === "1");
   const [visibleReaction, setVisibleReaction] = useState<ReactionMessage>();
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string>();
-  const state = roomState;
   useLayoutEffect(()=>{
     if(localMatch && pathname==="/match" && roomState?.matchId) mountOfflineDeal(roomState.matchId,roomState.round);
   },[localMatch,pathname,roomState?.matchId,roomState?.round]);
@@ -294,7 +297,8 @@ export function MatchScreen() {
         voiceEnabled={voiceAllowed}
         voiceActive={voice.speaking || (pushToTalk && voice.status==="connected")}
         voiceMuted={voice.status === "muted"}
-        chatUnread={state.chatMessages.length > 0}
+        speakerMuted={muted} onSpeaker={voice.muteAll}
+        chatUnread={!chatOpen && !!latestIncoming && latestIncoming!==lastRead}
         onMenu={() => setMenuOpen((open) => !open)}
         onRules={() => router.push("/rules" as never)}
         onShare={shareTable}
@@ -335,17 +339,17 @@ export function MatchScreen() {
         <View style={[styles.quickMenu, { backgroundColor: sceneControls.base[2], borderColor: sceneControls.border, right: insets.right + 10, top: insets.top + (compact ? 54 : 72), maxHeight: height - insets.top - insets.bottom - (compact ? 66 : 84) }]}>
           <View style={styles.menuHeading}><MaterialCommunityIcons name="crown-outline" size={15} color={colors.goldBright} /><Text style={styles.menuHeadingText}>TABLE COMMANDS</Text></View>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 4 }}>
+          <QuickMenuRow icon="book-open-variant" label="Rules" onPress={() => { setMenuOpen(false); router.push("/rules" as never); }} />
+          <QuickMenuRow icon={autoPlayActive ? "account-reactivate-outline" : "robot-outline"} label={autoPlayActive ? "Take Control" : "Auto play"} onPress={() => { setMenuOpen(false); void (autoPlayActive ? takeControl() : setAutoPlay(true)); }} />
+          {!autoPlayActive && <QuickMenuRow icon="hand-back-left-outline" label="Take cards" onPress={() => {setMenuOpen(false);void takeNextPlayerCards();}} />}
           {voiceAllowed && !localMatch && <QuickMenuRow icon={muted?"volume-high":"volume-off"} label={muted?"Restore voices":"Mute other players"} onPress={voice.muteAll}/>}
           {voice.participants.filter(p=>p.playerId!==playerId && !muted).map(p=><QuickMenuRow key={p.playerId} icon={voice.mutedRemoteIds.includes(p.playerId)?"volume-off":"volume-high"} label={(voice.mutedRemoteIds.includes(p.playerId)?"Unmute ":"Mute ")+p.displayName} onPress={()=>voice.muteParticipant(p.playerId)}/>)}
-          <QuickMenuRow icon="book-open-variant" label="Rules" onPress={() => { setMenuOpen(false); router.push("/rules" as never); }} />
           {activeEvent && <QuickMenuRow icon="flag-checkered" label="Event journey" onPress={() => { setMenuOpen(false); router.push(`/event/${activeEvent.eventId}` as never); }} />}
           <QuickMenuRow icon="palette-outline" label="Table experience" onPress={() => { setThemeOpen("table"); setMenuOpen(false); }} />
           <QuickMenuRow icon="cards-playing-outline" label="Cards" onPress={() => { setThemeOpen("cards"); setMenuOpen(false); }} />
           <QuickMenuRow icon="sort" label="Sort hand" onPress={() => { sortHand(); setMenuOpen(false); }} />
           <QuickMenuRow icon="account-group-outline" label="Social & progress" onPress={() => { setSocialOpen(true); setMenuOpen(false); }} />
           <QuickMenuRow icon="cog-outline" label="Settings" onPress={() => { setMenuOpen(false); router.push("/settings"); }} />
-          <QuickMenuRow icon={autoPlayActive ? "account-reactivate-outline" : "robot-outline"} label={autoPlayActive ? "Take Control" : "Auto play"} onPress={() => { setMenuOpen(false); void (autoPlayActive ? takeControl() : setAutoPlay(true)); }} />
-          {!autoPlayActive && <QuickMenuRow icon="hand-back-left-outline" label="Take next cards" onPress={() => void takeNextPlayerCards()} />}
           <QuickMenuRow danger icon="exit-to-app" label="Leave table" onPress={exit} />
           </ScrollView>
         </View>
@@ -383,17 +387,10 @@ export function MatchScreen() {
         </Pressable>
       </Modal>
 
-      <Modal animationType="slide" transparent visible={chatOpen} onRequestClose={() => setChatOpen(false)}>
-        <Pressable style={styles.modalShade} onPress={() => setChatOpen(false)}>
-          <Pressable style={[styles.chatPanel, { paddingBottom: insets.bottom + 12 }]} onPress={() => undefined}>
-            <View style={styles.chatHeader}><View><Text style={styles.microLabel}>TABLE CHAT</Text><Text style={styles.chatTitle}>Friends at the table</Text></View><Pressable onPress={() => setChatOpen(false)} style={styles.closeButton}><MaterialCommunityIcons name="close" size={22} color={colors.ivory} /></Pressable></View>
-            <View style={styles.reactions}>{["👍", "🔥", "😮", "😂", "🎯", "🎉"].map((emoji) => <Pressable key={emoji} onPress={() => void sendReaction(emoji)} style={styles.reaction}><Text style={styles.reactionText}>{emoji}</Text></Pressable>)}</View>
-            {voice.status !== "off" && <View style={styles.voicePanel}><View style={styles.voicePanelHead}><View><Text style={styles.microLabel}>LIVE VOICE</Text><Text style={styles.voiceStatus}>{voice.status === "muted" ? "Your microphone is muted" : `${voice.participants.length} connected`}</Text></View><Pressable onPress={voice.muteAll} style={styles.voiceAll}><MaterialCommunityIcons name="volume-mute" size={18} color={colors.ivory} /><Text style={styles.voiceAllText}>{muted?"RESTORE":"MUTE ALL"}</Text></Pressable></View></View>}
-            <ScrollView style={styles.messages} contentContainerStyle={styles.messageContent}>{state.chatMessages.length ? state.chatMessages.map((message) => <View key={message.id} style={styles.message}><Text style={styles.messageName}>{message.username}</Text><Text style={styles.messageBody}>{message.body}</Text></View>) : <Text style={styles.noMessages}>Chat is ready. Say hello.</Text>}</ScrollView>
-            <View style={styles.composer}><TextInput maxLength={180} onChangeText={setChatBody} placeholder="Message the table" placeholderTextColor="#78857f" style={styles.composerInput} value={chatBody} /><Pressable onPress={() => { const body = chatBody.trim(); if (!body) return; setChatBody(""); void sendChat(body); }} style={styles.send}><MaterialCommunityIcons name="send" size={21} color={colors.ink} /></Pressable></View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <TableChat key={state.matchId} open={chatOpen} close={()=>setChatOpen(false)}
+        messages={state.chatMessages} playerId={playerId} send={sendChat} react={sendReaction}
+        muted={muted} onSpeaker={voice.muteAll} voice={voiceAllowed && !localMatch}
+        players={state.players.length} offline={localMatch}/>
 
       <Modal animationType="fade" transparent visible={leaveOpen} onRequestClose={() => !leaving && setLeaveOpen(false)}>
         <Pressable style={styles.confirmShade} onPress={() => !leaving && setLeaveOpen(false)}>
@@ -463,7 +460,6 @@ const styles = StyleSheet.create({
   tutorialTitle: { color: colors.ivory, fontSize: 11, fontWeight: "700", marginTop: 2 },
   tutorialClose: { width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center" },
   socialShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.58)" },
-  modalShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.58)", justifyContent: "flex-end" },
   confirmShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.72)", alignItems: "center", justifyContent: "center", padding: 18 },
   confirmCard: { width: "100%", maxWidth: 520, borderRadius: 24, padding: 20, alignItems: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: "rgba(232,196,90,0.34)" },
   confirmIcon: { width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(244,100,121,0.1)", borderWidth: 1, borderColor: "rgba(244,100,121,0.28)" },
@@ -474,26 +470,4 @@ const styles = StyleSheet.create({
   confirmActions: { width: "100%", flexDirection: "row", gap: 9, marginTop: 16 },
   leaveLocal: { minHeight: 38, paddingHorizontal: 14, alignItems: "center", justifyContent: "center", marginTop: 7 },
   leaveLocalText: { color: colors.danger, fontSize: 10, fontWeight: "700" },
-  chatPanel: { width: "54%", maxWidth: 620, minWidth: 360, height: "88%", alignSelf: "flex-end", backgroundColor: colors.panel, borderTopLeftRadius: 28, borderWidth: 1, borderColor: colors.line, padding: 16 },
-  chatHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  microLabel: { ...type.label, color: colors.goldBright, fontSize: 10 },
-  chatTitle: { color: colors.ivory, fontSize: 19, fontWeight: "700" },
-  closeButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center" },
-  reactions: { flexDirection: "row", gap: 8, marginVertical: 12 },
-  reaction: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center" },
-  reactionText: { fontSize: 19 },
-  voicePanel: { borderRadius: 15, backgroundColor: "rgba(56,226,159,0.07)", borderWidth: 1, borderColor: "rgba(56,226,159,0.18)", padding: 10 },
-  voicePanelHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  voiceStatus: { color: colors.ivoryMuted, fontSize: 10, marginTop: 2 },
-  voiceAll: { minHeight: 38, borderRadius: 19, paddingHorizontal: 11, backgroundColor: "rgba(255,255,255,0.07)", flexDirection: "row", alignItems: "center", gap: 6 },
-  voiceAllText: { color: colors.ivory, fontSize: 10, fontWeight: "700" },
-  messages: { flex: 1 },
-  messageContent: { gap: 8, paddingVertical: 8 },
-  message: { alignSelf: "flex-start", maxWidth: "84%", borderRadius: 15, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: "rgba(255,255,255,0.06)" },
-  messageName: { color: colors.emerald, fontSize: 10, fontWeight: "700" },
-  messageBody: { color: colors.ivory, fontSize: 13, marginTop: 2 },
-  noMessages: { color: colors.ivoryMuted, textAlign: "center", marginTop: 40 },
-  composer: { height: 50, borderRadius: 25, backgroundColor: "rgba(255,255,255,0.065)", borderWidth: 1, borderColor: colors.whiteLine, flexDirection: "row", alignItems: "center", paddingLeft: 17, paddingRight: 4, marginTop: 8 },
-  composerInput: { flex: 1, color: colors.ivory, fontWeight: "700" },
-  send: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.emerald, alignItems: "center", justifyContent: "center" }
 });

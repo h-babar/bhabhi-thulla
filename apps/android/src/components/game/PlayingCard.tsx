@@ -1,3 +1,5 @@
+import { CardAura } from "./CardAura";
+import type { CardEffect } from "@/game/cardEffects";
 import type { Card, Rank, Suit } from "@getaway-cards/shared";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
@@ -16,11 +18,12 @@ const COURT_COLUMN = { K: 0, Q: 1, J: 2 } as const;
 const COURT_ART = require("../../../assets/royale-courts-v4-transparent.png");
 
 interface PlayingCardProps {
+  effectPreview?:CardEffect; personalPlay?:boolean;
   card: Card; width: number; styleId?: string; selected?: boolean; playable?: boolean; winning?: boolean;
   laser?: string; highlight?: boolean; dimmed?: boolean; flat?: boolean; disabled?: boolean; grounded?: boolean; rotation?: number; onPress?: () => void; onDoublePress?: () => void;
 }
 
-function PlayingCardComponent({ card, width, styleId = "classic", selected = false, playable = true, winning = false, laser = "#00E6AE", highlight = false, dimmed = false, flat = false, disabled = false, grounded = false, rotation = 0, onPress, onDoublePress }: PlayingCardProps) {
+function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId = "classic", selected = false, playable = true, winning = false, laser = "#00E6AE", highlight = false, dimmed = false, flat = false, disabled = false, grounded = false, rotation = 0, onPress, onDoublePress }: PlayingCardProps) {
   const selection = useSharedValue(selected ? 1 : 0);
   const lift = useSharedValue(0);
   useEffect(() => { lift.value = withTiming(highlight ? Math.min(9, width * 0.15) : 0, { duration: 185 }); }, [highlight, width, lift]);
@@ -54,6 +57,7 @@ function PlayingCardComponent({ card, width, styleId = "classic", selected = fal
     winning && styles.winningShadow, animatedStyle
   ]}>
     {!flat && <View pointerEvents="none" style={[styles.contactShadow, { borderRadius: radius }]} />}
+    {(personalPlay || highlight || selected) && <CardAura preview={effectPreview} width={width} radius={radius} animate={!!personalPlay || !!effectPreview || selected}/>}
     {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill, {margin:-3,borderRadius:radius+3,borderWidth:3,borderColor:selected ? "#FFC33B63" : laser+"70"}]} />}
     <Pressable accessibilityLabel={`${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}${playable ? "" : ", not playable"}`} accessibilityRole={disabled || !onPress ? "image" : "button"} accessibilityState={disabled || !onPress ? undefined : { selected, disabled: !playable }} disabled={disabled || !playable}
       onPress={handlePress} onPressIn={() => { pressed.value = withSpring(1, { damping: 18, stiffness: 320 }); }} onPressOut={() => { pressed.value = withSpring(0, { damping: 18, stiffness: 320 }); }} style={styles.pressable}>

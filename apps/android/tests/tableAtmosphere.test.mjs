@@ -1,3 +1,4 @@
+import {allowedEffect,CARD_EFFECTS} from "../src/game/cardEffects.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -20,6 +21,7 @@ function appearanceStore() {
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   const modules = {
+    "@/game/cardEffects":{allowedEffect},
     "@react-native-async-storage/async-storage": {}, zustand: { create },
     "zustand/middleware": { persist: (initializer, options) => { persistence = options; return initializer; }, createJSONStorage: () => ({}) },
     "@/theme/tableAtmosphere": { DEFAULT_ATMOSPHERE, getSimpleAtmosphereId, getTableAtmosphere, normalizeAtmosphereId }
@@ -203,4 +205,16 @@ test("laser selection survives a restart and older installs use mint",()=>{
   assert.equal(persistence.merge({laser:store.getState().laser},fresh).laser,"Rose");
   assert.equal(persistence.merge({laser:"invalid"},fresh).laser,"Mint");
   assert.equal(persistence.merge({},fresh).laser,"Mint");
+});
+
+test("member effects survive restart but guests always see ordinary cards",()=>{
+  const {store,persistence}=appearanceStore();
+  const fresh=store.getState();
+  assert.equal(fresh.cardEffect,"Off");
+  for(const cardEffect of CARD_EFFECTS){
+    const saved=persistence.merge({cardEffect},fresh);
+    assert.equal(allowedEffect(saved.cardEffect,true),cardEffect);
+    assert.equal(allowedEffect(saved.cardEffect,false),"Off");
+  }
+  assert.equal(persistence.merge({cardEffect:"invalid"},fresh).cardEffect,"Off");
 });

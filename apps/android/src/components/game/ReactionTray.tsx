@@ -1,61 +1,58 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArenaControl, ArenaPlate } from "@/components/game/ArenaControl";
-import { useSceneControls } from "@/components/game/SceneControls";
+import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { ArenaControl } from "./ArenaControl";
+import { useSceneControls } from "./SceneControls";
 
-import { colors, radius } from "@/theme/tokens";
+export const WORDS=["Well played!","Nice move!","Oops!","What a hand!","Thulla!","Good luck!"];
+export const EMOJIS=["😂","🔥","👏","😮","👍","🎉","😎","🤝","😅","💔","👑","🎯"];
 
-const WORDS = ["Well played!", "Nice move!", "Oops!"];
-const EMOJIS = ["😂", "🔥", "👏", "😮", "👍"];
-
-export function ReactionTray({ compact, onReact }: { compact: boolean; onReact: (reaction: string) => void }) {
-  const scene = useSceneControls();
-  const [open, setOpen] = useState(false);
-  const send = (reaction: string) => {
-    onReact(reaction);
-    if (compact) setOpen(false);
-  };
-  useEffect(() => {
-    if (!compact || !open) return;
-    const timer = setTimeout(() => setOpen(false), 3_000);
-    return () => clearTimeout(timer);
-  }, [compact, open]);
-  if (compact && !open) {
-    return <ArenaControl accessibilityLabel="Open reactions" icon="emoticon-happy-outline" compact tone="gold" onPress={() => setOpen(true)} style={styles.compactButton} />;
-  }
-  return (
-    <View style={[styles.root, compact && styles.rootCompact, scene && { backgroundColor: scene.base[2], borderRadius: scene.radius + 5, overflow: "hidden" }]}>
-      <ArenaPlate style={StyleSheet.absoluteFill} />
-      <Text style={[styles.caption, scene && { color: scene.accent }]}>TABLE REACTIONS</Text>
-      <View style={styles.wordRow}>{WORDS.map((word) => <Reaction key={word} value={word} onReact={send} />)}</View>
-      <View style={styles.emojiRow}>{EMOJIS.map((emoji) => <Reaction key={emoji} value={emoji} onReact={send} />)}{compact && <ArenaControl accessibilityLabel="Close reactions" icon="close" compact onPress={() => setOpen(false)} />}</View>
+export function ReactionTray({compact,onReact}:{compact:boolean;onReact:(value:string)=>void}) {
+  const scene=useSceneControls();
+  const {width}=useWindowDimensions();
+  const insets=useSafeAreaInsets();
+  const edge={marginLeft:insets.left,marginBottom:insets.bottom};
+  const reduced=useReducedMotion();
+  const [open,setOpen]=useState(!compact);
+  const [words,setWords]=useState(false);
+  useEffect(()=>setOpen(!compact),[compact]);
+  useEffect(()=>{
+    if(!compact || !open) return;
+    const timeout=setTimeout(()=>setOpen(false),6500);
+    return ()=>clearTimeout(timeout);
+  },[compact,open,words]);
+  if(!open) return <ArenaControl accessibilityLabel="Open reactions" icon="emoticon-happy-outline" compact tone="gold" onPress={()=>setOpen(true)} style={[s.trigger,edge]}/>;
+  const accent=scene?.accent ?? "#ffda91";
+  const choices=words?WORDS:EMOJIS;
+  const count=choices.length/2;
+  return <Animated.View entering={reduced?undefined:FadeInDown.duration(160)} style={[s.panel,edge,{width:Math.min(width-insets.left-insets.right-16,324),borderColor:accent}]}>
+    <LinearGradient colors={scene?.base ?? ["#28404d","#132735","#081926"]} style={StyleSheet.absoluteFill}/>
+    <View style={s.row}>
+      {["Emoji","Quick replies"].map((title,i)=><Pressable accessibilityRole="tab" accessibilityState={{selected:words===!!i}} key={title}
+        onPress={()=>setWords(!!i)} style={[s.tab,words===!!i && {borderBottomColor:accent}]}>
+        <Text style={[s.label,{color:words===!!i?accent:scene?.foreground??"#d9e7ed"}]}>{title}</Text>
+      </Pressable>)}
+      <Pressable accessibilityLabel="Close reactions" accessibilityRole="button" onPress={()=>setOpen(false)} style={s.close}>
+        <MaterialCommunityIcons name="close" size={20} color={scene?.foreground??"#fff"}/>
+      </Pressable>
     </View>
-  );
+    {[0,1].map(row=><View key={row} style={s.row}>{choices.slice(row*count,(row+1)*count).map(value=>
+      <Pressable key={value} accessibilityLabel={"Send "+value} accessibilityRole="button"
+        onPress={()=>{onReact(value);if(compact)setOpen(false);}}
+        style={({pressed})=>[s.tile,pressed && {transform:[{scale:.9}],backgroundColor:"#ffffff35"}]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={words?[s.label,{color:scene?.foreground??"#fff"}]:s.emoji}>{value}</Text>
+      </Pressable>)}</View>)}
+  </Animated.View>;
 }
-
-function Reaction({ value, onReact }: { value: string; onReact: (value: string) => void }) {
-  const scene = useSceneControls();
-  const emoji = value.length <= 3;
-  return <Pressable accessibilityRole="button" accessibilityLabel={`Send ${value}`} onPress={() => onReact(value)} style={({ pressed }) => [styles.reaction, !emoji && styles.word, scene && { backgroundColor: scene.base[2], borderColor: scene.border, borderTopLeftRadius: scene.radius, borderTopRightRadius: scene.radius + 5, borderBottomLeftRadius: scene.radius + 5, borderBottomRightRadius: scene.radius }, pressed && styles.pressed]}>
-    <LinearGradient colors={scene?.base ?? ["#344B57", "#132735", "#0B1825"]} style={[StyleSheet.absoluteFill, styles.reactionFill]} />
-    <View pointerEvents="none" style={[styles.reactionLight, scene && { backgroundColor: scene.accent }]} />
-    <Text style={[emoji ? styles.emojiText : styles.wordText, !emoji && scene && { color: scene.foreground }]}>{value}</Text>
-  </Pressable>;
-}
-
-const styles = StyleSheet.create({
-  root: { position: "absolute", zIndex: 74, left: 12, bottom: 16, padding: 9, gap: 6, borderRadius: radius.lg, backgroundColor: "#030B13", shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 },
-  rootCompact: { left: 6, bottom: 4, padding: 7 },
-  caption: { fontSize: 8, lineHeight: 10, fontWeight: "800", letterSpacing: 1.6, color: "#D5BC87", paddingLeft: 3 },
-  wordRow: { flexDirection: "row", gap: 5 },
-  emojiRow: { flexDirection: "row", gap: 5 },
-  reaction: { minWidth: 44, height: 44, borderTopLeftRadius: 3, borderTopRightRadius: 10, borderBottomLeftRadius: 10, borderBottomRightRadius: 3, paddingHorizontal: 7, alignItems: "center", justifyContent: "center", backgroundColor: "#08131E", borderWidth: 1, borderBottomWidth: 3, borderColor: "#4A6571", overflow: "hidden" },
-  reactionFill: { borderTopRightRadius: 9, borderBottomLeftRadius: 9 },
-  reactionLight: { position: "absolute", left: 8, right: 8, top: 1, height: 1, backgroundColor: "rgba(180,229,234,0.32)" },
-  word: { minWidth: 86 },
-  wordText: { color: colors.ivory, fontSize: 10, fontWeight: "800" },
-  emojiText: { fontSize: 18 },
-  compactButton: { position: "absolute", zIndex: 74, left: 6, bottom: 4, width: 44, height: 44 },
-  pressed: { transform: [{ translateY: 2 }, { scale: 0.95 }] }
+const s=StyleSheet.create({
+  trigger:{position:"absolute",left:6,bottom:4,width:44,height:44,zIndex:74},
+  panel:{position:"absolute",left:8,bottom:6,zIndex:74,elevation:12,borderRadius:19,borderWidth:1,padding:8,paddingTop:2,gap:5,overflow:"hidden",backgroundColor:"#081724"},
+  row:{flexDirection:"row",gap:5,alignItems:"center"},
+  tab:{flex:1,height:44,justifyContent:"center",alignItems:"center",borderBottomWidth:2,borderBottomColor:"transparent"},
+  close:{width:44,height:44,alignItems:"center",justifyContent:"center"},
+  tile:{flex:1,minHeight:44,borderRadius:12,backgroundColor:"#ffffff12",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#ffffff1f"},
+  label:{fontSize:12,fontWeight:"800"},emoji:{fontSize:23}
 });

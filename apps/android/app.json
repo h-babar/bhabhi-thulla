@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bhabhi Thulla",
     "slug": "bhabhi-thulla",
-    "version": "4.5.1",
+    "version": "4.5.2",
     "description": "Native multiplayer Bhabhi Thulla with private rooms, tactical bots, tournaments, friends, rewards, voice chat and shareable results.",
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "com.hamzababar.bhabhithulla",
-      "versionCode": 29,
+      "versionCode": 30,
       "blockedPermissions": [
         "android.permission.CAMERA"
       ],
@@ -72,6 +72,7 @@
           "imageWidth": 176
         }
       ],
+      "./src/withLaunchFan.js",
       "expo-web-browser",
       "expo-audio",
       "expo-sharing",

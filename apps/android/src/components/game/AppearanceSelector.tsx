@@ -1,3 +1,4 @@
+import { CardEffectPicker } from "./CardAura";
 import { LaserPicker } from "./LaserPicker";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState, type ReactNode } from "react";
@@ -57,7 +58,7 @@ export function AppearanceSelector({ cardsOnly = false }: { cardsOnly?: boolean 
         <View style={styles.effectsCopy}><Text style={styles.effectsTitle}>PLAY A CARD</Text><Text style={styles.effectsBody}>{playTaps === 1 ? "Tap a legal card to play it." : "Tap to select, then tap the same card to play."}</Text></View>
         <View style={styles.qualityRow}>{([1, 2] as const).map(count => <Pressable key={count} accessibilityRole="radio" accessibilityState={{ checked: playTaps === count }} onPress={() => setPlayTaps(count)} style={[styles.quality, {minHeight:44}, playTaps === count && styles.tapActive]}><Text style={[styles.qualityText, playTaps === count && {color:"#162B35"}]}>{count === 1 ? "1 tap" : "2 taps"}</Text></Pressable>)}</View>
       </View>}
-      {tab === "cards" && <LaserPicker />}
+      {tab === "cards" && <><LaserPicker /><CardEffectPicker/></>}
       {tab === "cards" && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionRow}>
           {[...MOBILE_CARD_THEMES].sort((a,b) => Number(b.id === "vintage") - Number(a.id === "vintage")).map((theme) => (

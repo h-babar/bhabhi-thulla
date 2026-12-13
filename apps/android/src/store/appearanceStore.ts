@@ -1,3 +1,4 @@
+import { allowedEffect, type CardEffect } from "@/game/cardEffects";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -8,6 +9,7 @@ import { DEFAULT_ATMOSPHERE, getSimpleAtmosphereId, getTableAtmosphere, normaliz
 export const LASERS = { Mint:"#00E6AE", Ice:"#0ED6FF", Gold:"#FFB400", Rose:"#FF306B", Violet:"#AB65FF", Lime:"#8DE819" } as const;
 export type Laser = keyof typeof LASERS;
 interface AppearanceStore {
+  cardEffect: CardEffect;
   laser: Laser;
   setLaser: (color: Laser) => void;
   tableThemeId: string;
@@ -29,6 +31,7 @@ export const useAppearanceStore = create<AppearanceStore>()(
     (set) => ({
       tableThemeId: "casino",
       cardFaceThemeId: "vintage",
+      cardEffect:"Off",
       laser: "Mint",
       setLaser: laser => set({laser}),
       playTaps: 1,
@@ -60,6 +63,7 @@ export const useAppearanceStore = create<AppearanceStore>()(
         const preset = getTableAtmosphere(atmosphereId);
         return {
           ...current,
+          cardEffect:allowedEffect(saved.cardEffect,true),
           laser: saved.laser && Object.prototype.hasOwnProperty.call(LASERS,saved.laser) ? saved.laser : "Mint",
           tableThemeId: preset.tableThemeId ?? (typeof saved.tableThemeId === "string" ? saved.tableThemeId : current.tableThemeId),
           playTaps: saved.playTaps === 2 ? 2 : 1,

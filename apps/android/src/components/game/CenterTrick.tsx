@@ -48,6 +48,7 @@ function findPlay(state: PublicGameState, playerId: string): TrickPlay | undefin
 }
 
 interface TrickCardMotionProps {
+  personalPlay:boolean;
   reducedMotion: boolean;
   grounded: boolean;
   play: TrickPlay;
@@ -69,6 +70,7 @@ interface TrickCardMotionProps {
 }
 
 function TrickCardMotion({
+  personalPlay,
   reducedMotion,
   grounded,
   play,
@@ -157,7 +159,7 @@ function TrickCardMotion({
         motion
       ]}
     >
-      <PlayingCard card={play.card} width={cardWidth} styleId={cardStyleId} winning={winning} grounded={grounded} disabled />
+      <PlayingCard personalPlay={personalPlay} card={play.card} width={cardWidth} styleId={cardStyleId} winning={winning} grounded={grounded} disabled />
     </Animated.View>
   );
 }
@@ -225,6 +227,7 @@ function CenterTrickComponent({ state, assignments, tableWidth, tableHeight, com
               <Text numberOfLines={1} style={styles.ownerText}>{assignment.isLocal ? "YOU" : assignment.username}</Text>
             </View>}
             <TrickCardMotion
+              personalPlay={!!assignment.isLocal}
               reducedMotion={reducedMotion}
               grounded={grounded}
               play={play}

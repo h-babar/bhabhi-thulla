@@ -1,7 +1,8 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
@@ -33,6 +34,8 @@ interface GameHUDProps {
   voiceEnabled: boolean;
   voiceActive: boolean;
   voiceMuted: boolean;
+  speakerMuted: boolean;
+  onSpeaker: () => void;
   chatUnread?: boolean;
   onMenu: () => void;
   onRules: () => void;
@@ -68,7 +71,10 @@ function TurnTimer({ deadline, startedAt, turnSeconds, compact, phase, highlight
 
 export function GameHUD(props: GameHUDProps) {
   const scene = useSceneControls();
-  const { compact } = props;
+  const insets=useSafeAreaInsets();
+  const width=useWindowDimensions().width-insets.left-insets.right;
+  const compact=props.compact || width<1200;
+  const tight=compact && width<650 && props.voiceEnabled;
   const yourTurn = props.isYourTurn && !props.tablePhase;
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = props.reducedMotion || systemReducedMotion;
@@ -92,16 +98,16 @@ export function GameHUD(props: GameHUDProps) {
     return () => { animation.stop(); attention.setValue(0); };
   }, [attention, props.turnKey, reduceMotion, yourTurn]);
   return (
-    <View pointerEvents="box-none" style={[styles.root, compact && styles.rootCompact]}>
+    <View pointerEvents="box-none" style={[styles.root, compact && styles.rootCompact,{marginLeft:insets.left,marginRight:insets.right}]}>
       <View style={styles.leftGroup}>
         <HudIcon accessibilityLabel="Open game menu" icon="menu" compact={compact} onPress={props.onMenu} />
-        <View style={[styles.roomPanel, compact && styles.roomPanelCompact, scene && { backgroundColor: scene.base[2], borderLeftColor: scene.accent, borderBottomColor: scene.border }]}>
+        {(!tight || width>=530) && <View style={[styles.roomPanel, compact && styles.roomPanelCompact, scene && { backgroundColor: scene.base[2], borderLeftColor: scene.accent, borderBottomColor: scene.border }]}>
           <View>
             <Text style={[styles.label, scene && { color: scene.muted }]}>{props.tableLabel ?? (props.roomCode === "OFFLINE" ? "OFFLINE TABLE" : "TABLE CODE")}</Text>
             <Text numberOfLines={1} style={[styles.roomCode, compact && styles.roomCodeCompact, { maxWidth: compact ? 102 : 122, color: scene?.accent ?? "#F6DDA7" }]}>{props.tableName ?? props.roomCode}</Text>
             {compact && <Text numberOfLines={1} style={[styles.compactMetadata, scene && { color: scene.muted }]}>{props.playerCount} PLAYERS · R{props.round}/{props.rounds}</Text>}
           </View>
-        </View>
+        </View>}
         {!compact && (
           <>
             <Metric label="ROUND" value={`${props.round} / ${props.rounds}`} />
@@ -110,7 +116,7 @@ export function GameHUD(props: GameHUDProps) {
         )}
       </View>
 
-      <Animated.View style={[styles.turnPanel, compact && styles.turnPanelCompact, yourTurn && styles.turnPanelActive, scene && { borderColor: yourTurn ? scene.accent : scene.border, borderTopLeftRadius: scene.radius, borderBottomRightRadius: scene.radius }, { transform: [{ translateX: compact ? -97 : -130 }, { scale: attention.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] }) }] }]}>
+      <Animated.View style={[styles.turnPanel, compact && styles.turnPanelCompact,tight && {width:148}, yourTurn && styles.turnPanelActive, scene && { borderColor: yourTurn ? scene.accent : scene.border, borderTopLeftRadius: scene.radius, borderBottomRightRadius: scene.radius }, { transform: [{ translateX: tight ? (width<530?-116:-85) : compact ? -97 : -130 }, { scale: attention.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] }) }] }]}>
         <LinearGradient pointerEvents="none" colors={scene ? yourTurn ? scene.primary : scene.base : yourTurn ? ["#FFF0C2", "#DCB66B", "#AE7936"] : ["#2E4E5E", "#122A3C", "#081522"]} locations={[0, 0.43, 1]} style={StyleSheet.absoluteFill} />
         <View pointerEvents="none" style={[styles.turnInnerFrame, yourTurn && { borderColor: "rgba(255,246,215,0.5)" }]} />
         <View pointerEvents="none" style={[styles.turnTopLight, yourTurn && { backgroundColor: "#FFF8DC" }, scene && { backgroundColor: scene.accent }]} />
@@ -119,9 +125,9 @@ export function GameHUD(props: GameHUDProps) {
         <View style={styles.turnCopy}>
           {yourTurn ? <>
             <Text accessibilityLiveRegion="polite" style={[styles.yourTurnTitle, compact && styles.yourTurnTitleCompact, scene && { color: scene.primaryInk }]}>YOUR TURN</Text>
-            <Text style={[styles.yourTurnHint, compact && styles.yourTurnHintCompact, scene && { color: scene.primaryInk }]}>Choose a card to play</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.yourTurnHint, compact && styles.yourTurnHintCompact, scene && { color: scene.primaryInk }]}>Choose a card to play</Text>
           </> : <>
-          <Text style={[styles.label, scene && { color: scene.muted }]}>{props.tablePhase ? "AT THE TABLE" : "CURRENT TURN"}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.label, scene && { color: scene.muted }]}>{props.tablePhase ? "AT THE TABLE" : "CURRENT TURN"}</Text>
           <Text numberOfLines={1} style={[styles.turnName, compact && styles.turnNameCompact, scene && { color: scene.foreground }]}>
             {props.tablePhase === "dealing"
               ? "New hand"
@@ -137,7 +143,8 @@ export function GameHUD(props: GameHUDProps) {
         </View>
       </Animated.View>
 
-      <View style={styles.rightGroup}>
+      <View style={[styles.rightGroup,tight && {gap:0}]}>
+        {props.voiceEnabled && <HudIcon accessibilityLabel={props.speakerMuted ? "Restore other players’ voices" : "Mute other players"} icon={props.speakerMuted ? "volume-off" : "volume-high"} compact={compact} active={props.speakerMuted} onPress={props.onSpeaker}/>}
         {props.voiceEnabled && (
           <HudIcon
             onHold={props.onTalk} accessibilityLabel={props.onTalk?"Hold to talk":props.voiceMuted ? "Unmute microphone" : "Voice chat"}
