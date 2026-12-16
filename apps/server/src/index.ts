@@ -1,3 +1,4 @@
+import {cloudSnapshots} from "./snapshot.js";
 import type {
   BasicResponse,
   ClientToServerEvents,
@@ -24,7 +25,9 @@ import { installMatchmakingSocket } from "./matchmakingSockets.js";
 const app = express();
 app.set("trust proxy", 1);
 const httpServer = createServer(app);
+const saveCloud=await cloudSnapshots(config.sqlitePath);
 const db = new GameDatabase(config.sqlitePath);
+const cloudTimer=saveCloud?setInterval(()=>void saveCloud(db.revision()).catch(()=>console.error("Cloud snapshot failed")),120000):undefined;
 const pushNotifications = new PushNotificationService(db);
 
 if (config.seedDemo) {
@@ -90,6 +93,7 @@ app.get("/health", (_request, response) => {
     ok: true,
     service: "bhabhi-thulla-api",
     rooms: roomManager.listRooms().length,
+    online: io.engine.clientsCount,
     time: new Date().toISOString()
   });
 });
@@ -660,8 +664,10 @@ function emitRoomList(): void {
   io.emit("room:list", roomManager.listRooms());
 }
 
-function shutdown(): void {
+async function shutdown(){
+  clearInterval(cloudTimer);
   matchmaking.dispose();
+  if(saveCloud)await saveCloud(db.revision()).catch(()=>console.error('Final snapshot failed'));
   db.close();
   httpServer.close(() => {
     process.exit(0);

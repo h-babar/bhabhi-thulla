@@ -2,7 +2,7 @@ import type { PublicGameState } from "@getaway-cards/shared";
 
 type Table=Pick<PublicGameState,"matchId"|"roomCode"|"round"|"status"|"players"|"escapeOrder"|"lastTrick"|"bhabhiId">;
 export type Highlight={title:string; detail:string; icon:"fire"|"cards-playing"|"crown"|"shield-star"|"rocket-launch"};
-type Stats={last?:string; tricks:number; pickups:number; biggest?:{count:number;from?:string;to:string};
+type Stats={replay?:Table["lastTrick"];final?:Table["lastTrick"];last?:string; tricks:number; pickups:number; biggest?:{count:number;from?:string;to:string};
   clears:Map<string,number>; given:Map<string,number>; received:Map<string,number>; firstAt?:number;
   finishedAt?:number; streak?:number; partial:boolean; round:number};
 
@@ -23,6 +23,8 @@ export function createHighlights(){
     if(stats.finishedAt!==undefined) return;
     const trick=table.lastTrick;
     if(trick && stats.last!==trick.id){
+      stats.final=trick;
+      if(trick.hasThulla && (!stats.replay || stats.replay.cardCount<trick.cardCount))stats.replay=trick;
       stats.last=trick.id;
       stats.tricks++;
       if(trick.hasThulla && trick.pickedUpById){
@@ -63,7 +65,7 @@ export function createHighlights(){
       if(clear) highlights.push({icon:"cards-playing",title:"Trick leader",detail:name(clear[0])+" · "+clear[1]+" cleared"});
       if(first && stats.firstAt) highlights.push({icon:"rocket-launch",title:"First escape",detail:name(first)+" · trick "+stats.firstAt});
     }
-    return {highlights,earnedAt:stats?.finishedAt,streak:stats?.streak??0,tricks:stats?.tricks??0,thullas:stats?.pickups??0,partial:stats?.partial??true};
+    return {replay:stats?.replay,final:stats?.final,highlights,earnedAt:stats?.finishedAt,streak:stats?.streak??0,tricks:stats?.tricks??0,thullas:stats?.pickups??0,partial:stats?.partial??true};
   }
   return {observe,read,interrupt(table:Table){const stats=games.get(id(table));if(stats && !stats.finishedAt)stats.partial=true;},
     reset(){games.clear();streak=0;}};

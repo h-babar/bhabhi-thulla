@@ -5,7 +5,7 @@ export const RANK_TIERS=[
   {name:"Platinum",min:2000,color:"#8be7dc"},
   {name:"Diamond",min:3500,color:"#7eceff"},
   {name:"Master",min:5000,color:"#c1a1ff"},
-  {name:"Thulla Legend",min:7500,color:"#ff9971"}
+  {name:"Royal Champion",min:7500,color:"#ff9971"}
 ] as const;
 export function rankTier(points:number){
   return [...RANK_TIERS].reverse().find(t=>points>=t.min)??RANK_TIERS[0];

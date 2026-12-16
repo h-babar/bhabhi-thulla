@@ -1,3 +1,5 @@
+import {moderated} from "./conduct.js";
+import {observeRanked,seasonBoard,seasonSchema} from "./season.js";
 import { dailyGoals, royalCatalog, type Club, type ClubAction } from "@getaway-cards/shared";
 import { rankedChange, type RankingScope, type Rankings, type RankingEntry } from "@getaway-cards/shared";
 import type {
@@ -145,6 +147,7 @@ export class GameDatabase {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
+    this.db.exec(seasonSchema);
   }
 
   private receiptKey(profile?:string, session?:string) {
@@ -235,7 +238,7 @@ export class GameDatabase {
             const id=action.op==="create"?randomUUID():String(action.group);
             if(action.op==="create"){
               const name=typeof action.name==="string"?action.name.trim():"";
-              if(!name || name.length>28 || /[\x00-\x1f]/.test(name) || !capacity(user)) throw Error("Choose a short group name. Maximum 20 groups.");
+              if(!name || !moderated(name) || name.length>28 || /[\x00-\x1f]/.test(name) || !capacity(user)) throw Error("Choose a short group name. Maximum 20 groups.");
               db.prepare("INSERT INTO circles VALUES(?,?,?)").run(id,user,name);
               db.prepare("INSERT INTO seats_club VALUES(?,?,0)").run(id,user);
             }
@@ -260,6 +263,7 @@ export class GameDatabase {
             }else db.prepare("DELETE FROM seats_club WHERE circle=? AND player=?").run(id,user);
             break;
           }
+          case "prize":case "report":case "refer":break;
           default: throw Error("Invalid action");
         }
       }
@@ -269,8 +273,9 @@ export class GameDatabase {
           members:db.prepare("SELECT u.id,u.username,s.pending FROM seats_club s JOIN users u ON u.id=s.player WHERE s.circle=?").all(String(g.id))
             .filter(m=>m.id===user || m.id===g.owner || (!g.pending && !m.pending && this.getRelationship(user,String(m.id))!=="blocked") || g.owner===user)
             .map(m=>({id:String(m.id),name:String(m.username),pending:!!m.pending}))}));
+      const board=seasonBoard(db,user,action,now);
       const items=inventory();
-      const result={day,groups,goals:goals(),coins:Number(db.prepare("SELECT coins FROM users WHERE id=?").get(user)?.coins),
+      const result={seasonBoard:board,day,groups,goals:goals(),coins:Number(db.prepare("SELECT coins FROM users WHERE id=?").get(user)?.coins),
         owned:items.map(i=>String(i.item)),active:items.filter(i=>i.active).map(i=>String(i.item))};
       db.exec("COMMIT");
       return result;
@@ -335,6 +340,7 @@ export class GameDatabase {
   }
 
   recordSnapshot(state: GameState): void {
+    observeRanked(this.db,state);
     this.settleTables(state);
     this.db
       .prepare(
@@ -517,6 +523,7 @@ export class GameDatabase {
     const current = this.getPlayerProfile(userId);
     if (!current) return undefined;
     const now = Date.now();
+    if(![input.displayName,input.username,input.bio].every(v=>!v || moderated(v)))throw Error("Please choose a respectful name and bio.");
     const selectedBadgeId = input.selectedBadgeId && current.achievements.some(
       (achievement) => achievement.id === input.selectedBadgeId && achievement.unlockedAt
     )
@@ -581,7 +588,7 @@ export class GameDatabase {
   }
 
   mergeGuestProgress(userId: string, guest: GuestProgressTransfer): PlayerProfile | undefined {
-    const alreadyMerged = this.db.prepare("SELECT 1 FROM guest_merges WHERE guest_id = ?").get(guest.guestId);
+    const alreadyMerged = this.db.prepare("SELECT 1 FROM guest_merges WHERE guest_id = ? OR user_id = ?").get(guest.guestId,userId);
     if (alreadyMerged) return this.getPlayerProfile(userId);
     const profile = this.getPlayerProfile(userId);
     if (!profile) return undefined;
@@ -607,7 +614,7 @@ export class GameDatabase {
       ).run(
         cleanDisplayName(guest.displayName),
         cleanAvatarId(guest.avatarId),
-        safeCount(guest.coins),
+        Math.min(90,safeCount(guest.coins)),
         Date.now(),
         userId
       );
@@ -950,6 +957,7 @@ export class GameDatabase {
     }
   }
 
+  revision(){return Number(this.db.prepare("SELECT total_changes() n").get()?.n);}
   close(): void {
     this.db.close();
   }
@@ -1510,6 +1518,7 @@ export class GameDatabase {
 }
 
 function cleanDisplayName(value: string): string {
+  if(!moderated(value))return "Player";
   const cleaned = value.replace(/[^\p{L}\p{N} ._'-]/gu, "").trim().replace(/\s+/g, " ");
   return cleaned.slice(0, 24) || "Player";
 }

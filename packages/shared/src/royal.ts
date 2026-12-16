@@ -15,12 +15,27 @@ export const royalCatalog = [
   {id:"arctic",kind:"reactions",name:"Polar Club",price:75,color:"#a9edff",base:"#18527b",icons:["🐧","❄️","🧊","⛄","🐻‍❄️","🏔️"]},
   {id:"jungle",kind:"reactions",name:"Wild Table",price:100,color:"#d8ff8b",base:"#28613c",icons:["🦁","🐒","🐯","🦜","🐍","🐘"]},
   {id:"cosmos",kind:"reactions",name:"Orbit Crew",price:130,color:"#eeb2ff",base:"#482974",icons:["🚀","🪐","👽","🌍","☄️","🌟"]},
+  {id:"phoenix",kind:"back",name:"Phoenix Rising",price:350,color:"#ffbb66",base:"#b52615"},
+  {id:"dragon",kind:"back",name:"Jade Dragon",price:350,color:"#adff91",base:"#006049"},
+  {id:"storm",kind:"back",name:"Lightning Crown",price:350,color:"#bbddff",base:"#2957b0"},
+  {id:"nebula",kind:"back",name:"Galaxy Spiral",price:350,color:"#e1afff",base:"#6321a2"},
+  {id:"reef",kind:"back",name:"Coral Kingdom",price:350,color:"#7bf5ff",base:"#006299"},
+  {id:"imperial",kind:"back",name:"Imperial Gold",price:350,color:"#ffe694",base:"#996006"},
   {id:"party",kind:"reactions",name:"Encore",price:120,color:"#ffbffa",base:"#512894",icons:["🎉","🪩","🕺","🎤","🎸","🎆"]}
 ] as const;
-export type ClubAction = {op:"create"|"add";name?:string;group?:string;ids:string[]}
+export type SeasonAction={op:"prize";id:string}|{op:"refer";code:string}|{op:"report";target:string;reason:string};
+export interface SeasonBoard{
+  season:string;festival:string;xp:number;code:string;referred:boolean;
+  career:{games:number;wins:number;given:number;received:number;best:number;streak:number;fastest:number;regular:string;escapes:number};
+  titles:string[];cup:string[];trophies:number;
+  prizes:{id:string;name:string;amount:number;progress:number;target:number;claimed:boolean;item?:string}[];
+  receipt?:{label:string;amount:number;item?:string};
+}
+export type ClubAction = SeasonAction | {op:"create"|"add";name?:string;group?:string;ids:string[]}
  | {op:"accept"|"leave";group:string}
  | {op:"buy"|"equip"|"claim";id:string};
 export interface Club {
+  seasonBoard?:SeasonBoard;
   day:number;coins:number;owned:string[];active:string[];
   groups:{id:string;name:string;owner:string;pending:boolean;members:{id:string;name:string;pending:boolean}[]}[];
   goals:{id:string;name:string;count:number;target:number;reward:number;claimed:boolean}[];

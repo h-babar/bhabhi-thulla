@@ -34,6 +34,7 @@ function components() {
     "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: "Fragment" },
     "@expo/vector-icons": { MaterialCommunityIcons: "Icon" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
+    "@/store/appearanceStore":{LASERS:{Mint:"#89efdd"},useAppearanceStore:select=>select({laser:"Mint",entrance:"Crown"})},
     "./SalonInlay": { SalonInlay:"SalonInlay",inlays:{} },
     "react-native": { View: "View", Text: "Text", Image: "Image", StyleSheet: { create: styles => styles, absoluteFill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 } }, Animated: { View: "AnimatedView", Value: class { interpolate() { return 0; } } } },
     "react-native-reanimated": { default: { View: "AnimatedView" }, FadeIn: { duration: () => ({}) }, useReducedMotion: () => false },

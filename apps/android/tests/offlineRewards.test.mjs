@@ -33,3 +33,10 @@ test("first place bonuses stack once per milestone and reset by UTC day and Mond
   assert.equal(wallet.receipt.total,40);
   assert.equal(wallet.weeklyWins,1);
 });
+
+test("six-seat turbo doubles placement coins only and still gives the loser zero",()=>{
+ const table={...finish("dash"),settings:{funMode:"turbo",turnSeconds:10}};
+ assert.equal(settleOffline(undefined,table,"a",monday).receipt.base,80);
+ assert.equal(settleOffline(undefined,{...table,...finish("small","a",4)},"a",monday).receipt.base,40);
+ assert.equal(settleOffline(undefined,{...table,...finish("loss","f")},"f",monday),undefined);
+});

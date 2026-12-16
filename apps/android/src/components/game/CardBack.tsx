@@ -1,3 +1,4 @@
+import {Legendary,seals} from "./Legendary";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
@@ -26,11 +27,11 @@ function CardBackComponent({ themeId = "emerald-bt", width, style, elevated = tr
         <View style={[styles.axis, styles.axisVertical, { backgroundColor: palette.pattern }]} />
         <View style={[styles.axis, styles.axisHorizontal, { backgroundColor: palette.pattern }]} />
       </>}
-      <View style={[styles.medallionOuter, { borderColor: palette.edge, backgroundColor: palette.face[1], width: width * 0.46, height: width * (jewel || sun ? .46 : .59), transform:[{rotate:jewel?"45deg":"0deg"}],borderRadius: width * (jewel ? .035:.22), padding: Math.max(0.7, width * 0.025) }]}>
+      {Object.hasOwn(seals,themeId)?<Legendary id={themeId as keyof typeof seals} color={palette.mark} width={width}/>:<View style={[styles.medallionOuter, { borderColor: palette.edge, backgroundColor: palette.face[1], width: width * 0.46, height: width * (jewel || sun ? .46 : .59), transform:[{rotate:jewel?"45deg":"0deg"}],borderRadius: width * (jewel ? .035:.22), padding: Math.max(0.7, width * 0.025) }]}>
         <View style={[styles.medallionInner, { borderColor: palette.inner, transform:[{rotate:jewel?"-45deg":"0deg"}],borderRadius: width * .18 }]}>
           <SuitMark suit={jewel?"diamonds":heart?"hearts":leaf?"clubs":"spades"} size={Math.max(7, width * 0.34)} color={palette.mark} />
         </View>
-      </View>
+      </View>}
       {detailed && <>
         <View style={[styles.corner, styles.cornerTL, { borderColor: palette.edge }]} /><View style={[styles.corner, styles.cornerTR, { borderColor: palette.edge }]} />
         <View style={[styles.corner, styles.cornerBL, { borderColor: palette.edge }]} /><View style={[styles.corner, styles.cornerBR, { borderColor: palette.edge }]} />

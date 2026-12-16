@@ -17,6 +17,7 @@ interface AppearanceStore {
   playTaps: 1 | 2;
   setPlayTaps: (count: 1 | 2) => void;
   cardBackThemeId: string;
+  entrance:"Crown"|"Glide"|"Still";
   effectsQuality: TableEffectsQuality;
   atmosphereId: TableAtmosphereId;
   setTableTheme: (id: string) => void;
@@ -37,6 +38,7 @@ export const useAppearanceStore = create<AppearanceStore>()(
       playTaps: 1,
       setPlayTaps: (playTaps) => set({ playTaps }),
       cardBackThemeId: "emerald-bt",
+      entrance:"Crown",
       effectsQuality: "high",
       atmosphereId: DEFAULT_ATMOSPHERE,
       setTableTheme: (id) => {
@@ -63,6 +65,7 @@ export const useAppearanceStore = create<AppearanceStore>()(
         const preset = getTableAtmosphere(atmosphereId);
         return {
           ...current,
+          entrance:saved.entrance==="Glide"||saved.entrance==="Still"?saved.entrance:"Crown",
           cardEffect:allowedEffect(saved.cardEffect,true),
           laser: saved.laser && Object.prototype.hasOwnProperty.call(LASERS,saved.laser) ? saved.laser : "Mint",
           tableThemeId: preset.tableThemeId ?? (typeof saved.tableThemeId === "string" ? saved.tableThemeId : current.tableThemeId),

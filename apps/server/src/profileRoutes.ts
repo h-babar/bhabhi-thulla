@@ -57,6 +57,12 @@ export function createProfileRouter(db: GameDatabase): Router {
     response.json({ ok: true, profile });
   });
 
+  router.post("/diagnostic",requireAuth(),createRateLimiter(3,60000),(req,res)=>{
+    const data=req.body;
+    if(!data || !["TypeError","RangeError","Error","ReferenceError"].includes(data.kind) || !/^[0-9a-f]{8}$/.test(String(data.signature)))return res.sendStatus(400);
+    console.warn("Android 5.0 exception",data.kind,String(data.signature),Boolean(data.fatal));
+    res.sendStatus(204);
+  });
   const clubRequest=(request:AuthenticatedRequest,response:import("express").Response)=>{
     const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
     try {response.set("Cache-Control","no-store").json(db.club(viewer.id,request.method==="GET"?undefined:request.body));}

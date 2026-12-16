@@ -39,9 +39,10 @@ export function ResultCelebration({ resultId, earnedAt, won, champion, streak=0 
           {translateY:progress.interpolate({inputRange:[0,offset+.04,.39+offset*.5,1],outputRange:[10,10,-82+index*7,138]})},
           {rotate:progress.interpolate({inputRange:[0,1],outputRange:["0deg",side*240+"deg"]})}
         ]}}>
-        <Text style={{fontSize:17,color:index%2===0?"#14283b":"#ad2731"}}>{suit}</Text>
+        <Text style={{fontSize:17,color:index%2===0?"#14283b":"#ad2731"}}>{index%3===0?"🪙":suit}</Text>
       </Animated.View>;
     })}
+    {champion && <Animated.Text style={{position:"absolute",alignSelf:"center",fontSize:52,opacity:progress.interpolate({inputRange:[0,.1,.75,1],outputRange:[0,1,1,0]}),transform:[{scale:progress.interpolate({inputRange:[0,.18,.3,1],outputRange:[.2,1.2,1,.85]})},{translateY:progress.interpolate({inputRange:[0,1],outputRange:[35,-24]})}]}}>🏆</Animated.Text>}
     <CelebrationFireworks progress={progress} escape dense={quality === "high"} />
   </View>;
 }

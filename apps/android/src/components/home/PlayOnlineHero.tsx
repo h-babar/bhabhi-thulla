@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import {useT} from "@/store/language";
 import { OnlineBadge } from "./OnlineBadge";
 import { HomeTableArt } from "./HomeTableArt";
@@ -27,7 +28,7 @@ export function PlayOnlineHero(props: PlayOnlineHeroProps) {
       <View style={styles.eyebrowRow}><MaterialCommunityIcons name="cards-spade" size={13} color="#EDBF78" /><Text style={styles.eyebrow}>{active ? `YOUR TABLE · ${props.activeRoomCode}` : table.toUpperCase()}</Text></View>
       <Text style={[styles.title, props.compact && styles.titleCompact, short && styles.titleShort]}>{active ? "YOUR SEAT\nIS SAVED." : "BHABHI\nTHULLA"}</Text>
       <Text style={[styles.description, props.compact && styles.descriptionCompact]}>{active ? "A bot is playing for you. Take your seat." : props.compact ? "Play online or practise against bots." : "Play real-time tables or sharpen your game offline. Your next great hand starts here."}</Text>
-      {!props.compact && <View style={styles.meta}><MaterialCommunityIcons name="account-multiple-outline" size={15} color="#A9C9BB" /><Text style={styles.metaText}>4 seats</Text><View style={styles.metaDot} /><Text style={styles.metaText}>Live tables</Text><View style={styles.metaDot} /><Text style={styles.metaText}>Classic Thulla</Text></View>}
+      {!props.compact && <View style={styles.meta}><MaterialCommunityIcons name="account-multiple-outline" size={15} color="#A9C9BB" /><Text style={styles.metaText}>4 seats</Text><View style={styles.metaDot} /><Text style={styles.metaText}><Phrase label={"Live tables"}/></Text><View style={styles.metaDot} /><Text style={styles.metaText}>Classic Thulla</Text></View>}
     </View>
     <View style={[styles.actions, props.compact && styles.actionsCompact, portrait && styles.actionsPortrait]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Play Online" disabled={props.matching} onPress={props.onPlay} style={({ pressed }) => [styles.primary, props.compact && styles.primaryCompact, pressed && styles.pressed]}>
@@ -36,10 +37,10 @@ export function PlayOnlineHero(props: PlayOnlineHeroProps) {
         {props.matching ? <ActivityIndicator color="#302419" /> : <OnlineBadge/>}
         <Text style={styles.primaryText}>{t("Play online")}</Text><MaterialCommunityIcons name="arrow-right" size={18} color="#5C4227" />
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Offline Quick Match" onPress={props.onOffline} style={({ pressed }) => [styles.offline, props.compact && styles.offlineCompact, pressed && styles.pressed]}><LinearGradient pointerEvents="none" colors={["#197565", "#0A473F"]} style={StyleSheet.absoluteFill} /><MaterialCommunityIcons name="cards-playing-outline" size={19} color="#FFE5AE" /><View style={styles.offlineCopy}><Text style={styles.offlineText}>Quick Match</Text><Text style={styles.offlineCaption}>OFFLINE</Text></View></Pressable>
-      {!props.compact && <Pressable accessibilityRole="button" accessibilityLabel="Invite friends" onPress={props.onInvite} style={styles.invite}><MaterialCommunityIcons name="account-plus-outline" size={18} color="#DBE8DE" /><Text style={styles.inviteText}>Invite friends</Text></Pressable>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Offline Quick Match" onPress={props.onOffline} style={({ pressed }) => [styles.offline, props.compact && styles.offlineCompact, pressed && styles.pressed]}><LinearGradient pointerEvents="none" colors={["#197565", "#0A473F"]} style={StyleSheet.absoluteFill} /><MaterialCommunityIcons name="cards-playing-outline" size={19} color="#FFE5AE" /><View style={styles.offlineCopy}><Text style={styles.offlineText}><Phrase label={"Quick Match"}/></Text><Text style={styles.offlineCaption}><Phrase label={"OFFLINE"}/></Text></View></Pressable>
+      {!props.compact && <Pressable accessibilityRole="button" accessibilityLabel="Invite friends" onPress={props.onInvite} style={styles.invite}><MaterialCommunityIcons name="account-plus-outline" size={18} color="#DBE8DE" /><Text style={styles.inviteText}><Phrase label={"Invite friends"}/></Text></Pressable>}
     </View>
-    {props.matching && <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.cancel}><Text style={styles.cancelText}>Cancel search</Text></Pressable>}
+    {props.matching && <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.cancel}><Text style={styles.cancelText}><Phrase label={"Cancel search"}/></Text></Pressable>}
   </Animated.View>;
 }
 const styles = StyleSheet.create({

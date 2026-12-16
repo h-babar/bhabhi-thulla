@@ -17,6 +17,7 @@ export function winProgress(wallet: OfflineWallet | undefined, now: number) {
 }
 
 interface Finish {
+  settings?:{funMode?:string;turnSeconds?:number};
   matchId: string; status: string; roomCode: string; bhabhiId?: string;
   escapeOrder: string[]; players: { id: string; isYou?: boolean }[];
 }
@@ -26,7 +27,8 @@ export function settleOffline(wallet: OfflineWallet | undefined, table: Finish, 
       !table.players.some(p => p.id === id && p.isYou)) return wallet;
   const place = table.escapeOrder.indexOf(id) + 1;
   if (!place || id === table.bhabhiId || place >= table.players.length) return wallet;
-  const base = [40, 25, 15, 10, 5][place - 1] ?? 1;
+  const double=table.players.length===6 && table.settings?.funMode==="turbo" && table.settings.turnSeconds===10;
+  const base = ([40, 25, 15, 10, 5][place - 1] ?? 1)*(double?2:1);
   const progress = winProgress(wallet, now);
   let daily = 0, weekly = 0;
   if (place === 1) {

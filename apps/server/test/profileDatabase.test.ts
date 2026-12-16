@@ -275,6 +275,7 @@ test("guest progress can only be merged once", () => {
     assert.equal(merged.avatarId, "Crown");
     assert.equal(merged.preferences.tableTheme, "royal");
     assert.equal(repeated.coins, 340);
+    assert.equal(database.mergeGuestProgress(profile.id,{...transfer,guestId:"fresh",coins:999999})!.coins,340);
     assert.equal(repeated.stats.gamesPlayed, 4);
   });
 });
@@ -440,7 +441,7 @@ test("leaderboards rank online play once, isolate seasons and pay each prize onc
   });
 });
 test("league thresholds and bot penalties",()=>{
-  assert.deepEqual([0,499,500,1000,2000,3500,5000,7500].map(n=>rankTier(n).name),["Bronze","Bronze","Silver","Gold","Platinum","Diamond","Master","Thulla Legend"]);
+  assert.deepEqual([0,499,500,1000,2000,3500,5000,7500].map(n=>rankTier(n).name),["Bronze","Bronze","Silver","Gold","Platinum","Diamond","Master","Royal Champion"]);
   assert.equal(rankedChange(1,false,true,true),-5);
   assert.equal(rankedChange(4,true,true,true),-25);
   assert.equal(rankedChange(2,false,false,false),50);
@@ -499,4 +500,20 @@ test("daily chest needs all three claims and bot coverage earns no progress",()=
  for(const goal of before.goals)db.club(a!.id,{op:"claim",id:goal.id},now);
  assert.equal(db.club(a!.id,undefined,now).coins,before.coins+before.goals.reduce((sum,g)=>sum+g.reward,0));
  assert.throws(()=>db.club(a!.id,{op:"claim",id:"chest"},now));
+}));
+
+test("season rewards reject replay, spoofed prizes and self referrals",()=>withDatabase(db=>{
+ const user=db.getOrCreateGoogleProfile({providerUserId:"member",email:"member@sample.test",displayName:"Member"});
+ const now=Date.now(),board=db.club(user.id,undefined,now);
+ const spin=board.seasonBoard!.prizes.find(p=>p.id.startsWith("spin-"))!;
+ const action={op:"prize" as const,id:spin.id};
+ const paid=db.club(user.id,action,now);
+ assert.equal(paid.coins,board.coins+paid.seasonBoard!.receipt!.amount);
+ assert.throws(()=>db.club(user.id,action,now));
+ assert.throws(()=>db.club(user.id,{op:"prize",id:"forged"},now));
+ assert.throws(()=>db.club(user.id,{op:"prize",id:board.seasonBoard!.prizes.find(p=>p.id.startsWith("pass-"))!.id},now));
+ assert.throws(()=>db.club(user.id,{op:"refer",code:user.username},now));
+ assert.equal(db.club(user.id,undefined,now).coins,paid.coins);
+ const back=db.club(user.id,undefined,now+8*86400000);
+ assert.ok(back.seasonBoard!.prizes.some(p=>p.id.startsWith("return-")));
 }));

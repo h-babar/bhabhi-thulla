@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { SocialPlayerProfile } from "@getaway-cards/shared";
 import type { ReactNode } from "react";
@@ -48,7 +49,7 @@ export function ProgressSidebar({ rank, xp, coins, friends, onViewFriends }: Pro
         <Pressable accessibilityRole="button" accessibilityLabel="View Events" onPress={() => router.push("/(tabs)/events")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[styles.viewAllText, foreground]}>VIEW EVENTS →</Text></Pressable>
       </Panel>
       <View style={[styles.friendsPanel, scene && { backgroundColor: scene.base[2], borderColor: scene.border, borderTopColor: scene.accent, borderRadius: scene.radius + 5 }]}>
-        <View style={styles.friendsHead}><Text style={[styles.kicker, accent]}>FRIENDS ONLINE</Text><Text style={[styles.onlineCount, scene && { backgroundColor: scene.primary[1], color: scene.primaryInk, borderRadius: scene.radius }]}>{online.length}</Text></View>
+        <View style={styles.friendsHead}><Text style={[styles.kicker, accent]}><Phrase label={"FRIENDS ONLINE"}/></Text><Text style={[styles.onlineCount, scene && { backgroundColor: scene.primary[1], color: scene.primaryInk, borderRadius: scene.radius }]}>{online.length}</Text></View>
         {online.length ? online.map((friend) => (
           <View key={friend.id} style={styles.friend}>
             <PlayerAvatar name={friend.displayName} url={friend.avatarUrl ?? friend.photoUrl} avatarId={friend.selectedAvatarId ?? friend.avatarId} size={27} online />

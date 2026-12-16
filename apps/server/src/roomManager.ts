@@ -1,3 +1,4 @@
+import {moderated} from "./conduct.js";
 import {
   AVATAR_PRESETS,
   ONLINE_QUICK_MATCH_PLAYER_COUNT,
@@ -1299,6 +1300,7 @@ export class RoomManager {
     }
 
     const sender = this.findParticipant(room.state, actorId);
+    if(typeof body!=="string" || !moderated(body))return undefined;
     const trimmed = body.trim().slice(0, 240);
     if (!sender || trimmed.length === 0) {
       return undefined;

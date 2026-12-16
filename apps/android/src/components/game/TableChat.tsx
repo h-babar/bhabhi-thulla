@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { ChatMessage } from "@getaway-cards/shared";
 import { LinearGradient } from "expo-linear-gradient";
@@ -48,7 +49,7 @@ export function TableChat(p:Props) {
         <View style={s.row}>
           <MaterialCommunityIcons name="message-text-outline" size={22} color={accent}/>
           <View style={s.fill}>
-            <Text style={s.title}>Table chat</Text>
+            <Text style={s.title}><Phrase label={"Table chat"}/></Text>
             {!small && <Text style={s.meta}>{p.offline?"Offline table":p.players+" seats  ·  This table only"}</Text>}
           </View>
           {p.voice && <Pressable style={s.icon} accessibilityRole="button" accessibilityLabel={p.muted?"Restore voices":"Mute other players"} onPress={p.onSpeaker}>

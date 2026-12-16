@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
@@ -35,7 +36,7 @@ export function TurnPrompt({ active, turnKey, compact, selected, playTaps, vibra
       <View pointerEvents="none" style={[styles.innerFrame, scene && { borderColor: scene.border }]} />
       <View pointerEvents="none" style={[styles.topLight, scene && { backgroundColor: scene.accent }]} />
       <View style={[styles.icon, scene && { backgroundColor: scene.primary[1], borderColor: scene.accent, borderRadius: scene.radius, borderTopLeftRadius: scene.radius, borderTopRightRadius: scene.radius, borderBottomLeftRadius: scene.radius, borderBottomRightRadius: scene.radius }]}><MaterialCommunityIcons name={selected ? "check-bold" : "gesture-tap"} size={19} color={scene?.primaryInk ?? "#142836"} /></View>
-      <View><Text style={[styles.title, scene && { color: scene.accent }]}>YOUR TURN</Text><Text style={[styles.hint, scene && { color: scene.muted }]}>{selected ? "Tap again to play" : playTaps === 2 ? "Tap twice to play" : "Tap a card to play"}</Text></View>
+      <View><Text style={[styles.title, scene && { color: scene.accent }]}><Phrase label={"YOUR TURN"}/></Text><Text style={[styles.hint, scene && { color: scene.muted }]}>{selected ? "Tap again to play" : playTaps === 2 ? "Tap twice to play" : "Tap a card to play"}</Text></View>
     </LinearGradient>
   </View>;
 }

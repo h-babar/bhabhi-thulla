@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import {SalonInlay} from "./SalonInlay";
 import { CardEffectPicker } from "./CardAura";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -64,7 +65,7 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
             </View>)}
           </View>
           <Pressable accessibilityRole="button" onPress={suggest} style={s.suggest}>
-            <MaterialCommunityIcons name="shuffle-variant" size={18} color="#FFDE96"/><Text style={s.text}>Suggest a pairing</Text>
+            <MaterialCommunityIcons name="shuffle-variant" size={18} color="#FFDE96"/><Text style={s.text}><Phrase label={"Suggest a pairing"}/></Text>
           </Pressable>
         </View>
         <View style={[s.controls,wide && {width:Math.min(405,width*.49)}]}>
@@ -77,7 +78,7 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
           <CardEffectPicker value={cardEffect} onChange={setCardEffect}/>
           <LaserPicker value={laser} onChange={setLaser}/>
           <View style={{flexDirection:"row",gap:10}}>
-            <Pressable accessibilityRole="button" onPress={()=>{setTable(DEFAULT_ATMOSPHERE);setDeck("vintage");setCardEffect("Off");setLaser("Mint");}} style={[s.action,{backgroundColor:"#21434F"}]}><Text style={s.text}>Defaults</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={()=>{setTable(DEFAULT_ATMOSPHERE);setDeck("vintage");setCardEffect("Off");setLaser("Mint");}} style={[s.action,{backgroundColor:"#21434F"}]}><Text style={s.text}><Phrase label={"Defaults"}/></Text></Pressable>
             <Pressable accessibilityRole="button" onPress={begin} style={[s.action,{flex:1.6,backgroundColor:"#FFD68A"}]}><Text style={[s.text,{color:"#0D2433"}]}>Continue  →</Text></Pressable>
           </View>
         </View>

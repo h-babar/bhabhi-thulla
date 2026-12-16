@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { CardEffectPicker } from "./CardAura";
 import { LaserPicker } from "./LaserPicker";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -37,7 +38,7 @@ export function AppearanceSelector({ cardsOnly = false }: { cardsOnly?: boolean 
   return (
     <View style={styles.root}>
       {!cardsOnly && <View style={styles.heading}>
-        <View><Text style={styles.eyebrow}>APPEARANCE</Text><Text style={styles.title}>Table and cards</Text></View>
+        <View><Text style={styles.eyebrow}><Phrase label={"APPEARANCE"}/></Text><Text style={styles.title}><Phrase label={"Table and cards"}/></Text></View>
         <View style={styles.live}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE PREVIEW</Text></View>
       </View>}
       <View style={styles.tabs}>
@@ -49,13 +50,13 @@ export function AppearanceSelector({ cardsOnly = false }: { cardsOnly?: boolean 
       {tab === "experience" && <>
           <AtmosphereSelector />
           <View style={styles.effects}>
-            <View style={styles.effectsCopy}><Text style={styles.effectsTitle}>EFFECTS QUALITY</Text><Text style={styles.effectsBody}>High adds gentle motion. Low keeps effects still and uses less battery.</Text></View>
+            <View style={styles.effectsCopy}><Text style={styles.effectsTitle}><Phrase label={"EFFECTS QUALITY"}/></Text><Text style={styles.effectsBody}>High adds gentle motion. Low keeps effects still and uses less battery.</Text></View>
             <View style={styles.qualityRow}>{(["off", "low", "high"] as TableEffectsQuality[]).map((quality) => <Pressable key={quality} accessibilityRole="button" accessibilityLabel={`${quality} effects quality`} accessibilityState={{ selected: effectsQuality === quality }} onPress={() => setEffectsQuality(quality)} style={[styles.quality, effectsQuality === quality && styles.qualitySelected]}><Text style={[styles.qualityText, effectsQuality === quality && styles.qualityTextSelected]}>{quality.toUpperCase()}</Text></Pressable>)}</View>
           </View>
         </>}
 
       {tab === "cards" && <View style={styles.effects}>
-        <View style={styles.effectsCopy}><Text style={styles.effectsTitle}>PLAY A CARD</Text><Text style={styles.effectsBody}>{playTaps === 1 ? "Tap a legal card to play it." : "Tap to select, then tap the same card to play."}</Text></View>
+        <View style={styles.effectsCopy}><Text style={styles.effectsTitle}><Phrase label={"PLAY A CARD"}/></Text><Text style={styles.effectsBody}>{playTaps === 1 ? "Tap a legal card to play it." : "Tap to select, then tap the same card to play."}</Text></View>
         <View style={styles.qualityRow}>{([1, 2] as const).map(count => <Pressable key={count} accessibilityRole="radio" accessibilityState={{ checked: playTaps === count }} onPress={() => setPlayTaps(count)} style={[styles.quality, {minHeight:44}, playTaps === count && styles.tapActive]}><Text style={[styles.qualityText, playTaps === count && {color:"#162B35"}]}>{count === 1 ? "1 tap" : "2 taps"}</Text></Pressable>)}</View>
       </View>}
       {tab === "cards" && <><LaserPicker /><CardEffectPicker/></>}

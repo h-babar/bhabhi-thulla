@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { PlayingCard } from "@/components/game/PlayingCard";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -143,9 +144,9 @@ export function StartupScreen(props: StartupScreenProps) {
           {!props.error && <View style={styles.steps}>{STEPS.map((label, index) => <View key={label} style={styles.step}><View style={[styles.stepLine, index < currentStep && styles.stepLineComplete, index === currentStep && styles.stepLineActive]} /><Text style={[styles.stepText, index <= currentStep && styles.stepTextActive]}>{index < currentStep ? "✓ " : ""}{label}</Text></View>)}</View>}
           {props.slow && !props.error && <Text style={styles.detail}>Taking a little longer. Your saved progress is safe.</Text>}
           {props.error && <Text accessibilityRole="alert" style={styles.error}>{props.error}</Text>}
-          {props.stalled && <View style={styles.actions}><Pressable accessibilityRole="button" onPress={props.onRetry} style={styles.retry}><MaterialCommunityIcons name="refresh" size={16} color={colors.ink} /><Text style={styles.retryText}>Try again</Text></Pressable><Pressable accessibilityRole="button" onPress={props.onContinueOffline} style={styles.offline}><Text style={styles.offlineText}>Play offline</Text><MaterialCommunityIcons name="arrow-right" size={16} color={colors.ivory} /></Pressable></View>}
+          {props.stalled && <View style={styles.actions}><Pressable accessibilityRole="button" onPress={props.onRetry} style={styles.retry}><MaterialCommunityIcons name="refresh" size={16} color={colors.ink} /><Text style={styles.retryText}><Phrase label={"Try again"}/></Text></Pressable><Pressable accessibilityRole="button" onPress={props.onContinueOffline} style={styles.offline}><Text style={styles.offlineText}>Play offline</Text><MaterialCommunityIcons name="arrow-right" size={16} color={colors.ivory} /></Pressable></View>}
         </View>
-        {!props.stalled && <View style={[styles.tip, compact && styles.tipCompact]}><Text style={styles.tipLabel}>TABLE TIP</Text><Text style={styles.tipText}>{tip}</Text></View>}
+        {!props.stalled && <View style={[styles.tip, compact && styles.tipCompact]}><Text style={styles.tipLabel}><Phrase label={"TABLE TIP"}/></Text><Text style={styles.tipText}>{tip}</Text></View>}
       </Animated.View>
       </ScrollView>
     </LinearGradient>

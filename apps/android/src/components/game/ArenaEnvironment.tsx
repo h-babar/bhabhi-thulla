@@ -57,6 +57,12 @@ function ArenaEnvironmentComponent({ id = DEFAULT_ATMOSPHERE, quality = "high", 
   };
 
   return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" testID={`arena-environment-${preset.id}`} style={styles.room}>
+    {profile.animated && preset.surfaceMode==="scene" && !preview && quality==="high" && <>
+      <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:"#476CA8",opacity:cycle.interpolate({inputRange:[0,.36,.72,1],outputRange:[0,.085,.03,0]})}]}/>
+      <Animated.View style={{position:"absolute",top:"-15%",height:"130%",width:"38%",opacity:.08,transform:[{translateX:drift(150*scale)},{rotate:"-18deg"}]}}>
+        <LinearGradient colors={["#FFF0BE00","#FFF0BE","#FFF0BE00"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
+      </Animated.View>
+    </>}
     {preset.kind === "lights" && [false, true].map(right => <View key={String(right)} style={[styles.lightCorner, right ? { right: 0 } : { left: 0 }, { width: width * 0.22, height: height * 0.44 }]}>
       <Animated.View style={[styles.spotlight, { width: width * 0.12, height: height * 0.64, left: width * 0.03, top: -height * 0.12, opacity: breathe(right), transform: [{ rotate: right ? "22deg" : "-22deg" }, { translateX: drift(8 * scale) }] }]}>
         <LinearGradient colors={[atmosphereTint(right ? preset.secondary : preset.primary, 0), atmosphereTint(right ? preset.secondary : preset.primary, 0.18), atmosphereTint(right ? preset.secondary : preset.primary, 0)]} locations={[0, 0.5, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />

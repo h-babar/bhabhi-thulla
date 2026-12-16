@@ -1,3 +1,5 @@
+import {Phrase} from "@/store/language";
+import {SeasonLink} from "@/components/SeasonLink";
 import {RoyalLink} from "@/components/RoyalLink";
 import { refreshTables, useTables } from "@/store/tableSession";
 import { returnToTable } from "@/store/gameStore";
@@ -186,11 +188,12 @@ export function HomeScreen() {
               <Text style={styles.tableLabel}>{r.roomCode}   {new Date(r.finished).toLocaleTimeString()} {r.cost ? "   -"+r.cost+" coins":""}</Text>
               <Text style={{color:"#ade3dc",marginTop:5}}>{r.summary}</Text>
             </View>)}</ScrollView>
-            <Pressable onPress={()=>showHistory(false)} style={styles.tableAction}><Text style={styles.tableLabel}>Close</Text></Pressable>
+            <Pressable onPress={()=>showHistory(false)} style={styles.tableAction}><Text style={styles.tableLabel}><Phrase label={"Close"}/></Text></Pressable>
           </View>
         </View>
       </Modal>
       <RoyalLink/>
+    <SeasonLink home/>
       <HomeSecondaryGrid
         compact={compact}
         portrait={portrait}
@@ -254,7 +257,7 @@ export function HomeScreen() {
           <PlayerAvatar name={incomingInvite.sender.displayName} url={incomingInvite.sender.avatarUrl} avatarId={incomingInvite.sender.selectedAvatarId ?? incomingInvite.sender.avatarId} size={32} online />
           <View style={styles.grow}><Text style={styles.bannerTitle}>{incomingInvite.sender.displayName} invited you</Text><Text style={styles.bannerMeta}>Join their private table</Text></View>
           <Pressable accessibilityLabel="Decline invitation" onPress={() => home.declineInvite(incomingInvite.id)} style={styles.bannerDecline}><MaterialCommunityIcons name="close" size={19} color={colors.ivory} /></Pressable>
-          <Pressable accessibilityLabel="Accept invitation" onPress={() => { setWaitingForFriendRoom(true); home.acceptInvite(incomingInvite.id); }} style={styles.bannerAccept}><Text style={styles.bannerAcceptText}>JOIN</Text></Pressable>
+          <Pressable accessibilityLabel="Accept invitation" onPress={() => { setWaitingForFriendRoom(true); home.acceptInvite(incomingInvite.id); }} style={styles.bannerAccept}><Text style={styles.bannerAcceptText}><Phrase label={"JOIN"}/></Text></Pressable>
         </View>
       )}
 
@@ -316,16 +319,16 @@ function PrivateTableModal(props: {
       <SheetHeader icon="shield-lock-outline" title="Private table" subtitle="Create a room or join with a code" onClose={props.onClose} />
       {props.offline ? <OfflineMessage /> : <>
         {!!props.error && <Text accessibilityRole="alert" style={{color:"#ffd094",fontWeight:"700"}}>{friendlyError(props.error)}</Text>}
-        <Text style={styles.sheetLabel}>JOIN WITH CODE</Text>
+        <Text style={styles.sheetLabel}><Phrase label={"JOIN WITH CODE"}/></Text>
         <View style={styles.joinRow}>
           <TextInput autoCapitalize="characters" autoCorrect={false} maxLength={6} onChangeText={(value) => props.onCode(value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="ABC123" placeholderTextColor="#7B9687" style={styles.codeInput} value={props.roomCode} />
-          <Pressable accessibilityLabel="Join Room" disabled={props.busy} onPress={props.onJoin} style={styles.sheetPrimary}><Text style={styles.sheetPrimaryText}>JOIN</Text></Pressable>
+          <Pressable accessibilityLabel="Join Room" disabled={props.busy} onPress={props.onJoin} style={styles.sheetPrimary}><Text style={styles.sheetPrimaryText}><Phrase label={"JOIN"}/></Text></Pressable>
         </View>
         {props.rooms.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roomList}>{props.rooms.slice(0, 6).map((room) => <Pressable key={room.roomCode} onPress={() => props.onJoinRoom(room.roomCode)} style={styles.roomChip}><Text style={styles.roomChipCode}>{room.roomCode}</Text><Text style={styles.roomChipMeta}>{room.playerCount}/{room.maxPlayers}</Text></Pressable>)}</ScrollView>}
         <View style={styles.sheetDivider} />
-        <View style={styles.sheetSplit}><View><Text style={styles.sheetLabel}>HOST A TABLE</Text><Text style={styles.sheetHint}>Choose the table size</Text></View><View style={styles.switchRow}><Text style={styles.switchText}>PUBLIC</Text><Switch value={props.visibility === "public"} onValueChange={(value) => props.onVisibility(value ? "public" : "private")} trackColor={{ false: "#26332d", true: colors.emerald }} thumbColor={colors.ivory} /></View></View>
+        <View style={styles.sheetSplit}><View><Text style={styles.sheetLabel}><Phrase label={"HOST A TABLE"}/></Text><Text style={styles.sheetHint}><Phrase label={"Choose the table size"}/></Text></View><View style={styles.switchRow}><Text style={styles.switchText}>PUBLIC</Text><Switch value={props.visibility === "public"} onValueChange={(value) => props.onVisibility(value ? "public" : "private")} trackColor={{ false: "#26332d", true: colors.emerald }} thumbColor={colors.ivory} /></View></View>
         <View style={styles.choices}>{[2, 3, 4, 5, 6].map((count) => <Choice key={count} active={props.players === count} label={String(count)} onPress={() => props.onPlayers(count)} />)}</View>
-        <Pressable accessibilityLabel="Create Room" disabled={props.busy} onPress={props.onCreate} style={[styles.widePrimary, props.busy && styles.disabled]}><MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.ink} /><Text style={styles.widePrimaryText}>CREATE ROOM</Text></Pressable>
+        <Pressable accessibilityLabel="Create Room" disabled={props.busy} onPress={props.onCreate} style={[styles.widePrimary, props.busy && styles.disabled]}><MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.ink} /><Text style={styles.widePrimaryText}><Phrase label={"CREATE ROOM"}/></Text></Pressable>
       </>}
     </Sheet>
   );
@@ -336,11 +339,11 @@ function PracticeModal(props: { visible: boolean; busy: boolean; offline: boolea
     <Sheet visible={props.visible} onClose={props.onClose}>
       <SheetHeader icon="robot-outline" title="Bot practice" subtitle="A relaxed table. Your rules, your pace." onClose={props.onClose} />
       <View style={styles.localReady}><MaterialCommunityIcons name="robot-happy-outline" size={20} color={colors.emerald} /><Text style={styles.localReadyText}>Bot practice works without an internet connection.</Text></View>
-      <Text style={styles.sheetLabel}>BOT DIFFICULTY</Text>
+      <Text style={styles.sheetLabel}><Phrase label={"BOT DIFFICULTY"}/></Text>
       <View style={styles.choices}>{(["easy", "normal", "hard"] as const).map((item) => <Choice key={item} active={props.difficulty === item} label={item.toUpperCase()} onPress={() => props.onDifficulty(item)} />)}</View>
       <Text style={styles.sheetLabel}>PLAYERS</Text>
       <View style={styles.choices}>{[2, 3, 4, 5, 6].map((count) => <Choice key={count} active={props.players === count} label={String(count)} onPress={() => props.onPlayers(count)} />)}</View>
-      <Pressable accessibilityLabel="Start Practice" disabled={props.busy} onPress={props.onStart} style={[styles.widePrimary, props.busy && styles.disabled]}><MaterialCommunityIcons name="play" size={20} color={colors.ink} /><Text style={styles.widePrimaryText}>START PRACTICE</Text></Pressable>
+      <Pressable accessibilityLabel="Start Practice" disabled={props.busy} onPress={props.onStart} style={[styles.widePrimary, props.busy && styles.disabled]}><MaterialCommunityIcons name="play" size={20} color={colors.ink} /><Text style={styles.widePrimaryText}><Phrase label={"START PRACTICE"}/></Text></Pressable>
     </Sheet>
   );
 }
@@ -375,7 +378,7 @@ function Choice({ active, label, onPress }: { active: boolean; label: string; on
 }
 
 function OfflineMessage() {
-  return <View style={styles.offlineBox}><MaterialCommunityIcons name="wifi-off" size={20} color={colors.danger} /><View style={styles.grow}><Text style={styles.offlineTitle}>No connection</Text><Text style={styles.sheetHint}>Reconnect to start a server-validated table.</Text></View></View>;
+  return <View style={styles.offlineBox}><MaterialCommunityIcons name="wifi-off" size={20} color={colors.danger} /><View style={styles.grow}><Text style={styles.offlineTitle}><Phrase label={"No connection"}/></Text><Text style={styles.sheetHint}>Reconnect to start a server-validated table.</Text></View></View>;
 }
 
 function presenceLabel(friend: SocialPlayerProfile) {

@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { OnlineBadge } from "@/components/home/OnlineBadge";
 import { ClubArtwork } from "@/components/ui/ClubArtwork";
 import { ClubEntrance } from "@/components/ui/ClubMotion";
@@ -18,6 +19,8 @@ export function PlayScreen() {
   const router = useRouter();
   const [roomCode, setRoomCode] = useState("");
   const [publicRoom, setPublicRoom] = useState(false);
+  const [pace,setPace]=useState(20);
+  const [reverse,setReverse]=useState(false);
   const [players, setPlayers] = useState(4);
   const [difficulty, setDifficulty] = useState<"easy" | "normal" | "hard">("hard");
   const [tableTab, setTableTab] = useState<"host" | "join" | "rooms">("host");
@@ -37,12 +40,19 @@ export function PlayScreen() {
   const enter = (ok: boolean, lobby = false) => { if (ok) router.push(lobby ? "/lobby" : "/match"); };
   const practice = () => {
     Alert.alert("Practice table", "Learn following suit, Thulla and escaping at an offline table with guided hints.", [
+      { text: "Interactive lesson", onPress:()=>router.push("/lesson" as never) },
       { text: "Not now", style: "cancel" },
       { text: "Start tutorial", onPress: () => setup({practice:"1",tutorial:"1",players:"2",difficulty:"easy"}) }
     ]);
   };
 
   return <AppScreen title="Choose your table" eyebrow="THE CARD ROOM">
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:9}}>
+      <Pressable onPress={()=>setup({bots:"1",players:"6",difficulty:"hard",pace:"10"})} style={{padding:14,flexGrow:1,borderRadius:16,backgroundColor:"#755125"}}><Text style={{color:"#fff0c5",fontWeight:"900"}}>2× placement coins</Text><Text style={{color:"white"}}>6 seats · Hard · 10s</Text></Pressable>
+      {[10,20,40].map((pace,i)=><Pressable key={pace} onPress={()=>setup({bots:"1",players:"4",difficulty,pace:String(pace)})} style={{flexGrow:1,padding:14,backgroundColor:["#623245","#164c4d","#233858"][i],borderRadius:16,borderWidth:1,borderColor:"#866f54"}}>
+        <Text style={{color:"#ffe4a8",fontWeight:"900"}}>{["⚡ Speed","♠ Traditional","◇ Relaxed"][i]}</Text><Text style={{color:"#ddd"}}>Offline · {pace}s per turn</Text>
+      </Pressable>)}
+    </View>
     <View style={[styles.columns, landscape && styles.columnsWide]}>
       <View style={styles.modes}>
         <Pressable accessibilityRole="button" onPress={() => router.push("/online-match" as never)} style={({ pressed }) => [styles.online,compact && {minHeight:88,paddingVertical:8}, pressed && styles.pressed]}>
@@ -52,11 +62,15 @@ export function PlayScreen() {
           <View style={styles.grow}><View style={styles.liveLine}><View style={styles.dot} /><Text style={styles.kicker}>REAL-TIME MULTIPLAYER</Text></View><Text style={styles.onlineTitle}>Play Online</Text><Text style={styles.body}>Four seats · Live matchmaking</Text></View>
           <MaterialCommunityIcons name="arrow-top-right" size={25} color={colors.gold} />
         </Pressable>
-        <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Offline tables</Text><Text style={styles.meta}>2–6 players</Text></View>
-        <Pressable style={[styles.mode,{flex:undefined,minHeight:52}]} accessibilityRole="button" onPress={()=>router.push("/rankings" as never)}><MaterialCommunityIcons name="trophy" size={24} color="#ffda89"/><View style={styles.grow}><Text style={styles.modeTitle}>Rankings</Text><Text style={styles.modeHint}>Weekly standings · Season prizes</Text></View><MaterialCommunityIcons name="chevron-right" size={20} color={colors.ivory}/></Pressable>
+        <View style={styles.sectionHead}><Text style={styles.sectionTitle}><Phrase label={"Offline tables"}/></Text><Text style={styles.meta}>2–6 players</Text></View>
+        <Pressable style={[styles.mode,{flex:undefined,minHeight:52}]} accessibilityRole="button" onPress={()=>router.push("/rankings" as never)}><MaterialCommunityIcons name="trophy" size={24} color="#ffda89"/><View style={styles.grow}><Text style={styles.modeTitle}><Phrase label={"Rankings"}/></Text><Text style={styles.modeHint}>Weekly standings · Season prizes</Text></View><MaterialCommunityIcons name="chevron-right" size={20} color={colors.ivory}/></Pressable>
         <View style={styles.modeRow}>
           <ModeCard icon="lightning-bolt-outline" label="Quick Match" hint="Offline · 4 seats" onPress={() => setup({difficulty})} />
-          <ModeCard icon="robot-outline" label="Bot Table" hint={`${players} seats · ${difficulty} bots`} onPress={() => setup({bots:"1",players:String(players),difficulty})} />
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8}}>
+           <Pressable onPress={()=>setReverse(v=>!v)} style={{backgroundColor:"#153548",padding:12,borderRadius:12}}><Text style={{color:"#ffda95"}}>Bot table · {reverse?"Reverse":"Standard"} ↻</Text></Pressable>
+           <Pressable onPress={()=>setPace(v=>v===20?30:v===30?10:20)} style={{backgroundColor:"#153548",padding:12,borderRadius:12}}><Text style={{color:"#ffda95"}}>{pace}s per turn</Text></Pressable>
+          </View>
+          <ModeCard icon="robot-outline" label="Bot Table" hint={`${players} seats · ${difficulty} bots`} onPress={() => setup({bots:"1",players:String(players),difficulty,pace:String(pace),reverse:reverse?"1":"0"})} />
         </View>
         <View style={styles.modeRow}>
           <ModeCard icon="school-outline" label="Practice" hint="Learn with guided hints" onPress={practice} />
@@ -68,9 +82,9 @@ export function PlayScreen() {
         <View style={styles.sectionHead}><View>{!compact && <Text style={styles.kicker}>PRIVATE ROOM</Text>}<Text style={styles.title}>Play with friends</Text></View><MaterialCommunityIcons name="account-group-outline" size={26} color={colors.gold} /></View>
         <View style={styles.tabs}>{(["host", "join", "rooms"] as const).map(tab => <Pressable accessibilityRole="tab" accessibilityState={{ selected: tableTab === tab }} key={tab} onPress={() => setTableTab(tab)} style={[styles.tab, tableTab === tab && styles.tabActive]}><Text style={[styles.tabText, tableTab === tab && styles.tabTextActive]}>{tab === "host" ? "Create" : tab === "join" ? "Join a room" : "Open tables"}</Text></Pressable>)}</View>
         {tableTab === "host" ? <>
-          <View style={styles.optionRow}><Text style={styles.label}>Seats</Text><View style={styles.chips}>{[2,3,4,5,6].map(count => <Choice key={count} active={players === count} label={String(count)} onPress={() => setPlayers(count)} />)}</View></View>
-          <View style={styles.optionRow}><Text style={styles.label}>Bot skill</Text><View style={styles.chips}>{(["easy","normal","hard"] as const).map(item => <Choice key={item} active={difficulty === item} label={item.charAt(0).toUpperCase() + item.slice(1)} onPress={() => setDifficulty(item)} />)}</View></View>
-          <View style={styles.optionRow}><View style={styles.grow}><Text style={styles.label}>List publicly</Text>{!compact && <Text style={styles.meta}>{publicRoom ? "Anyone can discover your room" : "Only players with your code can join"}</Text>}</View><Switch accessibilityLabel="List room publicly" value={publicRoom} onValueChange={setPublicRoom} thumbColor={colors.ivory} trackColor={{ false: "#345F70", true: "#489A98" }} /></View>
+          <View style={styles.optionRow}><Text style={styles.label}><Phrase label={"Seats"}/></Text><View style={styles.chips}>{[2,3,4,5,6].map(count => <Choice key={count} active={players === count} label={String(count)} onPress={() => setPlayers(count)} />)}</View></View>
+          <View style={styles.optionRow}><Text style={styles.label}><Phrase label={"Bot skill"}/></Text><View style={styles.chips}>{(["easy","normal","hard"] as const).map(item => <Choice key={item} active={difficulty === item} label={item.charAt(0).toUpperCase() + item.slice(1)} onPress={() => setDifficulty(item)} />)}</View></View>
+          <View style={styles.optionRow}><View style={styles.grow}><Text style={styles.label}><Phrase label={"List publicly"}/></Text>{!compact && <Text style={styles.meta}>{publicRoom ? "Anyone can discover your room" : "Only players with your code can join"}</Text>}</View><Switch accessibilityLabel="List room publicly" value={publicRoom} onValueChange={setPublicRoom} thumbColor={colors.ivory} trackColor={{ false: "#345F70", true: "#489A98" }} /></View>
           <GameButton loading={busy} label="Create Room" hint={compact ? undefined : publicRoom ? "An open table for everyone" : "Your private invitation code"} icon="plus" onPress={() => void createRoom({ ...defaultSettings, maxPlayers: players }, publicRoom ? "public" : "private").then((ok) => enter(ok, true))} />
         </> : tableTab === "join" ? <View style={styles.joinContent}>
           <MaterialCommunityIcons name="key-outline" size={34} color={colors.gold} /><Text style={styles.joinTitle}>There’s a seat for you.</Text><Text style={styles.body}>Enter the six-character code from your host.</Text>
@@ -86,8 +100,8 @@ export function PlayScreen() {
   </AppScreen>;
 }
 
-function ModeCard({ icon, label, hint, onPress }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; hint: string; onPress: () => void }) { return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.mode, pressed && styles.pressed]}><ClubArtwork scene={label==="Quick Match"?"oasis":label==="Practice"?"garden":label==="Rules"?"library":"stars"}/><MaterialCommunityIcons name={icon} size={25} color={colors.gold} /><View style={styles.grow}><Text style={styles.modeTitle}>{label}</Text><Text style={styles.modeHint}>{hint}</Text></View><MaterialCommunityIcons name="chevron-right" size={18} color="#B3D9DC" /></Pressable>; }
-function Choice({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) { return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} style={[styles.choice, active && styles.choiceActive]}><Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text></Pressable>; }
+function ModeCard({ icon, label, hint, onPress }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; hint: string; onPress: () => void }) { return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.mode, pressed && styles.pressed]}><ClubArtwork scene={label==="Quick Match"?"oasis":label==="Practice"?"garden":label==="Rules"?"library":"stars"}/><MaterialCommunityIcons name={icon} size={25} color={colors.gold} /><View style={styles.grow}><Text style={styles.modeTitle}><Phrase label={label}/></Text><Text style={styles.modeHint}>{hint}</Text></View><MaterialCommunityIcons name="chevron-right" size={18} color="#B3D9DC" /></Pressable>; }
+function Choice({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) { return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} style={[styles.choice, active && styles.choiceActive]}><Text style={[styles.choiceText, active && styles.choiceTextActive]}><Phrase label={label}/></Text></Pressable>; }
 
 const styles = StyleSheet.create({
   onlineEdge: { position: "absolute", top: 1, left: 18, right: 18, height: 1, backgroundColor: "rgba(202,255,236,0.65)" },

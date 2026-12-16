@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { useMatchSetup } from "@/components/game/MatchSetup";
 import { TablePreparation } from "@/components/game/TablePreparation";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -32,7 +33,7 @@ export function LobbyScreen() {
   const share = async () => { await Share.share({ title: "Join my Bhabhi Thulla table", message: `Join room ${state.roomCode}: ${WEB_APP_URL}/join/${state.roomCode}`, url: `${WEB_APP_URL}/join/${state.roomCode}` }); };
   const leave = () => Alert.alert("Leave this table?", "You can return with the code while the lobby is open.", [{ text: "Stay", style: "cancel" }, { text: "Leave", style: "destructive", onPress: () => { if (busy) return; setBusy(true); void quitMatch(false).then(ok => { if (ok) router.replace("/(tabs)/play"); }).finally(() => setBusy(false)); } }]);
   const start = async () => { if (busy) return; setBusy(true); try { if (await startGame()) router.replace("/match"); } finally { setBusy(false); } };
-  return <AppScreen title="Your table" eyebrow="ROOM LOBBY" back right={<Pressable accessibilityRole="button" accessibilityLabel="Share room invitation" onPress={() => void share()} style={styles.share}><MaterialCommunityIcons name="share-variant-outline" size={20} color={colors.gold} /><Text style={styles.shareText}>Invite</Text></Pressable>}>
+  return <AppScreen title="Your table" eyebrow="ROOM LOBBY" back right={<Pressable accessibilityRole="button" accessibilityLabel="Share room invitation" onPress={() => void share()} style={styles.share}><MaterialCommunityIcons name="share-variant-outline" size={20} color={colors.gold} /><Text style={styles.shareText}><Phrase label={"Invite"}/></Text></Pressable>}>
     <TablePreparation />
     <View style={[styles.layout, landscape && styles.layoutWide]}>
       <View style={[styles.roster, compact && styles.compactPanel]}>
@@ -44,16 +45,16 @@ export function LobbyScreen() {
             <View style={styles.grow}><Text numberOfLines={1} style={styles.playerName}>{player.username}{player.isYou ? " · You" : ""}</Text><Text style={styles.playerMeta}>{player.isBot ? `${player.botDifficulty ?? "normal"} bot` : player.id === state.hostId ? "Host" : player.ready ? "Ready to play" : "Not ready yet"}</Text></View>
             <MaterialCommunityIcons name={player.ready || player.isBot ? "check-circle" : "clock-outline"} size={18} color={player.ready || player.isBot ? colors.emerald : "#B3D6DB"} />
           </View> : <Pressable key={index} accessibilityRole="button" accessibilityLabel={isHost ? "Add smart bot" : "Open seat"} disabled={!isHost || busy} onPress={() => void addBot("hard")} style={[styles.player, styles.openSeat, compact && styles.playerCompact]}>
-            <View style={styles.openAvatar}><MaterialCommunityIcons name={isHost ? "plus" : "account-outline"} size={23} color="#B3D6DB" /></View><View style={styles.grow}><Text style={styles.openName}>Open seat</Text><Text style={styles.playerMeta}>{isHost ? "Invite a friend or add a bot" : "Waiting for another player"}</Text></View>{isHost && <MaterialCommunityIcons name="robot-outline" size={18} color={colors.gold} />}
+            <View style={styles.openAvatar}><MaterialCommunityIcons name={isHost ? "plus" : "account-outline"} size={23} color="#B3D6DB" /></View><View style={styles.grow}><Text style={styles.openName}><Phrase label={"Open seat"}/></Text><Text style={styles.playerMeta}>{isHost ? "Invite a friend or add a bot" : "Waiting for another player"}</Text></View>{isHost && <MaterialCommunityIcons name="robot-outline" size={18} color={colors.gold} />}
           </Pressable>;
         })}</View>
         <View style={styles.rosterFooter}><MaterialCommunityIcons name="account-multiple-outline" size={17} color={colors.gold} /><Text style={styles.body}>{isHost ? "Invite your friends, then start when everyone is ready." : "Get ready. Your host will start the hand."}</Text></View>
       </View>
       <View style={[styles.details, landscape && styles.detailsWide]}>
-        <View style={[styles.codePanel, compact && styles.compactPanel]}><Text style={styles.kicker}>YOUR INVITATION CODE</Text><Text selectable style={styles.code}>{state.roomCode}</Text><Pressable accessibilityRole="button" onPress={() => void share()} style={styles.codeLink}><Text style={styles.codeLinkText}>Share invitation</Text><MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.gold} /></Pressable></View>
+        <View style={[styles.codePanel, compact && styles.compactPanel]}><Text style={styles.kicker}>YOUR INVITATION CODE</Text><Text selectable style={styles.code}>{state.roomCode}</Text><Pressable accessibilityRole="button" onPress={() => void share()} style={styles.codeLink}><Text style={styles.codeLinkText}><Phrase label={"Share invitation"}/></Text><MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.gold} /></Pressable></View>
         <View style={styles.rules}><Info icon="timer-outline" label={`${state.settings.turnSeconds}s turns`} /><Info icon="cards-outline" label={state.settings.funMode[0]!.toUpperCase() + state.settings.funMode.slice(1)} /><Info icon="account-eye-outline" label={state.settings.allowSpectators ? "Spectators on" : "Spectators off"} /><Info icon="microphone-outline" label={state.settings.voiceEnabled ? "Voice on" : "Voice off"} /></View>
         {self && (isHost ? <GameButton loading={busy} label="Start Game" icon="play" onPress={() => setup.ask(start)} /> : <GameButton label={self.ready ? "Ready to play" : "I’m ready"} icon="check-circle-outline" secondary={self.ready} onPress={() => self.ready ? void setReady(false) : setup.ask(()=>void setReady(true))} />)}
-        <Pressable accessibilityRole="button" disabled={busy} onPress={leave} style={styles.leave}><Text style={styles.leaveText}>Leave table</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={leave} style={styles.leave}><Text style={styles.leaveText}><Phrase label={"Leave table"}/></Text></Pressable>
       </View>
     </View>
     {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

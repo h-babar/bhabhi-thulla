@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { HomeTableArt } from "@/components/home/HomeTableArt";
 import { ClubEntrance } from "@/components/ui/ClubMotion";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -52,8 +53,8 @@ export function AuthScreen() {
               <Text style={styles.heroBody}>Follow suit. Play your last card. Avoid the Thulla.</Text>
             </View>
             <ClubEntrance style={[styles.form, landscape && styles.formWide, compact && styles.formCompact]}>
-              <View style={[styles.formHeading, typing && {display:"none"}, compact && styles.formHeadingCompact]}><View><Text style={styles.eyebrow}>WELCOME TO THE CLUB</Text><Text style={[styles.title, compact && styles.titleCompact]}>Take your seat</Text></View><MaterialCommunityIcons name="cards-playing-spade-multiple" size={30} color={colors.gold} /></View>
-              {!typing && !compact && <Text style={styles.label}>Choose your table name</Text>}
+              <View style={[styles.formHeading, typing && {display:"none"}, compact && styles.formHeadingCompact]}><View><Text style={styles.eyebrow}><Phrase label={"WELCOME TO THE CLUB"}/></Text><Text style={[styles.title, compact && styles.titleCompact]}><Phrase label={"Take your seat"}/></Text></View><MaterialCommunityIcons name="cards-playing-spade-multiple" size={30} color={colors.gold} /></View>
+              {!typing && !compact && <Text style={styles.label}><Phrase label={"Choose your table name"}/></Text>}
               <View style={[styles.nameRow, compact && styles.inputCompact, editing && {borderColor:"#FFDA8F",backgroundColor:"#0B2635"}]}>
                 <MaterialCommunityIcons name="account-outline" color={editing?"#FFDA8F":"#9EC7D4"} size={21}/>
                 <TextInput accessibilityLabel="Guest display name" autoCapitalize="words" autoCorrect={false} spellCheck={false} disableFullscreenUI
@@ -64,10 +65,10 @@ export function AuthScreen() {
                 {editing && <Text style={{fontSize:12,color:name.trim().length===1?"#FFAF9A":"#B5D6DC"}}>{name.length}/24</Text>}
                 {!!name && <Pressable accessibilityLabel="Clear name" hitSlop={6} onPress={()=>setName("")} style={{padding:7}}><MaterialCommunityIcons name="close-circle" size={19} color="#9EC7D4"/></Pressable>}
               </View>
-              {editing && name.trim().length<2 && <Text style={{color:"#FFD48C",marginTop:4,fontSize:12}}>Enter at least two characters</Text>}
+              {editing && name.trim().length<2 && <Text style={{color:"#FFD48C",marginTop:4,fontSize:12}}><Phrase label={"Enter at least two characters"}/></Text>}
               <View accessibilityLabel="Choose your avatar" style={styles.avatarRow}>{avatars.map((avatarId, index) => <Pressable accessibilityRole="button" accessibilityLabel={`Choose avatar ${index + 1}`} accessibilityState={{ selected: avatar === index }} key={avatarId} onPress={() => setAvatar(index)} style={[styles.avatar, avatar === index && styles.avatarSelected]}><PlayerAvatar name={`Avatar ${index + 1}`} avatarId={avatarId} size={compact ? 30 : 40} />{avatar === index && <View style={styles.avatarCheck}><MaterialCommunityIcons name="check" size={9} color={colors.ink} /></View>}</Pressable>)}</View>
-              <Pressable accessibilityRole="button" disabled={loading || google.busy} onPress={() => void guest()} style={({ pressed }) => [styles.guestButton, (loading || google.busy) && styles.disabled, pressed && styles.pressed]}>{loading && !google.busy ? <ActivityIndicator size="small" color={colors.ink} /> : <MaterialCommunityIcons name="arrow-right" size={21} color={colors.ink} />}<Text style={styles.guestText}>Play as Guest</Text></Pressable>
-              <Pressable accessibilityRole="button" disabled={!google.configured || !google.ready || loading || google.busy} onPress={() => void google.signIn()} style={({ pressed }) => [styles.googleButton, (!google.configured || !google.ready || loading || google.busy) && styles.disabled, pressed && styles.pressed]}>{google.busy ? <ActivityIndicator size="small" color={colors.ivory} /> : <MaterialCommunityIcons name="google" size={18} color={colors.ivory} />}<Text style={styles.googleText}>Continue with Google</Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={loading || google.busy} onPress={() => void guest()} style={({ pressed }) => [styles.guestButton, (loading || google.busy) && styles.disabled, pressed && styles.pressed]}>{loading && !google.busy ? <ActivityIndicator size="small" color={colors.ink} /> : <MaterialCommunityIcons name="arrow-right" size={21} color={colors.ink} />}<Text style={styles.guestText}><Phrase label={"Play as Guest"}/></Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={!google.configured || !google.ready || loading || google.busy} onPress={() => void google.signIn()} style={({ pressed }) => [styles.googleButton, (!google.configured || !google.ready || loading || google.busy) && styles.disabled, pressed && styles.pressed]}>{google.busy ? <ActivityIndicator size="small" color={colors.ivory} /> : <MaterialCommunityIcons name="google" size={18} color={colors.ivory} />}<Text style={styles.googleText}><Phrase label={"Continue with Google"}/></Text></Pressable>
               {(error || google.error) && <Text accessibilityRole="alert" style={styles.error}>{error ?? google.error}</Text>}
               <Text style={styles.note}>{google.configured ? "Guest progress stays here. Google keeps your profile across devices." : "Guest progress stays on this device. Google sign-in is unavailable in this build."}</Text>
             </ClubEntrance>

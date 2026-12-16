@@ -1,3 +1,4 @@
+import {observeErrors} from "@/store/diagnostics";
 import { observeHighlights } from "@/store/highlights";
 import "react-native-gesture-handler";
 import "react-native-reanimated";
@@ -26,6 +27,7 @@ export default function RootLayout() {
   useNotificationRouting();
   useClubAccount();
   useEffect(observeOfflineRewards, []);
+  useEffect(observeErrors,[]);
   useEffect(observeHighlights, []);
   const splashHandled=useRef(false);
   const onRootLayout = useCallback((_event: LayoutChangeEvent) => {

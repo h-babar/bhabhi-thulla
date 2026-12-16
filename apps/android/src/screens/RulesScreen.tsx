@@ -1,3 +1,4 @@
+import {useT} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -15,20 +16,21 @@ const rules = [
 ] as const;
 
 export function RulesScreen() {
+  const t=useT();
   return (
     <AppScreen title="How to Play" eyebrow="SERVER-VALIDATED RULES" back>
       <View style={[styles.goal, glassPanel]}>
-        <Text style={styles.goalLabel}>THE GOAL</Text>
-        <Text style={styles.goalTitle}>Empty your hand. Do not become Bhabhi.</Text>
-        <Text style={styles.goalBody}>Deck, turn order, legal moves, timers, trick results and final standings are controlled by the game server.</Text>
+        <Text style={styles.goalLabel}>{t("THE GOAL")}</Text>
+        <Text style={styles.goalTitle}>{t("Empty your hand. Do not become Bhabhi.")}</Text>
+        <Text style={styles.goalBody}>{t("Deck, turn order, legal moves, timers, trick results and final standings are controlled by the game server.")}</Text>
       </View>
       <View style={styles.grid}>
         {rules.map(([icon, title, body], index) => (
           <View key={title} style={[styles.rule, glassPanel]}>
             <View style={styles.number}><Text style={styles.numberText}>{index + 1}</Text></View>
             <MaterialCommunityIcons name={icon} size={27} color={index === 2 ? colors.goldBright : colors.emerald} />
-            <Text style={styles.title}>{title}</Text>
-            <Text style={styles.body}>{body}</Text>
+            <Text style={styles.title}>{t(title)}</Text>
+            <Text style={styles.body}>{t(body)}</Text>
           </View>
         ))}
       </View>

@@ -17,7 +17,7 @@ export async function syncClub(action?:ClubAction){
     const current=useNativeAuthStore.getState().profile;
     if(current?.id!==profile.id || store.getState().user!==profile.id)return false;
     store.setState({data,busy:false});
-    if(action && ["claim","buy"].includes(action.op))useNativeAuthStore.setState({profile:{...current,coins:data.coins}});
+    if(action && ["claim","buy","prize"].includes(action.op))useNativeAuthStore.setState({profile:{...current,coins:data.coins}});
     return true;
   }catch(e){
     if(store.getState().user===profile.id)store.setState({busy:false,error:e instanceof Error?e.message:"Try again"});

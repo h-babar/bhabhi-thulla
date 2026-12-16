@@ -33,7 +33,7 @@ test("Play Online remains separate from existing offline, Practice, and private-
   const prepare = readFileSync(new URL("../app/prepare.tsx", import.meta.url),"utf8");
   assert.ok(source.includes('pathname:"/prepare"'));
   assert.ok(source.includes('setup({difficulty})'));
-  assert.ok(source.includes('setup({bots:"1",players:String(players),difficulty})'));
+  assert.ok(source.includes('setup({bots:"1",players:String(players),difficulty,pace:String(pace),reverse:reverse?"1":"0"})'));
   assert.ok(source.includes('setup({practice:"1",tutorial:"1",players:"2",difficulty:"easy"})'));
   assert.ok(prepare.includes('game.quickPlay(difficulty, DEFAULT_SETTINGS)'));
   assert.ok(prepare.includes('game.playWithBots(difficulty, maxPlayers - 1'));

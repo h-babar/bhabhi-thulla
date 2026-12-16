@@ -1,3 +1,4 @@
+import {moderated} from "./conduct.js";
 import type { PlayerProfilePayload } from "@getaway-cards/shared";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth, type DecodedIdToken } from "firebase-admin/auth";
@@ -112,6 +113,7 @@ function bearerToken(request: Request): string | undefined {
 }
 
 function cleanPublicName(value: string): string {
+  if(!moderated(value))return "Guest";
   return value.replace(/[^\p{L}\p{N} ._'-]/gu, "").trim().replace(/\s+/g, " ").slice(0, 24) || "Guest";
 }
 

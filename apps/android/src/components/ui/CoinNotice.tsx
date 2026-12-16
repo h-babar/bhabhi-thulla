@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState } from "react";
@@ -23,7 +24,7 @@ export function useCoinNotice() {
           </LinearGradient>
           <View style={{width:52,height:1,backgroundColor:"#DCB86E"}}/>
         </View>
-        <Text style={{color:colors.goldBright,fontWeight:"800",fontSize:10,letterSpacing:2}}>DAILY REWARD</Text>
+        <Text style={{color:colors.goldBright,fontWeight:"800",fontSize:10,letterSpacing:2}}><Phrase label={"DAILY REWARD"}/></Text>
         <Text accessibilityLiveRegion="polite" style={{color:colors.ivory,fontWeight:"900",fontSize:26}}>{amount ? "+" + amount + " coins" : "No coins added"}</Text>
         <Text style={{color:colors.ivoryMuted,fontSize:12}}>{amount ? "Added to your balance" : "Check your reward status and try again."}</Text>
       </LinearGradient>

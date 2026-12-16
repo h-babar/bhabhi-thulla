@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import { useNativeAuthStore } from "@/store/authStore";
 import { useEventsStore } from "@/store/eventsStore";
 import { colors } from "@/theme/tokens";
 
-export function StarPill({ stars }: { stars: number }) { return <View accessibilityLabel={`${stars} Club Stars`}><ArenaPlate style={s.stars}><View style={s.starEmblem}><MaterialCommunityIcons name="star-four-points" size={18} color={colors.goldBright} /></View><Text style={s.count}>{stars}</Text><Text style={s.label}>CLUB STARS</Text></ArenaPlate></View>; }
+export function StarPill({ stars }: { stars: number }) { return <View accessibilityLabel={`${stars} Club Stars`}><ArenaPlate style={s.stars}><View style={s.starEmblem}><MaterialCommunityIcons name="star-four-points" size={18} color={colors.goldBright} /></View><Text style={s.count}>{stars}</Text><Text style={s.label}><Phrase label={"CLUB STARS"}/></Text></ArenaPlate></View>; }
 
 /** Runs only after the existing store accepts an actual reward claim. */
 export function useEventRewardClaim() {

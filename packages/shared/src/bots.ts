@@ -95,6 +95,21 @@ function chooseHardCard(state: GameState, botId: string, playableCards: Card[]):
 function chooseHardLead(state: GameState, botId: string, playableCards: Card[]): Card {
   const cards = preferFreshCards(state, botId, playableCards);
 
+  // Estimate danger from revealed cards and our own hand only.
+  const self=state.players.find(p=>p.id===botId)!;
+  const visible=[...self.hand,...state.discardPile];
+  const style=Array.from(botId).reduce((n,c)=>n+c.charCodeAt(0),0)%3;
+  const opponents=state.players.filter(p=>p.id!==botId && p.hand.length>0).length;
+  const choices=cards.map(card=>{
+    const length=self.hand.filter(c=>c.suit===card.suit).length;
+    const unknown=13-visible.filter(c=>c.suit===card.suit).length;
+    const exposed=unknown<opponents;
+    const higher=visible.filter(c=>c.suit===card.suit && rankValue(c.rank)>rankValue(card.rank)).length;
+    const risk=rankValue(card.rank)+higher;
+    const score=(length===1?10:0)-length*(style===2?3:1)+(exposed?-20-risk:style===1?risk*.6:-risk*.45);
+    return {card,score};
+  });
+  if(state.discardPile.length>=6 && cards.length>1)return choices.sort((a,b)=>b.score-a.score)[0]!.card;
   if (cards.length <= 3) {
     return highestCard(cards);
   }

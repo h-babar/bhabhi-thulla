@@ -1,3 +1,5 @@
+import {Phrase} from "@/store/language";
+import {SeasonLink} from "@/components/SeasonLink";
 import {RoyalLink} from "@/components/RoyalLink";
 import { ClubArtwork } from "@/components/ui/ClubArtwork";
 import { useMatchSetup } from "@/components/game/MatchSetup";
@@ -45,6 +47,7 @@ export function EventsScreen() {
   const minutes = Math.max(1, Math.ceil(((Math.floor(now / 86_400_000) + 1) * 86_400_000 - now) / 60_000));
   return <AppScreen title="Events" eyebrow="THE ARENA SERIES" right={<StarPill stars={progress.stars} />}>
     <RoyalLink daily/>
+    <SeasonLink tab="Weekly Cup"/>
     <View style={s.tabs}>{(["play", "collection"] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)}><ArenaPlate tone={tab === value ? "cyan" : "steel"} style={s.tab}><MaterialCommunityIcons name={value === "play" ? "flag-checkered" : "trophy-outline"} size={17} color={tab === value ? "#C5F6F2" : colors.ivoryMuted} /><Text style={[s.tabText, tab === value && s.tabTextActive]}>{value === "play" ? "Challenges" : "Trophy room"}</Text></ArenaPlate></Pressable>)}</View>
     {reward.celebration}
     <EventNotice text={error ?? notice} error={Boolean(error)} onClose={useEventsStore.getState().clearMessage} />
@@ -70,11 +73,11 @@ export function EventsScreen() {
           <View style={s.featureTop}><Text style={s.kicker}>TODAY’S CHALLENGE</Text><Text style={s.reset}>Resets in {Math.floor(minutes / 60)}h {minutes % 60}m</Text></View>
           <Text style={s.dailyTitle}>{daily.name}</Text><Text style={[s.body, { maxWidth: "80%", marginTop: 0 }]}>{daily.tagline}</Text>
           <View style={s.tags}><Tag text={`${daily.stages[0]!.players} seats`} /><Tag text={`${daily.stages[0]!.turnSeconds}s turns`} /><Tag text="+2 Club Stars" gold /></View>
-          <View style={s.featureActions}><EventButton label={dailyDone ? "Completed today" : "Play daily challenge"} icon={dailyDone ? "check" : "play"} disabled={busy || dailyDone || active || claimable} loading={launching && run?.eventId === "daily"} onPress={() => setup.ask(()=>enter("daily"))} /><Pressable accessibilityRole="button" accessibilityLabel="Daily challenge details" onPress={() => detail("daily")} style={s.link}><Text style={s.linkText}>How to win</Text><MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.gold} /></Pressable></View>
+          <View style={s.featureActions}><EventButton label={dailyDone ? "Completed today" : "Play daily challenge"} icon={dailyDone ? "check" : "play"} disabled={busy || dailyDone || active || claimable} loading={launching && run?.eventId === "daily"} onPress={() => setup.ask(()=>enter("daily"))} /><Pressable accessibilityRole="button" accessibilityLabel="Daily challenge details" onPress={() => detail("daily")} style={s.link}><Text style={s.linkText}><Phrase label={"How to win"}/></Text><MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.gold} /></Pressable></View>
           <Text style={s.small}>One reward each UTC day. Free entry.</Text>
         </View>
         <LinearGradient colors={["#173F46","#0B2233","#091B2B"]} style={[s.bonus,split && {width:236}]}>
-          <View style={{flexDirection:"row",gap:7,alignItems:"center"}}><MaterialCommunityIcons name="trophy" size={19} color={colors.gold}/><Text style={s.kicker}>OFFLINE WINS</Text></View>
+          <View style={{flexDirection:"row",gap:7,alignItems:"center"}}><MaterialCommunityIcons name="trophy" size={19} color={colors.gold}/><Text style={s.kicker}><Phrase label={"OFFLINE WINS"}/></Text></View>
           <BonusLine label="Today" wins={wins.dailyWins} targets={dailyTargets}/>
           <BonusLine label="This week" wins={wins.weeklyWins} targets={weeklyTargets}/>
           <Text style={s.small}>First place counts. Resets at midnight UTC and on Mondays.</Text>

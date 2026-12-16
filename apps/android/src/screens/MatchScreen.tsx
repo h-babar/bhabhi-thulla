@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import {useT} from "@/store/language";
 import {useEquipped} from "@/store/club";
 import { useTableQuality } from "@/hooks/useTableQuality";
@@ -178,10 +179,10 @@ export function MatchScreen() {
     ["reconnecting","error","offline"].includes(connectionState) ? state.matchId : undefined;
   useEffect(()=>{
     if(!interruptedMatch) return;
-    let cancelled=false, delay=5000;
+    let cancelled=false, delay=1200;
     let timer:ReturnType<typeof setTimeout>;
     const recover=async()=>{
-      if(AppState.currentState==="active") await retryTable(interruptedMatch);
+      if(AppState.currentState==="active")try{await retryTable(interruptedMatch);}catch{/* keep the next retry scheduled */}
       if(cancelled) return;
       delay=Math.min(delay*2,30000);
       timer=setTimeout(recover,delay);
@@ -363,7 +364,7 @@ export function MatchScreen() {
       {menuOpen && <Pressable accessibilityRole="button" accessibilityLabel="Close game menu" onPress={() => setMenuOpen(false)} style={[StyleSheet.absoluteFill, { zIndex: 99 }]} />}
       {menuOpen && (
         <View style={[styles.quickMenu, { backgroundColor: sceneControls.base[2], borderColor: sceneControls.border, right: insets.right + 10, top: insets.top + (compact ? 54 : 72), maxHeight: height - insets.top - insets.bottom - (compact ? 66 : 84) }]}>
-          <View style={styles.menuHeading}><MaterialCommunityIcons name="crown-outline" size={15} color={colors.goldBright} /><Text style={styles.menuHeadingText}>TABLE COMMANDS</Text>
+          <View style={styles.menuHeading}><MaterialCommunityIcons name="crown-outline" size={15} color={colors.goldBright} /><Text style={styles.menuHeadingText}><Phrase label={"TABLE COMMANDS"}/></Text>
             {!localMatch && <View style={{flex:1,flexDirection:"row",justifyContent:"flex-end",alignItems:"center",gap:4}}>
               <MaterialCommunityIcons name={connectionInterrupted?"wifi-off":"wifi"} size={14} color={connectionInterrupted || (latency??0)>600?"#ffb878":"#83e5c4"}/>
               <Text style={{color:colors.ivory,fontSize:10}}>{connectionInterrupted?"Retrying":latency?latency+" ms":"Online"}</Text>
@@ -387,15 +388,15 @@ export function MatchScreen() {
       )}
 
       {tableFeedback && !leaveOpen && (
-        <View accessibilityRole="alert" style={[styles.connectionBanner, actionError && styles.actionErrorBanner, { top: insets.top + (compact ? 57 : 76) }]}><MaterialCommunityIcons name={actionError ? "alert-circle-outline" : connectionState === "offline" ? "wifi-off" : "cloud-sync-outline"} size={18} color={actionError || connectionState === "error" ? colors.danger : colors.goldBright} /><Text style={styles.connectionText}>{tableFeedback}</Text>{interruptedMatch && <Pressable accessibilityRole="button" onPress={()=>void retryTable(interruptedMatch)} style={{padding:9}}><Text style={{color:colors.goldBright,fontWeight:"900"}}>Retry</Text></Pressable>}{actionError && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss table message" onPress={clearMessage} style={styles.feedbackClose}><MaterialCommunityIcons name="close" size={17} color={colors.ivoryMuted} /></Pressable>}</View>
+        <View accessibilityRole="alert" style={[styles.connectionBanner, actionError && styles.actionErrorBanner, { top: insets.top + (compact ? 57 : 76) }]}><MaterialCommunityIcons name={actionError ? "alert-circle-outline" : connectionState === "offline" ? "wifi-off" : "cloud-sync-outline"} size={18} color={actionError || connectionState === "error" ? colors.danger : colors.goldBright} /><Text style={styles.connectionText}>{tableFeedback}</Text>{interruptedMatch && <Pressable accessibilityRole="button" onPress={()=>void retryTable(interruptedMatch)} style={{padding:9}}><Text style={{color:colors.goldBright,fontWeight:"900"}}><Phrase label={"Retry"}/></Text></Pressable>}{actionError && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss table message" onPress={clearMessage} style={styles.feedbackClose}><MaterialCommunityIcons name="close" size={17} color={colors.ivoryMuted} /></Pressable>}</View>
       )}
       {voice.error && <View style={[styles.connectionBanner, { top: insets.top + (compact ? 57 : 76) + (tableFeedback ? 42 : 0) }]}><MaterialCommunityIcons name="microphone-off" size={18} color={colors.danger} /><Text style={styles.connectionText}>{voice.error}</Text></View>}
 
       {temporaryBotActive && (
         <View accessibilityRole="alert" style={[styles.botControlBanner, { bottom: insets.bottom + (compact ? 58 : 112) }]}>
           <MaterialCommunityIcons name="robot-outline" size={21} color={colors.goldBright} />
-          <View style={styles.botControlCopy}><Text style={styles.botControlTitle}>BOT IS PLAYING FOR YOU</Text><Text style={styles.botControlText}>Your seat and cards are protected.</Text></View>
-          <Pressable accessibilityRole="button" onPress={() => void takeControl()} style={styles.botControlButton}><Text style={styles.botControlButtonText}>TAKE CONTROL</Text></Pressable>
+          <View style={styles.botControlCopy}><Text style={styles.botControlTitle}><Phrase label={"BOT IS PLAYING FOR YOU"}/></Text><Text style={styles.botControlText}>Your seat and cards are protected.</Text></View>
+          <Pressable accessibilityRole="button" onPress={() => void takeControl()} style={styles.botControlButton}><Text style={styles.botControlButtonText}><Phrase label={"TAKE CONTROL"}/></Text></Pressable>
         </View>
       )}
 
@@ -407,7 +408,7 @@ export function MatchScreen() {
       {tutorialVisible && (
         <View style={[styles.tutorial, { left: insets.left + 14, bottom: insets.bottom + (compact ? 54 : 96) }]}>
           <View style={styles.tutorialIcon}><MaterialCommunityIcons name="school-outline" size={22} color={colors.ink} /></View>
-          <View style={styles.tutorialCopy}><Text style={styles.tutorialLabel}>PRACTICE COACH</Text><Text style={styles.tutorialTitle}>{practiceHint(state, hand, isYourTurn)}</Text></View>
+          <View style={styles.tutorialCopy}><Text style={styles.tutorialLabel}><Phrase label={"PRACTICE COACH"}/></Text><Text style={styles.tutorialTitle}>{practiceHint(state, hand, isYourTurn)}</Text></View>
           <Pressable accessibilityLabel="Hide tutorial" onPress={() => setTutorialVisible(false)} style={styles.tutorialClose}><MaterialCommunityIcons name="close" size={18} color={colors.ivory} /></Pressable>
         </View>
       )}
@@ -427,7 +428,7 @@ export function MatchScreen() {
         <Pressable style={styles.confirmShade} onPress={() => !leaving && setLeaveOpen(false)}>
           <Pressable accessibilityRole="alert" style={[styles.confirmCard,{backgroundColor:sceneControls.base[2],borderColor:sceneControls.border}]} onPress={() => undefined}>
             <View style={styles.confirmIcon}><MaterialCommunityIcons name="exit-to-app" size={27} color={colors.danger} /></View>
-            <Text style={styles.confirmEyebrow}>LEAVE TABLE</Text>
+            <Text style={styles.confirmEyebrow}><Phrase label={"LEAVE TABLE"}/></Text>
             <Text style={styles.confirmTitle}>{localMatch ? "Leave this hand?" : "Return home?"}</Text>
             <Text style={styles.confirmBody}>{activeEvent ? "Your stage progress stays saved. Resume this stage from Events with a fresh hand." : localMatch ? "This offline hand will end. You can start a fresh hand whenever you are ready." : "A bot will play for you. Leaving costs 5 coins once per match. A loss costs 20 coins, even with a bot. Rejoin from Home."}</Text>
             {leaveError && <Text style={styles.confirmError}>{leaveError}</Text>}

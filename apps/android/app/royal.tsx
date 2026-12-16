@@ -31,7 +31,7 @@ function Purchase({item,coins,owned,busy,error,close}:{item:Piece;coins:number;o
     <LinearGradient colors={[item.base,"#151f37","#081523"]} start={{x:0,y:0}} end={{x:1,y:1}} style={{borderColor:item.color,borderWidth:1.5,borderRadius:24,padding:18,gap:14}}>
      <View style={{flexDirection:"row",alignItems:"center",gap:9}}>
       <Icon name={owned?"check-decagram":"crown"} color={item.color} size={24}/>
-      <Text accessibilityLiveRegion="polite" style={[s.name,{color:item.color}]}>{owned?"Added to your collection":t("Royal Collection")}</Text>
+      <Text accessibilityLiveRegion="polite" style={[s.name,{color:item.color}]}>{owned?t("Added to your collection"):t("Royal Collection")}</Text>
      </View>
      <View style={{flexDirection:"row",alignItems:"center",gap:16}}>
       <Animated.View key={String(owned)} entering={reduced?undefined:ZoomIn.duration(260)} style={{minWidth:105,borderRadius:18,backgroundColor:"#00000035",alignItems:"center",padding:5}}>
@@ -39,13 +39,13 @@ function Purchase({item,coins,owned,busy,error,close}:{item:Piece;coins:number;o
       </Animated.View>
       <View style={{flex:1,gap:5}}>
        <Text style={s.title}>{item.name}</Text>
-       <Text style={s.note}>{owned?"Ready to equip":t("Buy")+"   ◉ "+item.price}</Text>
+       <Text style={s.note}>{owned?t("Ready to equip"):t("Buy")+"   ◉ "+item.price}</Text>
        <Text style={[s.name,{color:item.color}]}>◉ {coins}{owned?" remaining":"  →  "+(coins-item.price)}</Text>
       </View>
      </View>
      {!!error && <Text accessibilityLiveRegion="polite" style={{color:"#ffbcaa"}}>{error}</Text>}
      <View style={{flexDirection:"row",gap:10}}>
-      <Pressable disabled={pending} onPress={close} style={[s.button,s.dim,{flex:1}]}><Text style={s.name}>{owned?"Later":t("Cancel")}</Text></Pressable>
+      <Pressable disabled={pending} onPress={close} style={[s.button,s.dim,{flex:1}]}><Text style={s.name}>{owned?t("Later"):t("Cancel")}</Text></Pressable>
       <Pressable disabled={locked || (!owned && coins<item.price)} onPress={()=>void confirm()} style={[s.button,{flex:1.5,backgroundColor:item.color}]}>
         {locked?<ActivityIndicator color="#101827"/>:<Text style={{color:"#101827",fontWeight:"900"}}>{owned?t("Equip"):t("Buy")+"  ◉ "+item.price}</Text>}
       </Pressable>

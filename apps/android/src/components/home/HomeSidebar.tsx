@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { DailyRewardStatus, PlayerAchievement, SocialPlayerProfile } from "@getaway-cards/shared";
 import { type DimensionValue, Pressable, StyleSheet, Text, View } from "react-native";
@@ -43,14 +44,14 @@ export function HomeSidebar(props: HomeSidebarProps) {
   return (
     <View style={[styles.root, props.portrait && styles.rootPortrait]}>
       <Pressable accessibilityLabel="Open Season Progress" onPress={props.onSeason} style={styles.panel}>
-        <View style={styles.panelHead}><Text style={styles.kicker}>SEASON PROGRESS</Text><MaterialCommunityIcons name="chevron-right" size={17} color={colors.emerald} /></View>
+        <View style={styles.panelHead}><Text style={styles.kicker}><Phrase label={"SEASON PROGRESS"}/></Text><MaterialCommunityIcons name="chevron-right" size={17} color={colors.emerald} /></View>
         <View style={styles.featureRow}><View style={styles.goldIcon}><MaterialCommunityIcons name="crown-outline" size={25} color={colors.goldBright} /></View><View style={styles.grow}><Text numberOfLines={1} style={styles.title}>{props.rank}</Text><Text style={styles.meta}>Level {props.level}</Text></View></View>
         <Progress value={xpProgress} />
         <Text style={styles.progressMeta}>{props.currentLevelXp.toLocaleString()} / {props.nextLevelXp.toLocaleString()} level XP</Text>
       </Pressable>
 
       <Pressable accessibilityLabel="Open Daily Reward" onPress={props.onReward} style={styles.panel}>
-        <View style={styles.featureRow}><View style={styles.goldIcon}><MaterialCommunityIcons name="treasure-chest-outline" size={25} color={colors.goldBright} /></View><View style={styles.grow}><Text style={styles.kicker}>DAILY REWARD</Text><Text style={styles.title}>{props.reward?.canClaim ? `${props.reward.rewardAmount} coins ready` : `${props.reward?.streak ?? 0} day streak`}</Text></View><MaterialCommunityIcons name={props.reward?.canClaim ? "gift-open-outline" : "check-circle-outline"} size={18} color={props.reward?.canClaim ? colors.goldBright : colors.emerald} /></View>
+        <View style={styles.featureRow}><View style={styles.goldIcon}><MaterialCommunityIcons name="treasure-chest-outline" size={25} color={colors.goldBright} /></View><View style={styles.grow}><Text style={styles.kicker}><Phrase label={"DAILY REWARD"}/></Text><Text style={styles.title}>{props.reward?.canClaim ? `${props.reward.rewardAmount} coins ready` : `${props.reward?.streak ?? 0} day streak`}</Text></View><MaterialCommunityIcons name={props.reward?.canClaim ? "gift-open-outline" : "check-circle-outline"} size={18} color={props.reward?.canClaim ? colors.goldBright : colors.emerald} /></View>
       </Pressable>
 
       <Pressable accessibilityLabel="Open Challenges" onPress={props.onChallenges} style={styles.panel}>

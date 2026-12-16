@@ -6,7 +6,7 @@ import { useNativeGameStore } from "@/store/gameStore";
 
 export default function Prepare() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ practice?: string; difficulty?: string; players?: string; bots?:string; tutorial?:string }>();
+  const params = useLocalSearchParams<{ practice?: string; difficulty?: string; players?: string; bots?:string; tutorial?:string;pace?:string;reverse?:string }>();
   const focused = useRef(false);
   useFocusEffect(useCallback(() => {
     focused.current = true;
@@ -19,7 +19,7 @@ export default function Prepare() {
     const maxPlayers = Math.max(2, Math.min(6, Number.parseInt(params.players ?? "",10) || 4));
     const practice = params.practice === "1";
     const ok = practice || params.bots === "1"
-      ? await game.playWithBots(difficulty, maxPlayers - 1, {...DEFAULT_SETTINGS, maxPlayers, turnSeconds:params.tutorial==="1"?30:DEFAULT_SETTINGS.turnSeconds})
+      ? await game.playWithBots(difficulty, maxPlayers - 1, {...DEFAULT_SETTINGS, maxPlayers, funMode:params.reverse==="1"?"reverse":params.pace==="10"?"turbo":"classic",turnSeconds:params.tutorial==="1"?30:Number(params.pace)||DEFAULT_SETTINGS.turnSeconds})
       : await game.quickPlay(difficulty, DEFAULT_SETTINGS);
     if (focused.current) router.replace(!ok ? "/(tabs)" : practice ? {pathname:"/match",params:{practice:"1"}} : "/match");
   };

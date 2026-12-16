@@ -49,7 +49,7 @@ export function useAppBootstrap() {
       setTimeout(() => { if (runId.current === id) setSlow(true); }, 6_000),
       setTimeout(() => { if (runId.current === id) setStalled(true); }, 10_000)
     ];
-    const minimumSplashTime = delay(5_000);
+    const minimumSplashTime = delay(1_500);
 
     void (async () => {
       try {

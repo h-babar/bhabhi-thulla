@@ -13,6 +13,7 @@ const hand = [
 ] as const;
 
 export const HomeTableArt = memo(function HomeTableArt({compact,portrait,welcome=false}:{compact:boolean;portrait:boolean;welcome?:boolean}) {
+  const hour=new Date().getHours();
   const id = useAppearanceStore(s=>s.atmosphereId);
   const deck = useAppearanceStore(s=>s.cardFaceThemeId);
   const {entrance,drift} = useClubMotion(true);
@@ -24,7 +25,7 @@ export const HomeTableArt = memo(function HomeTableArt({compact,portrait,welcome
       fadeDuration={0} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} />
     <LinearGradient colors={["#061920","#071F28ED","#071E2866","#00162122"]} locations={[0,0.32,0.62,1]}
       start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
-    <LinearGradient colors={["#00151C33","#00151C00","#02161E99"]} style={StyleSheet.absoluteFill}/>
+    <LinearGradient colors={hour<6||hour>=18?["#28105066","#00151C00","#020D23AA"]:["#FFCC6A33","#00151C00","#02161E77"]} style={StyleSheet.absoluteFill}/>
     {(!welcome || welcomeFan) && <Animated.View style={{position:"absolute",left:welcome?(width-Math.min(width-24,1160))/2+(Math.min(width-24,1160)-26)*0.25:portrait?"50%":"76%",top:welcome?"48%":portrait?"62%":"49%",
       transform:[{translateY:drift.interpolate({inputRange:[0,1],outputRange:[3,-4]})}]}}>
       {hand.map(({side,...card})=><Animated.View key={card.id} style={{

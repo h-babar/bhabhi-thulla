@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -124,8 +125,8 @@ export function GameHUD(props: GameHUDProps) {
         <TurnTimer compact={compact} deadline={props.turnDeadline} startedAt={props.turnStartedAt} turnSeconds={props.turnSeconds} phase={props.tablePhase} highlighted={yourTurn} />
         <View style={styles.turnCopy}>
           {yourTurn ? <>
-            <Text accessibilityLiveRegion="polite" style={[styles.yourTurnTitle, compact && styles.yourTurnTitleCompact, scene && { color: scene.primaryInk }]}>YOUR TURN</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.yourTurnHint, compact && styles.yourTurnHintCompact, scene && { color: scene.primaryInk }]}>Choose a card to play</Text>
+            <Text accessibilityLiveRegion="polite" style={[styles.yourTurnTitle, compact && styles.yourTurnTitleCompact, scene && { color: scene.primaryInk }]}><Phrase label={"YOUR TURN"}/></Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.yourTurnHint, compact && styles.yourTurnHintCompact, scene && { color: scene.primaryInk }]}><Phrase label={"Choose a card to play"}/></Text>
           </> : <>
           <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.label, scene && { color: scene.muted }]}>{props.tablePhase ? "AT THE TABLE" : "CURRENT TURN"}</Text>
           <Text numberOfLines={1} style={[styles.turnName, compact && styles.turnNameCompact, scene && { color: scene.foreground }]}>

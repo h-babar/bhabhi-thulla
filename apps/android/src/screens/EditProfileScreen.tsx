@@ -1,3 +1,4 @@
+import {Phrase} from "@/store/language";
 import { BUILT_IN_AVATARS, type ProfileImageType } from "@getaway-cards/shared";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -48,7 +49,7 @@ export function EditProfileScreen() {
     {profile && <View style={[styles.panel, glassPanel]}><Text style={styles.section}>PROFILE IMAGE</Text><View style={styles.imageTypes}><Choice label="Game avatar" active={imageType === "avatar"} onPress={() => setImageType("avatar")} />{profile.googlePhotoUrl && <Choice label="Google photo" active={imageType === "google"} onPress={() => setImageType("google")} />}<Choice label="Initials" active={imageType === "initials"} onPress={() => setImageType("initials")} /></View></View>}
 
     <View style={[styles.panel, glassPanel]}>
-      <View style={styles.galleryHead}><View><Text style={styles.section}>GAME AVATARS</Text><Text style={styles.galleryTitle}>Choose your table look</Text></View><MaterialCommunityIcons name="shield-crown-outline" size={28} color={colors.goldBright} /></View>
+      <View style={styles.galleryHead}><View><Text style={styles.section}>GAME AVATARS</Text><Text style={styles.galleryTitle}><Phrase label={"Choose your table look"}/></Text></View><MaterialCommunityIcons name="shield-crown-outline" size={28} color={colors.goldBright} /></View>
       <View style={styles.gallery}>{BUILT_IN_AVATARS.map((avatar) => <Pressable accessibilityLabel={`Choose ${avatar.name}`} key={avatar.id} onPress={() => { setAvatarId(avatar.id); setImageType("avatar"); }} style={[styles.avatarChoice, avatarId === avatar.id && imageType === "avatar" && styles.avatarSelected]}><PlayerAvatar name={avatar.name} avatarId={avatar.id} size={55} /><Text numberOfLines={1} style={styles.avatarName}>{avatar.name}</Text>{avatarId === avatar.id && imageType === "avatar" && <View style={styles.check}><MaterialCommunityIcons name="check" size={14} color={colors.ink} /></View>}</Pressable>)}</View>
     </View>
     {error && <Text style={styles.error}>{error}</Text>}

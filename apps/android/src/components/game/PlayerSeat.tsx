@@ -1,3 +1,4 @@
+import {LASERS,useAppearanceStore} from "@/store/appearanceStore";
 import type { PublicPlayerState } from "@getaway-cards/shared";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -49,6 +50,16 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
   const escaped = Boolean(escapeRank);
   const pressure = !escaped && player.handCount <= 2;
   const accent = escaped ? "#8AE8C8" : turnAttention ? "#FFE1A0" : active ? scenePalette?.activeSeat ?? "#8DE5EF" : scenePalette?.seatBorder ?? "#8B9FB4";
+  const entrance=useAppearanceStore(s=>s.effectsQuality==="off"?"Still":s.entrance);
+  const frame=useAppearanceStore(s=>LASERS[s.laser]);
+  const arrival=useRef(new Animated.Value(1)).current;
+  useEffect(()=>{
+    if(reducedMotion || systemReducedMotion || entrance==="Still"){arrival.setValue(1);return;}
+    arrival.setValue(.6);
+    const intro=Animated.timing(arrival,{toValue:1,duration:420,useNativeDriver:true,isInteraction:false});
+    intro.start();
+    return ()=>intro.stop();
+  },[arrival,player.id,reducedMotion,systemReducedMotion,entrance]);
   const pulse = useRef(new Animated.Value(0)).current;
   const status = escapeRank
     ? escapeRank === 1 ? "Escaped first!" : "Escaped!"
@@ -95,7 +106,7 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
         }
       ]}
     >
-      <View style={[styles.nameplate, compact && styles.nameplateCompact, compact && (topSeat || isLocal) && styles.nameplateSmall, scenePalette && { borderColor: scenePalette.seatBorder }, (active || celebrating) && styles.nameplateActive, escaped && styles.nameplateEscaped, turnAttention && styles.nameplateAttention]}>
+      <View style={[styles.nameplate, isLocal && {borderColor:frame}, compact && styles.nameplateCompact, compact && (topSeat || isLocal) && styles.nameplateSmall, scenePalette && { borderColor: scenePalette.seatBorder }, (active || celebrating) && styles.nameplateActive, escaped && styles.nameplateEscaped, turnAttention && styles.nameplateAttention]}>
         <LinearGradient pointerEvents="none" colors={turnAttention ? ["#FFE9B7", "#DFAD60", "#C58D45"] : escaped ? ["#1D5149", "#102F31", "#091C24"] : scenePalette ? [scenePalette.seat[0], scenePalette.seat[1], scenePalette.seat[1]] : ["#294453", "#112634", "#07131E"]} locations={[0, 0.45, 1]} style={[StyleSheet.absoluteFill, styles.plateFill]} />
         <View pointerEvents="none" style={[styles.plateSheen, { backgroundColor: accent }]} />
         <View pointerEvents="none" style={[styles.plateWing, { borderColor: accent }]} />
@@ -112,7 +123,7 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
         <View pointerEvents="none" style={[styles.frameInset, { borderColor: escaped ? "#183E39" : scenePalette?.seatMaterial.edge ?? "#101E2A" }, scenePalette && { backgroundColor: scenePalette.seatMaterial.cushion }]} />
         {active && <Animated.View pointerEvents="none" style={[styles.activeAura, { width: avatarSize + 12, height: avatarSize + 12, borderRadius: (avatarSize + 12) / 2, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.28] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1.04] }) }] }]} />}
         {active && <View pointerEvents="none" style={[styles.activeHalo, scenePalette && { borderColor: scenePalette.activeSeat }, turnAttention && styles.attentionHalo]} />}
-        <PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={avatarSize} />
+        <Animated.View style={{opacity:arrival,transform:entrance==="Glide"?[{translateY:arrival.interpolate({inputRange:[.6,1],outputRange:[28,0]})}]:[{scale:arrival}],borderColor:isLocal?frame:accent,borderRadius:avatarSize,borderWidth:1}}><PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={avatarSize} /></Animated.View>
         <View pointerEvents="none" style={[styles.framePin, styles.framePinLeft, { backgroundColor: accent }]} />
         <View pointerEvents="none" style={[styles.framePin, styles.framePinRight, { backgroundColor: accent }]} />
         {player.isBot && !escapeRank && <View style={styles.botMark}><MaterialCommunityIcons name="robot-outline" size={compact ? 9 : 12} color="#B7D6DD" /></View>}

@@ -108,7 +108,7 @@ test("actual Quickfire tables progress through four, five and six seats with ten
   const tables = [];
   // Fixed dealt hands include a second-place escape and a third-place escape,
   // proving the cup's goal stays escape as the table grows.
-  for (const [index, seed] of [1, 1, 2].entries()) {
+  for (const [index, seed] of [1, 1, 3].entries()) {
     const stage = progress.run.event.stages[index];
     assert.equal(stage.players, index + 4);
     assert.equal(stage.turnSeconds, 10);
@@ -133,7 +133,7 @@ test("the actual four-seat Daily Crown accepts first out and rejects a later esc
   const ready = startEventRun(createEventProgress(), "daily", "engine-daily-crown", crownDate);
   const stage = ready.run.event.stages[0];
   assert.equal(stage.players, 4);
-  for (const [seed, qualified] of [[1, false], [2, true]]) {
+  for (const [seed, qualified] of [[1, false], [3, true]]) {
     const table = playHand(stage, seed, `daily-crown-${seed}`);
     assert.ok(table.escapeOrder.includes("local"));
     assert.equal(table.escapeOrder[0] === "local", qualified);
