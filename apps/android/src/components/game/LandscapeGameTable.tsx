@@ -59,7 +59,7 @@ function LandscapeGameTableComponent({
   const feltHeight = height - 36;
   const layout = getCompactTableLayout(feltWidth, feltHeight);
   const crowded = state.players.length >= 5;
-  const plan = getSeatPlan(state.players.length, compact ? { viewportWidth, feltWidth } : undefined);
+  const anchors = getSeatPlan(state.players.length, compact ? { viewportWidth, feltWidth } : undefined);
   const localPlayer = state.players.find((candidate) => candidate.isYou) ?? state.players[0];
   const localIndex = localPlayer ? state.players.findIndex((candidate) => candidate.id === localPlayer.id) : -1;
   const opponents = localIndex < 0
@@ -68,6 +68,18 @@ function LandscapeGameTableComponent({
         state.players[(localIndex - index - 1 + state.players.length) % state.players.length]!
       );
   const atmosphere = getTableAtmosphere(atmosphereId);
+  // Anchor the new rooms to the straight portions of the inlaid rim.
+  // Use the same seats for dealing, played-card origins and avatar placement.
+  const inset = Math.max(0, Math.min(5,25-(compact?116:156)*100/feltWidth));
+  const plan = !atmosphere.inlaidEdge ? anchors : {
+    local:anchors.local,
+    opponents:anchors.opponents.map(seat=>{
+      if(seat.slot==="topLeft")return {...seat,x:25+inset};
+      if(seat.slot==="topRight")return {...seat,x:75-inset};
+      if(seat.slot==="left" || seat.slot==="right")return {...seat,y:50};
+      return seat;
+    })
+  };
   const scenic = atmosphere.surfaceMode === "scene";
   const scenePalette = scenic ? getSceneControlTheme(atmosphereId) : undefined;
   const theme = getTableTheme(atmosphere.tableThemeId ?? themeId);
@@ -121,6 +133,16 @@ function LandscapeGameTableComponent({
         scenic && styles.sceneShell
       ]}
     >
+      {atmosphere.inlaidEdge && (
+        <View testID="scenic-inlaid-edge" pointerEvents="none" style={{position:"absolute",left:16,right:16,top:20,bottom:15,borderRadius:height*.38}}>
+          {[
+            [0,13,"#080C17A8"],[0,10,"#30212A"],[1,8,atmosphere.secondary],
+            [2,6,atmosphere.controlTheme.base[1]],[4,1,atmosphere.primary+"88"],
+            [7,1,"#FFE6B2"],[9,3,"#0A111E66"],[14,1,atmosphere.secondary+"88"]
+          ].map(([offset,stroke,color])=><View key={String(offset)+String(stroke)} style={[StyleSheet.absoluteFill,{margin:Number(offset),borderRadius:Math.max(2,height*.38-Number(offset)),borderWidth:Number(stroke),borderColor:String(color),transform:[{translateY:stroke===13?4:0}]}]}/>)}
+          {[.34,.66].map(x=><View key={x} style={{position:"absolute",left:(width-32)*x-4,bottom:0,width:8,height:8,borderColor:"#FFE5AA",borderWidth:1,backgroundColor:atmosphere.controlTheme.base[1],transform:[{rotate:"45deg"}]}}/>)}
+        </View>
+      )}
       {!scenic && <>
         <View style={[styles.tableDepth, { borderRadius: tableRadius, backgroundColor: "#010408" }]} />
         <LinearGradient

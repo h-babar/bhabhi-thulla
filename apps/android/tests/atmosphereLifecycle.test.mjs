@@ -44,7 +44,7 @@ function component(file, { atmosphereId=DEFAULT_ATMOSPHERE, clock = {}, systemRe
       if (focused) focusCleanup = callback();
     } },
     "react-native-reanimated": { useReducedMotion: () => systemReducedMotion },
-    "./SalonInlay": { SalonInlay:"SalonInlay",inlays:{"deco-casino":99} },
+    "./SalonInlay": { SalonInlay:"SalonInlay",inlays:{"deco-obsidian":99} },
     "react-native": {
       View: "View", Image: "Image", useWindowDimensions: () => viewport,
       AppState: { currentState: "active", addEventListener: (_event, callback) => {
@@ -60,6 +60,7 @@ function component(file, { atmosphereId=DEFAULT_ATMOSPHERE, clock = {}, systemRe
     "@/theme/tokens": { colors: {} },
     "@/components/game/CelebrationFireworks": { CelebrationFireworks: "Fireworks" },
     "./ArenaBackdrop": { tableArtwork: id => getAtmosphereBackdrop(id).asset },
+    "@/store/useTableAccess": { useTableAccess:()=>({id:atmosphereId,member:true}) },
     "@/store/appearanceStore": { useAppearanceStore: selector => selector({ atmosphereId }) },
     "@/theme/tableAtmosphere": { DEFAULT_ATMOSPHERE, getTableAtmosphere, getAtmosphereBackdrop, getAtmosphereRenderProfile, atmosphereTint },
     "@/components/game/ArenaEnvironment": { ArenaEnvironment: "ArenaEnvironment" }
@@ -324,11 +325,11 @@ test("the Thulla overlay waits for landing, then uses a single nonblocking nativ
 });
 
 test("Classic lighting and Art Deco inlay stop when switching quality",()=>{
-  for (const id of ["simple-casino","deco-casino","bamboo","rooftop"]){
+  for (const id of ["simple-casino","deco-obsidian","bamboo","rooftop"]){
     const room=component("ArenaEnvironment");
     const tree=room.render({id,quality:"high"});
     assert.equal(room.stats.starts,1);
-    const pattern=id==="simple-casino"?"edge-bloom":id==="bamboo"?"bamboo-sprig":id==="deco-casino"?"deco-inlay":"arena-rain-0";
+    const pattern=id==="simple-casino"?"edge-bloom":id==="bamboo"?"bamboo-sprig":id==="deco-obsidian"?"deco-inlay":"arena-rain-0";
     assert.ok(nodes(tree).some(n=>n.props.testID===pattern),pattern);
     assert.equal(room.render({id,quality:"off"}),null);
     assert.equal(room.stats.stops,1);
@@ -339,7 +340,7 @@ test("Classic lighting and Art Deco inlay stop when switching quality",()=>{
 test("art tables wait for the inlay decode before starting",()=>{
   const timers=new Map();
   const clock={setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout(ms){timers.delete(ms);}};
-  const loading=component("TablePreparation",{clock,atmosphereId:"deco-casino"});
+  const loading=component("TablePreparation",{clock,atmosphereId:"deco-obsidian"});
   let calls=0;
   const images=nodes(loading.render({onReady:()=>calls++})).filter(n=>n.type==="Image");
   assert.equal(images.length,3);

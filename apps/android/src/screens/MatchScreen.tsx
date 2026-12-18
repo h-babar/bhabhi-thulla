@@ -1,3 +1,6 @@
+import {useWalletData,Returns} from "@/components/StakePicker";
+import {stakeReturn} from "@getaway-cards/shared";
+import {useTableAccess} from "@/store/useTableAccess";
 import {Phrase} from "@/store/language";
 import {useT} from "@/store/language";
 import {useEquipped} from "@/store/club";
@@ -89,7 +92,7 @@ export function MatchScreen() {
   const cardBackTheme=useEquipped("back")?.id??savedBack;
   const requestedQuality = useAppearanceStore((state) => state.effectsQuality);
   const effectsQuality=useTableQuality(requestedQuality,pathname==="/match" && roomState?.status==="playing");
-  const atmosphereId = useAppearanceStore((state) => state.atmosphereId);
+  const atmosphereId = useTableAccess().id;
   const sceneControls = getSceneControlTheme(atmosphereId);
   const scenic = getTableAtmosphere(atmosphereId).surfaceMode === "scene";
   const friends = useFriendsStore((state) => state.snapshot.friends);
@@ -111,6 +114,9 @@ export function MatchScreen() {
   const [pendingTable, requestTable] = useState<TableAtmosphereId>();
   const [themeOpen, setThemeOpen] = useState<"table" | "cards" | false>(false);
   const state = roomState;
+  const {wallet:account}=useWalletData(state && state.roomCode!=="OFFLINE"?state.matchId:"");
+  const slip=account?.slips.find(x=>x.matchId===state?.matchId && x.status==="active");
+  const [showStake,openStake]=useState(false);
   const [lastRead,setLastRead]=useState<string>();
   const latestIncoming=state?.chatMessages.reduce<PublicGameState["chatMessages"][number] | undefined>(
     (latest,m)=>m.playerId!==playerId && (!latest || latest.at<=m.at) ? m : latest,undefined)?.id;
@@ -201,6 +207,8 @@ export function MatchScreen() {
 
   const activePlayer = state.players.find((candidate) => candidate.id === state.activePlayerId);
   const localPlayer = state.players.find((candidate) => candidate.isYou);
+  const finishRank=localPlayer?state.escapeOrder.indexOf(localPlayer.id)+1:0;
+  const payout=slip && finishRank?stakeReturn(slip.amount,slip.seats,finishRank):undefined;
   const selectedCard = hand.find((card) => card.id === selectedCardId);
   const selectedPlayable = Boolean(selectedCard && isCardPlayableForState(state, hand, selectedCard));
   const isYourTurn = state.activePlayerId === localPlayer?.id;
@@ -301,9 +309,11 @@ export function MatchScreen() {
         />
       </View>
 
+      {slip && <Modal transparent visible={showStake} animationType="fade" onRequestClose={()=>openStake(false)}><Pressable style={styles.confirmShade} onPress={()=>openStake(false)}><View style={[styles.confirmCard,{alignItems:"stretch"}]}><Text style={styles.confirmTitle}>{slip.amount} coins · Total returns</Text><Returns seats={slip.seats} amount={slip.amount}/><Text style={styles.confirmBody}>Tap to close · Play continues</Text></View></Pressable></Modal>}
       <GameHUD
+        onStake={slip?()=>openStake(true):undefined}
         roomCode={state.roomCode}
-        tableLabel={activeEvent ? `EVENT · ${activeEvent.stageIndex + 1}/${activeEvent.event.stages.length}` : undefined}
+        tableLabel={slip ? (payout!==undefined ? "RETURN "+payout:"STAKE "+slip.amount) :activeEvent ? `EVENT · ${activeEvent.stageIndex + 1}/${activeEvent.event.stages.length}` : undefined}
         tableName={activeEvent ? activeEvent.event.stages[activeEvent.stageIndex]?.goal === "first" ? "FIRST OUT" : "ESCAPE" : undefined}
         round={state.round}
         rounds={Math.max(1, state.settings.targetScore)}
@@ -401,7 +411,7 @@ export function MatchScreen() {
       )}
 
       {(localMatch || connectionState === "connected") && <View pointerEvents="none" style={{position:"absolute", top:tableTop, left:tableLeft, width:tableWidth, height:tableHeight, zIndex:92}}>
-        <TableMoments state={state} lastThulla={lastThulla} localPlayerId={localPlayer?.id} reducedMotion={preferences?.reducedMotion} effectsQuality={effectsQuality} compact={compact} />
+        <TableMoments stakeNote={slip && payout!==undefined?(payout===slip.amount?"Stake safe":"+"+(payout-slip.amount)+" coins"):undefined} state={state} lastThulla={lastThulla} localPlayerId={localPlayer?.id} reducedMotion={preferences?.reducedMotion} effectsQuality={effectsQuality} compact={compact} />
       </View>}
       {visibleReaction && <ReactionBubble key={visibleReaction.id} reaction={visibleReaction} compact={compact} />}
 
@@ -430,7 +440,7 @@ export function MatchScreen() {
             <View style={styles.confirmIcon}><MaterialCommunityIcons name="exit-to-app" size={27} color={colors.danger} /></View>
             <Text style={styles.confirmEyebrow}><Phrase label={"LEAVE TABLE"}/></Text>
             <Text style={styles.confirmTitle}>{localMatch ? "Leave this hand?" : "Return home?"}</Text>
-            <Text style={styles.confirmBody}>{activeEvent ? "Your stage progress stays saved. Resume this stage from Events with a fresh hand." : localMatch ? "This offline hand will end. You can start a fresh hand whenever you are ready." : "A bot will play for you. Leaving costs 5 coins once per match. A loss costs 20 coins, even with a bot. Rejoin from Home."}</Text>
+            <Text style={styles.confirmBody}>{activeEvent ? "Your stage progress stays saved. Resume this stage from Events with a fresh hand." : localMatch ? "This offline hand will end. You can start a fresh hand whenever you are ready." : "A bot will play for you. Your stake stays in the match and the final result counts. Rejoin from Home."}</Text>
             {leaveError && <Text style={styles.confirmError}>{leaveError}</Text>}
             <View style={styles.confirmActions}>
               <ArenaControl disabled={leaving} icon="exit-to-app" label={leaving ? "Leaving…" : t("Leave table")}

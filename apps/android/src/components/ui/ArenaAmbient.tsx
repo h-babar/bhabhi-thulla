@@ -1,3 +1,4 @@
+import {useTableAccess} from "@/store/useTableAccess";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -12,7 +13,7 @@ import { atmosphereTint, getTableAtmosphere } from "@/theme/tableAtmosphere";
 /** One shared room treatment across the lobby, Events and account screens. */
 export function ArenaAmbient() {
   const quality = useAppearanceStore(state => state.effectsQuality);
-  const atmosphereId = useAppearanceStore(state => state.atmosphereId);
+  const atmosphereId = useTableAccess().id;
   const preferenceReducedMotion = useNativeAuthStore(state => state.profile?.preferences.reducedMotion ?? state.guest?.preferences.reducedMotion ?? false);
   const systemReducedMotion = useReducedMotion();
   const [focused, setFocused] = useState(false);

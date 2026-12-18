@@ -1,3 +1,4 @@
+import {useTableAccess} from "@/store/useTableAccess";
 import {Phrase} from "@/store/language";
 import {SalonInlay} from "./SalonInlay";
 import { CardEffectPicker } from "./CardAura";
@@ -32,7 +33,10 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
   const {width,height}=useWindowDimensions();
   const wide=width>=660;
   const saved=useAppearanceStore.getState();
-  const [table,setTable]=useState(saved.atmosphereId);
+  const {member,id}=useTableAccess();
+  const available=TABLE_ATMOSPHERES.filter(p=>member || !p.membersOnly);
+  const [choice,setTable]=useState(id);
+  const table=available.some(p=>p.id===choice)?choice:DEFAULT_ATMOSPHERE;
   const [deck,setDeck]=useState(getCardTheme(saved.cardFaceThemeId).id);
   const [cardEffect,setCardEffect]=useState(saved.cardEffect);
   const [laser,setLaser]=useState(saved.laser);
@@ -73,7 +77,7 @@ export function MatchSetup({cancel,proceed}:{cancel:()=>void;proceed:()=>void}) 
             <Text style={{color:"#FFF6DC",fontSize:21,fontWeight:"900"}}>Your table</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Cancel setup" onPress={cancel} hitSlop={8}><MaterialCommunityIcons name="close" color="#B9DAD8" size={22}/></Pressable>
           </View>
-          <Stepper label="Table" name={preset.name} step={n=>setTable(TABLE_ATMOSPHERES[(TABLE_ATMOSPHERES.indexOf(preset)+n+TABLE_ATMOSPHERES.length)%TABLE_ATMOSPHERES.length]!.id)}/>
+          <Stepper label="Table" name={preset.name} step={n=>setTable(available[(available.indexOf(preset)+n+available.length)%available.length]!.id)}/>
           <Stepper label="Cards" name={getCardTheme(deck).name} step={n=>setDeck(MOBILE_CARD_THEMES[(MOBILE_CARD_THEMES.findIndex(c=>c.id===deck)+n+MOBILE_CARD_THEMES.length)%MOBILE_CARD_THEMES.length]!.id)}/>
           <CardEffectPicker value={cardEffect} onChange={setCardEffect}/>
           <LaserPicker value={laser} onChange={setLaser}/>

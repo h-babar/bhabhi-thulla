@@ -1,4 +1,5 @@
-import {rankTier,rankedChange} from "@getaway-cards/shared";
+import {RoomManager} from "../src/roomManager.js";
+import {stakeReturn,rankTier,rankedChange} from "@getaway-cards/shared";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -369,7 +370,7 @@ test("public game avatars respect everyone, friends, nobody, and self visibility
   assert.equal("profileId" in friendSpectatorView.spectators[0]!, false);
 });
 
-test("leaving and bot loss settle once, including after repeated snapshots",()=>{
+test("leaving and bot loss incur no extra fee on a casual table",()=>{
   withDatabase(db=>{
     const profile=db.getOrCreateGoogleProfile({providerUserId:"covered",email:"covered@example.com",displayName:"Covered"});
     const seat=createPlayer({id:"p",username:"Covered",avatar:"Aero",profileId:profile.id,accountType:"registered"},500);
@@ -381,14 +382,14 @@ test("leaving and bot loss settle once, including after repeated snapshots",()=>
     state.spectators.push({id:"observer",username:"Covered",avatar:"Aero",connected:false,joinedAt:500,lastSeenAt:500,profileId:profile.id,replacedPlayerId:"p",sessionId:"session"});
     db.recordSnapshot(state);
     db.recordSnapshot(state);
-    assert.equal(db.getPlayerProfile(profile.id)?.coins,profile.coins-5);
+    assert.equal(db.getPlayerProfile(profile.id)?.coins,profile.coins);
     state.status="game_over";
     state.championId="b";
     state.bhabhiId="p";
     db.recordSnapshot(state);
     db.recordSnapshot(state);
-    assert.equal(db.getPlayerProfile(profile.id)?.coins,profile.coins-25);
-    assert.equal(db.tableReceipts(profile.id)[0]?.cost,25);
+    assert.equal(db.getPlayerProfile(profile.id)?.coins,profile.coins);
+    assert.equal(db.tableReceipts(profile.id)[0]?.cost,0);
     assert.deepEqual(db.tableReceipts(undefined,"other"),[]);
   });
 });
@@ -517,3 +518,90 @@ test("season rewards reject replay, spoofed prizes and self referrals",()=>withD
  const back=db.club(user.id,undefined,now+8*86400000);
  assert.ok(back.seasonBoard!.prizes.some(p=>p.id.startsWith("return-")));
 }));
+
+test("personal returns by placement, including odd stakes",()=>{
+ for(const row of [[200,0],[200,100,0],[200,140,100,0],[200,140,125,100,0],[200,140,125,110,100,0]]){
+  row.forEach((expected,i)=>assert.equal(stakeReturn(100,row.length,i+1),expected));
+ }
+ assert.equal(stakeReturn(101,5,3),126);
+ for(const n of [-10,1,9,10.5,NaN,Infinity])assert.throws(()=>stakeReturn(n,4,1));
+});
+test("reservations are atomic, limited, refunded and settled once for covered seats",()=>withDatabase(db=>{
+ const users=["Alpha","Beta"].map(name=>db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name}));
+ const players=users.map(u=>createPlayer({id:u.id,profileId:u.id,username:u.username,avatar:"Aero",accountType:"registered"}));
+ const [a,b]=players.map(p=>p.id) as [string,string];
+ const table=(code:string)=>({...createGameState(code,players[0]!),players:players.map(p=>({...p,ready:true}))});
+ const t=table("AAAA"),u=table("BBBB"),v=table("CCCC");
+ const book=db.stakes;
+ const one=[{seat:a,amount:100}];
+ assert.throws(()=>book.reserve(t,[...one,{seat:b,amount:251}]));
+ assert.equal(book.wallet(a).coins,250);
+ book.reserve(t,[...one,{seat:b,amount:250}],true);
+ book.reserve(t,one);
+ book.reserve(u,one);
+ assert.equal(book.wallet(a).reserved,200);
+ assert.throws(()=>book.reserve(v,[{seat:a,amount:10}]));
+ db.deleteRoomSnapshot("BBBB");db.deleteRoomSnapshot("BBBB");
+ assert.equal(book.wallet(a).coins,150);
+ t.status="game_over";t.escapeOrder=[a];t.bhabhiId=b;t.championId=a;t.players[0]!.isBot=true;
+ db.recordSnapshot(t);db.recordSnapshot(t);
+ assert.equal(book.wallet(a).coins,350);assert.equal(book.wallet(b).coins,0);
+ assert.equal(book.wallet(a).reserved,0);assert.equal(book.wallet(a).transactions.filter(r=>r.kind==="Payout").length,1);
+ assert.equal(book.wallet(b).transactions[0]?.kind,"Loss");
+}));
+
+test("private lobby binds stakes to the exact table and refunds unready seats",()=>withDatabase(db=>{
+ const profiles=["Alice","James"].map(name=>{
+ const u=db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name});
+ return {profileId:u.id,identityId:u.id,sessionId:name,accountType:"registered" as const,username:name,avatar:"Aero"}
+ });
+ const rooms=new RoomManager(db,()=>{});
+ const a=rooms.createRoom({...profiles[0]!,settings:{maxPlayers:4}});
+ const roomCode=a.roomCode!;
+ const b=rooms.joinRoom({...profiles[1]!,roomCode});
+ const match=b.state!.matchId;
+ assert.equal(rooms.startGame(roomCode,a.playerId!,50,2,match).ok,false);
+ assert.equal(rooms.setPlayerReady(roomCode,b.playerId!,true,50,3,match).ok,false);
+ assert.equal(rooms.setPlayerReady(roomCode,b.playerId!,true,50,2,match).ok,true);
+ assert.equal(db.stakes.wallet(profiles[1]!.profileId).reserved,50);
+ assert.equal(rooms.setPlayerReady(roomCode,b.playerId!,false).ok,true);
+ assert.equal(db.stakes.wallet(profiles[1]!.profileId).coins,250);
+ assert.equal(rooms.setPlayerReady(roomCode,b.playerId!,true,15,2,match).ok,true);
+ assert.equal(rooms.startGame(roomCode,a.playerId!,150,2,match).ok,true);
+ assert.equal(db.stakes.wallet(profiles[0]!.profileId).coins,100);
+ assert.equal(db.stakes.wallet(profiles[1]!.profileId).coins,235);
+ assert.equal(rooms.setPlayerReady(roomCode,b.playerId!,false).ok,false);
+}));
+test("online search with no human opponent cannot spend, cancelled countdown refunds",()=>withDatabase(db=>{
+ const profiles=["Rose","John"].map(name=>{
+ const u=db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name});
+ return {profileId:u.id,identityId:u.id,sessionId:name,accountType:"registered" as const,username:name,avatar:"Aero"}
+ });
+ const rooms=new RoomManager(db,()=>{});
+ assert.throws(()=>rooms.createOnlineMatch(profiles.slice(0,1),Date.now()+5000,[100]));
+ const group=rooms.createOnlineMatch(profiles,Date.now()+5000,[200,20]);
+ assert.equal(db.stakes.wallet(profiles[0]!.profileId).coins,50);
+ assert.equal(JSON.stringify(group[1]!.state).includes('"stake":'),false);
+ rooms.abortOnlineMatch(group[0]!.roomCode!);
+ assert.equal(db.stakes.wallet(profiles[0]!.profileId).coins,250);
+}));
+
+test("restart refunds a stranded hold once when the database survives",()=>{
+ const directory=mkdtempSync(join(tmpdir(),"royal-restart-"));
+ const file=join(directory,"wallet.sqlite");
+ let db=new GameDatabase(file);
+ try{
+   const u=db.getOrCreateGoogleProfile({providerUserId:"restart-player",email:"restart@example.com",displayName:"Silver"});
+   const p=createPlayer({id:"seat",profileId:u.id,accountType:"registered",username:"Silver",avatar:"Aero"});
+   const t=createGameState("REBOOT",p);
+   t.players.push(createPlayer({id:"other",username:"Rose",avatar:"Aero"}));
+   db.stakes.reserve(t,[{seat:"seat",amount:200}]);
+   assert.equal(db.stakes.wallet(u.id).coins,50);
+   for(let i=0;i<2;i++){
+     db.close();
+     db=new GameDatabase(file);
+     assert.equal(db.stakes.wallet(u.id).coins,250);
+     assert.equal(db.stakes.wallet(u.id).transactions.filter(x=>x.kind==="Refund").length,1);
+   }
+ }finally{db.close();rmSync(directory,{recursive:true,force:true})}
+});

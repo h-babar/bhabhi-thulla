@@ -11,6 +11,7 @@ import { colors } from "@/theme/tokens";
 import { CelebrationFireworks } from "@/components/game/CelebrationFireworks";
 
 interface TableMomentsProps {
+  stakeNote?:string;
   state: PublicGameState;
   lastThulla?: ThullaEventPayload;
   localPlayerId?: string;
@@ -37,7 +38,7 @@ const impacts=[
 ] as const;
 const nextWin=celebrationQueue(escapesArt.length);
 const nextHit=celebrationQueue(impacts.length);
-export function TableMoments({ state, lastThulla, localPlayerId, reducedMotion = false, effectsQuality = "high", compact = false }: TableMomentsProps) {
+export function TableMoments({ stakeNote,state, lastThulla, localPlayerId, reducedMotion = false, effectsQuality = "high", compact = false }: TableMomentsProps) {
   const [initial] = useState(() => createTableMomentCursor(state, lastThulla));
   const cursor = useRef(initial);
   const designs=useRef(new Map<string,number>());
@@ -84,9 +85,9 @@ export function TableMoments({ state, lastThulla, localPlayerId, reducedMotion =
       {escape && (thulla
         ? <View accessibilityLiveRegion="polite" style={[styles.escapeRibbon,{backgroundColor:ribbon.base,borderColor:ribbon.ink}]}>
             <MaterialCommunityIcons name={ribbon.icon} size={16} color={ribbon.ink} />
-            <Text numberOfLines={1} style={[styles.escapeRibbonText,{color:ribbon.ink}]}>{escapes.map(item => `${item.playerId === localPlayerId ? "You" : item.name} · ${item.rank === 1 ? "first out" : `escape #${item.rank}`}`).join("   /   ")}</Text>
+            <Text numberOfLines={1} style={[styles.escapeRibbonText,{color:ribbon.ink}]}>{escapes.map(item => `${item.playerId === localPlayerId ? stakeNote??"You" : item.name} · ${item.rank === 1 ? "first out" : `escape #${item.rank}`}`).join("   /   ")}</Text>
           </View>
-        : <MomentCard variant={designs.current.get(escape.id)??0} key={escape.id} moment={escape} localPlayerId={localPlayerId} compact={compact} still={still} rich={effectsQuality === "high" && !still} additionalEscapes={escapes.filter(item => item.id !== escape.id)} />)}
+        : <MomentCard stakeNote={stakeNote} variant={designs.current.get(escape.id)??0} key={escape.id} moment={escape} localPlayerId={localPlayerId} compact={compact} still={still} rich={effectsQuality === "high" && !still} additionalEscapes={escapes.filter(item => item.id !== escape.id)} />)}
       </View>
     </>
   );
@@ -135,9 +136,9 @@ const ThullaNotice = memo(function ThullaNotice({variant,moment, localId, compac
   </Animated.View>;
 });
 
-function MomentCard({ variant,moment, localPlayerId, compact, still, rich, additionalEscapes = [] }: {
+function MomentCard({ stakeNote,variant,moment, localPlayerId, compact, still, rich, additionalEscapes = [] }: {
   variant:number;
-  moment: EscapeMoment; localPlayerId?: string; compact: boolean; still: boolean; rich: boolean; additionalEscapes?: EscapeMoment[];
+  stakeNote?:string;moment: EscapeMoment; localPlayerId?: string; compact: boolean; still: boolean; rich: boolean; additionalEscapes?: EscapeMoment[];
 }) {
   const progress = useRef(new Animated.Value(0)).current;
   const art=escapesArt[variant]!;
@@ -153,7 +154,7 @@ function MomentCard({ variant,moment, localPlayerId, compact, still, rich, addit
   const opacity = still ? 1 : progress.interpolate({ inputRange: [0, 0.07, 0.9, 1], outputRange: [0, 1, 1, 0], extrapolate: "clamp" });
   const title = moment.rank === 1 ? "FIRST OUT!" : "ESCAPED!";
   const eyebrow = art.tag.toUpperCase();
-  const detail = `${moment.playerId === localPlayerId ? "You" : moment.name} · ${moment.rank === 1 ? "First to clear the hand" : `Escape #${moment.rank}`}`;
+  const detail = `${moment.playerId === localPlayerId ? stakeNote??"You" : moment.name} · ${moment.rank === 1 ? "First to clear the hand" : `Escape #${moment.rank}`}`;
   return (
     <Animated.View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${title} ${eyebrow}. ${detail}`} testID="table-escape-moment"
       style={[styles.moment, compact && styles.momentCompact, { opacity, transform: rich ? [

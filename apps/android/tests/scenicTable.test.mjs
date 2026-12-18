@@ -69,7 +69,7 @@ const scenes = TABLE_ATMOSPHERES.filter(preset => preset.surfaceMode === "scene"
 const makeState = count => ({ status: "playing", matchId: "match", round: 1, players: Array.from({ length: count }, (_, i) => ({ id: `p${i}`, username: `Player ${i + 1}`, isYou: i === 0, handCount: 7, connectionState: "online", controlState: "human" })), escapeOrder: [], trick: [], activePlayerId: "p0" });
 
 test("every scenic table exposes the illustrated centre without painted felt, hardware or wordmarks", () => {
-  assert.equal(scenes.length, 10);
+  assert.equal(scenes.length, 15);
   for (const preset of scenes) for (const effectsQuality of ["high", "off"]) {
     const tree = table({ state: makeState(6), hand: [], width: 800, height: 330, compact: true, atmosphereId: preset.id, effectsQuality, onSelectCard() {} });
     assert.equal(tree.props.testID, "scene-table-layout");
@@ -79,6 +79,7 @@ test("every scenic table exposes the illustrated centre without painted felt, ha
     const nodes = all(tree);
     assert.equal(nodes.filter(node => node.type === "Image" || node.type === "TableAtmosphere" || node.type === "Text").length, 0);
     assert.equal(nodes.filter(node => node.type === "LinearGradient").length, 0, "the illustrated floor stays unobstructed");
+    assert.equal(nodes.filter(n=>n.props?.testID==="scenic-inlaid-edge").length,preset.membersOnly?1:0);
     const frame = nodes.find(node => node.props?.testID === "table-coordinate-frame");
     assert.equal(style(frame).borderColor, "transparent");
     assert.equal(style(frame).margin, 17);
@@ -165,5 +166,18 @@ test("scenic player names, status and counts remain readable for every material"
       const badgeText = children(badge).find(node => node.type === "Text");
       for (const background of badge.props.colors) assert.ok(contrast(style(badgeText).color, background) >= 4.5, `${preset.id}: rendered card-count badge fails contrast`);
     }
+  }
+});
+
+test("new rooms centre the side seats and keep the upper row clear of the corners",()=>{
+  for(const {id} of scenes.filter(s=>s.membersOnly))for(const width of [560,800,1080]){
+    const nodes=all(table({state:makeState(6),hand:[],width,height:320,compact:true,atmosphereId:id,onSelectCard(){}}));
+    const seats=nodes.filter(n=>n.type==="PlayerSeat").map(n=>n.props.seat);
+    const seatAt=slot=>seats.find(s=>s.slot===slot);
+    assert.equal(seatAt("right").y,50);
+    assert.equal(seatAt("left").y,50);
+    assert.ok(seatAt("topLeft").x>25);
+    assert.ok(seatAt("topRight").x<75);
+    assert.ok((50-seatAt("topLeft").x)*(width-36)/100>=115);
   }
 });

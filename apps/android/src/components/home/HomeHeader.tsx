@@ -1,3 +1,4 @@
+import {useRouter} from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -11,6 +12,7 @@ interface HomeHeaderProps {
   onNotifications: () => void; onSettings: () => void;
 }
 export function HomeHeader(props: HomeHeaderProps) {
+  const router=useRouter();
   return <View style={[styles.root, props.compact && styles.compact]}>
     <LinearGradient pointerEvents="none" colors={["#10383C", "#102C37", "#081A27"]} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
     <View pointerEvents="none" style={styles.headerLight} />
@@ -23,7 +25,7 @@ export function HomeHeader(props: HomeHeaderProps) {
     </Pressable>
     <View style={styles.actions}>
       {props.guest && !props.compact && <Pressable accessibilityRole="button" onPress={props.onSaveProgress} style={styles.save}><MaterialCommunityIcons name="cloud-check-outline" size={17} color="#E8C589" /><Text style={styles.saveText}>Save progress</Text></Pressable>}
-      <View accessibilityLabel={`${props.coins} coins`} style={styles.balance}><LinearGradient colors={["#706044", "#3E4F53"]} style={StyleSheet.absoluteFill} /><View style={styles.coin}><MaterialCommunityIcons name="cards-spade" size={12} color="#3B2B16" /></View><Text style={styles.balanceText}>{props.coins.toLocaleString()}</Text></View>
+      <Pressable accessibilityRole="button" onPress={()=>router.push("/wallet" as never)} accessibilityLabel={`${props.coins} coins, open wallet`} style={styles.balance}><LinearGradient colors={["#706044", "#3E4F53"]} style={StyleSheet.absoluteFill} /><View style={styles.coin}><MaterialCommunityIcons name="cards-spade" size={12} color="#3B2B16" /></View><Text style={styles.balanceText}>{props.coins.toLocaleString()}</Text></Pressable>
       {!props.portrait && <HeaderIcon label="Open invitations" icon="bell-outline" badge={props.notificationBadge} onPress={props.onNotifications} />}
       <HeaderIcon label="Open settings" icon="cog-outline" onPress={props.onSettings} />
     </View>

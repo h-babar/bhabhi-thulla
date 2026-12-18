@@ -45,21 +45,22 @@ function existingFeltThemes() {
   return module.exports.MOBILE_TABLE_THEMES;
 }
 
-test("the gallery contains exactly ten scenic tables, ten Art Deco and ten Classic felt tables", () => {
-  assert.equal(TABLE_ATMOSPHERES.length, 30);
-  assert.equal(new Set(TABLE_ATMOSPHERES.map(preset => preset.id)).size, 30);
-  assert.equal(TABLE_ATMOSPHERE_CATEGORIES.length, 3);
+test("the gallery contains exactly 15 scenic tables, five Art Deco and five Classic felt tables", () => {
+  assert.equal(TABLE_ATMOSPHERES.length, 25);
+  assert.equal(new Set(TABLE_ATMOSPHERES.map(preset => preset.id)).size, 25);
+  assert.equal(TABLE_ATMOSPHERE_CATEGORIES.length, 2);
   const scenes = TABLE_ATMOSPHERES.filter(preset => preset.category === "scene");
   const deco = TABLE_ATMOSPHERES.filter(preset => preset.category === "deco");
   const simple = TABLE_ATMOSPHERES.filter(preset => preset.category === "classic");
-  assert.equal(scenes.length, 10); assert.equal(deco.length, 10); assert.equal(simple.length, 10);
-  assert.equal(new Set(scenes.map(preset => preset.scene)).size, 10);
+  assert.equal(scenes.length, 15); assert.equal(deco.length, 5); assert.equal(simple.length, 5);
+  assert.equal(new Set(scenes.map(preset => preset.scene)).size, 15);
+  assert.equal(scenes.filter(s=>s.membersOnly).length,5);
   for (const scene of scenes) {
     assert.equal(scene.surfaceMode, "scene");
     assert.ok(scene.scene?.endsWith(".png"));
     assert.equal(scene.tableThemeId, undefined, "illustrated floors are the playing surface");
   }
-  assert.deepEqual(simple.map(preset => preset.tableThemeId).sort(), Array.from(existingFeltThemes(), theme => theme.id).sort());
+  assert.deepEqual([...simple,...deco].map(preset => preset.tableThemeId).sort(), Array.from(existingFeltThemes(), theme => theme.id).sort());
   for (const preset of simple) {
     assert.equal(preset.id, `simple-${preset.tableThemeId}`);
     assert.equal(preset.surfaceMode, "felt");
@@ -173,7 +174,7 @@ function polish(hex) {
   return `#${[1, 3, 5].map(offset => Math.round(parseInt(hex.slice(offset, offset + 2), 16) * 0.94 + 255 * 0.06).toString(16).padStart(2, "0")).join("")}`;
 }
 
-test("all 30 control palettes preserve readable small text under the white polish and primary button ink", () => {
+test("all 25 control palettes preserve readable small text under the white polish and primary button ink", () => {
   for (const preset of TABLE_ATMOSPHERES) {
     const theme = getSceneControlTheme(preset.id);
     for (const stop of theme.base) for (const surface of [stop, polish(stop)]) for (const text of [theme.foreground, theme.muted, theme.accent]) {
@@ -222,4 +223,33 @@ test("member effects survive restart but guests always see ordinary cards",()=>{
     assert.equal(allowedEffect(saved.cardEffect,false),"Off");
   }
   assert.equal(persistence.merge({cardEffect:"invalid"},fresh).cardEffect,"Off");
+});
+
+test("member scenery follows sign-in state even after restoring saved preferences",()=>{
+  const source=readFileSync(new URL("../src/store/useTableAccess.ts",import.meta.url),"utf8");
+  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  let auth={}, atmosphereId;
+  const module={exports:{}};
+  const mocks={
+    "./authStore":{useNativeAuthStore:pick=>pick(auth)},
+    "./appearanceStore":{useAppearanceStore:pick=>pick({atmosphereId})},
+    "@/theme/tableAtmosphere":{DEFAULT_ATMOSPHERE,getTableAtmosphere}
+  };
+  vm.runInNewContext(compiled,{module,exports:module.exports,require:name=>mocks[name]});
+  for(const preset of TABLE_ATMOSPHERES){
+    atmosphereId=preset.id;
+    auth={status:"registered",profile:{},authToken:"test"};
+    assert.equal(module.exports.useTableAccess().id,preset.id);
+    for(auth of [{status:"guest"},{status:"registered",profile:{}}]){
+      assert.equal(module.exports.useTableAccess().id,preset.membersOnly?"bamboo":preset.id);
+    }
+  }
+});
+
+test("retired styles retain their colour in the combined gallery",()=>{
+  for(const theme of existingFeltThemes()){
+    for(const prefix of ["simple-","deco-"]){
+      assert.equal(getTableAtmosphere(prefix+theme.id).tableThemeId,theme.id);
+    }
+  }
 });

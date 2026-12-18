@@ -1,3 +1,4 @@
+import {useTableAccess} from "@/store/useTableAccess";
 import {SalonInlay} from "./SalonInlay";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -15,29 +16,32 @@ import { colors } from "@/theme/tokens";
 
 /** One table choice: scenes, classic felt and Art Deco share the same saved ID. */
 export function AtmosphereSelector({ compact = false, onChoose }: { compact?: boolean; onChoose?: (id: typeof TABLE_ATMOSPHERES[number]["id"]) => void }) {
-  const selected = useAppearanceStore(state => state.atmosphereId);
+  const {member,id:selected}=useTableAccess();
+  const tab = (id:AtmosphereCategory)=>id==="deco"?"classic":id;
   const quality = useAppearanceStore(state => state.effectsQuality);
   const setAtmosphere = useAppearanceStore(state => state.setAtmosphere);
   const reducedMotion = useNativeAuthStore(state => state.profile?.preferences?.reducedMotion ?? state.guest?.preferences?.reducedMotion ?? false);
   const current = getTableAtmosphere(selected);
-  const [category, setCategory] = useState<AtmosphereCategory>(current.category);
+  const [category, setCategory] = useState<AtmosphereCategory>(tab(current.category));
   const [focused, setFocused] = useState(false);
   const [availableWidth, setAvailableWidth] = useState(600);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
-  useEffect(() => { setCategory(current.category); }, [current.category]);
-  const choices = TABLE_ATMOSPHERES.filter(preset => preset.category === category);
+  useEffect(() => { setCategory(tab(current.category)); }, [current.category]);
+  const choices = TABLE_ATMOSPHERES.filter(preset => tab(preset.category) === category);
   const categoryDetails = TABLE_ATMOSPHERE_CATEGORIES.find(item => item.id === category)!;
   const columns = availableWidth >= 800 ? 4 : availableWidth >= 540 ? 3 : 2;
   const cardWidth = compact ? 130 : Math.floor((availableWidth - (columns - 1) * 12) / columns);
   const cards = choices.map(preset => {
+    const locked=!!preset.membersOnly && !member;
     const chosen = selected === preset.id;
-    return <Pressable key={preset.id} accessibilityRole="button" accessibilityLabel={`Use ${preset.name} table. ${preset.description}`} accessibilityState={{ selected: chosen }}
+    return <Pressable key={preset.id} disabled={locked} accessibilityRole="button" accessibilityLabel={`Use ${preset.name} table. ${preset.description}`} accessibilityState={{ selected: chosen, disabled:locked }}
       onPress={() => (onChoose ?? setAtmosphere)(preset.id)} style={({ pressed }) => [styles.choice, { width: cardWidth }, compact && styles.choiceCompact, chosen && styles.selected, pressed && styles.pressed]}>
       <LinearGradient pointerEvents="none" colors={chosen ? ["#508D94", "#316C7B", "#24586D"] : ["#397987", "#2A6073", "#204C62"]} locations={[0, 0.14, 1]} style={StyleSheet.absoluteFill} />
       <View pointerEvents="none" style={[styles.choiceEdge, { backgroundColor: chosen ? colors.goldBright : atmosphereTint(preset.primary, 0.65) }]} />
       <AtmospherePreview id={preset.id} width={cardWidth - 16} animate={!compact && focused && chosen && quality === "high"} enabled={quality !== "off"} reducedMotion={reducedMotion} />
-      <View style={styles.cardCopy}><Text numberOfLines={2} style={[styles.name, compact && styles.nameCompact, chosen && styles.selectedName]}>{preset.name}</Text>
+      <View style={styles.cardCopy}><Text numberOfLines={2} style={[styles.name, compact && styles.nameCompact, chosen && styles.selectedName]}>{locked?"Sign in · ":""}{preset.name}</Text>
         {!compact && <Text numberOfLines={1} style={styles.caption}>{preset.caption}</Text>}</View>
+      {locked && <View style={styles.check}><MaterialCommunityIcons name="lock" size={12} color={colors.ink}/></View>}
       {chosen && <View style={styles.check}><MaterialCommunityIcons name="check" size={11} color={colors.ink} /></View>}
     </Pressable>;
   });

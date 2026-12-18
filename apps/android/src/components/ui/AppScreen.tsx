@@ -11,7 +11,7 @@ import { ArenaControl } from "@/components/game/ArenaControl";
 import { ClubEntrance } from "@/components/ui/ClubMotion";
 import { ArenaAmbient } from "@/components/ui/ArenaAmbient";
 
-export function AppScreen({ children, title, eyebrow, back = false, right, footer, scroll = true }: PropsWithChildren<{ title: string; eyebrow?: string; back?: boolean; right?: ReactNode; footer?: ReactNode; scroll?: boolean }>) {
+export function AppScreen({ children, title, eyebrow, back = false, onBack, right, footer, scroll = true }: PropsWithChildren<{ title: string; eyebrow?: string; back?: boolean; onBack?:()=>void; right?: ReactNode; footer?: ReactNode; scroll?: boolean }>) {
   const t=useT();
   const router = useRouter();
   const segments = useSegments();
@@ -29,7 +29,7 @@ export function AppScreen({ children, title, eyebrow, back = false, right, foote
         <LinearGradient pointerEvents="none" colors={arenaPalette.header} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
         <View pointerEvents="none" style={styles.headerLight} />
         <View pointerEvents="none" style={[styles.headerAccent, { left: headerPadding + sideInsets.left }]} />
-        {back && <ArenaControl accessibilityLabel="Go back" icon="arrow-left" compact onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} />}
+        {back && <ArenaControl accessibilityLabel="Go back" icon="arrow-left" compact onPress={onBack ?? (() => router.canGoBack() ? router.back() : router.replace("/(tabs)"))} />}
         <View style={styles.heading}>
           {eyebrow && !compact && <Text style={styles.eyebrow}>{eyebrow}</Text>}
           <Text numberOfLines={1} style={[styles.title, compact && styles.titleCompact]}>{t(title)}</Text>

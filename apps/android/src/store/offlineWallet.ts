@@ -9,10 +9,12 @@ export function useOfflineWallet() {
   });
 }
 
+let practiceMatch:string|undefined;
+export function markPractice(id?:string){practiceMatch=id}
 // Settle at the transition to game over, independently of result screen navigation.
 export function observeOfflineRewards() {
   return useNativeGameStore.subscribe(({ localMatch, roomState: table }, previous) => {
-    if (!localMatch || table?.status !== "game_over" ||
+    if (table?.matchId===practiceMatch || !localMatch || table?.status !== "game_over" ||
         (previous.roomState?.matchId === table.matchId && previous.roomState.status === "game_over")) return;
     const auth = useNativeAuthStore.getState();
     const id = auth.status === "registered" ? auth.profile?.id : auth.guest?.id;

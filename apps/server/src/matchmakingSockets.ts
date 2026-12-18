@@ -1,3 +1,4 @@
+import {validStake} from "@getaway-cards/shared";
 import type { ClientToServerEvents, ServerToClientEvents } from "@getaway-cards/shared";
 import type { Server, Socket } from "socket.io";
 import { trustedPlayerPayload } from "./auth.js";
@@ -15,7 +16,9 @@ export function installMatchmakingSocket(socket: Socket<ClientToServerEvents, Se
     try {
       const trusted = await trustedPlayerPayload(db, payload);
       if (attempt.cancelled || !socket.connected) return ack({ ok: false, error: "Search cancelled." });
-      ack(service.join(socket.id, payload.requestId, payload.protocolVersion, trusted));
+      const amount=payload.stake??0;
+      if(!validStake(amount) || amount && (!trusted.profileId || (db.getPlayerProfile(trusted.profileId)?.coins??0)<amount))return ack({ok:false,error:"Sign in and select an amount within your available balance."});
+      ack(service.join(socket.id, payload.requestId, payload.protocolVersion, trusted,amount));
     } catch {
       ack({ ok: false, error: "Could not verify your session. Please sign in again or retry as a guest." });
     } finally {

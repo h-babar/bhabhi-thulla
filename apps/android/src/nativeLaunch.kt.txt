@@ -1,0 +1,27 @@
+    // Show the full landscape scene while React initializes.
+    val art = android.widget.ImageView(this).apply {
+      setBackgroundColor(0xff041c21.toInt())
+      scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+      setImageResource(R.drawable.royal_night)
+      importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    addContentView(art, android.view.ViewGroup.LayoutParams(-1, -1))
+    lateinit var ready: com.facebook.react.bridge.ReactMarker.MarkerListener
+    var released = false
+    fun releaseArt() {
+      if (released) return
+      released = true
+      com.facebook.react.bridge.ReactMarker.removeListener(ready)
+      art.animate().alpha(0f).setDuration(240).withEndAction {
+        (art.parent as? android.view.ViewGroup)?.removeView(art)
+        art.setImageDrawable(null)
+      }.start()
+    }
+    ready = com.facebook.react.bridge.ReactMarker.MarkerListener { event, _, _ ->
+      if (event == com.facebook.react.bridge.ReactMarkerConstants.CONTENT_APPEARED) {
+        art.postDelayed({ releaseArt() }, 140)
+      }
+    }
+    com.facebook.react.bridge.ReactMarker.addListener(ready)
+    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ releaseArt() }, 4500)
+    SplashScreenManager.hide()

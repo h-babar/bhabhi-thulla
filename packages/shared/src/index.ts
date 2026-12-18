@@ -14,3 +14,5 @@ export * from "./types.js";
 
 export * from "./rankings.js";
 export * from "./royal.js";
+
+export * from "./stakes.js";

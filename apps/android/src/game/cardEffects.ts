@@ -1,4 +1,4 @@
-export const CARD_EFFECTS=["Off","Smoke","Ember","Aurora"] as const;
+export const CARD_EFFECTS=["Off","Smoke","Ember","Aurora","Frost","Volt"] as const;
 export type CardEffect = typeof CARD_EFFECTS[number];
 
 export function allowedEffect(value:unknown,signedIn:boolean):CardEffect {

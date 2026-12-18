@@ -48,19 +48,19 @@ function getController() {
 }
 export const useOnlineMatchStore = create<{
   search?: OnlineSearchState;
-  start: () => Promise<void>;
+  start: (stake?:number) => Promise<void>;
   cancel: () => void;
   finish: () => void;
   resync: () => void;
   prepareRecovery: () => Promise<void>;
 }>((set) => ({
-  start: async () => {
+  start: async (stake=0) => {
     if (preparing) return;
     preparing = true;
     const attempt = ++generation;
     if (!useOnlineMatchStore.getState().search) set({ search: { phase: "connecting", requestId: "preparing" } });
     try {
-      const profile = await matchmakingProfile();
+      const profile = {...await matchmakingProfile(),stake};
       if (attempt !== generation) return;
       const current = useNativeGameStore.getState();
       if (current.localMatch && current.roomState?.status === "playing") {

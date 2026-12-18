@@ -1,10 +1,13 @@
+import {StakePicker} from "@/components/StakePicker";
+import {ArenaControl} from "@/components/game/ArenaControl";
+import {useCallback} from "react";
 import {Phrase} from "@/store/language";
 import { useMatchSetup } from "@/components/game/MatchSetup";
 import { TablePreparation } from "@/components/game/TablePreparation";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { BackHandler, Modal, ScrollView, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { AppScreen } from "@/components/ui/AppScreen";
 import { GameButton } from "@/components/ui/GameButton";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
@@ -24,16 +27,50 @@ export function LobbyScreen() {
   const addBot = useNativeGameStore(store => store.addBot);
   const startGame = useNativeGameStore(store => store.startGame);
   const quitMatch = useNativeGameStore(store => store.quitMatch);
+  const [quote,setQuote]=useState(false);
+  const [confirm,setConfirm]=useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (state?.status === "playing") router.replace("/match"); }, [state?.status, router]);
+  useFocusEffect(useCallback(()=>{
+    const subscription=BackHandler.addEventListener("hardwareBackPress",()=>{
+      if(!state || state.status==="playing")return false;
+      if(!busy)setConfirm(true);
+      return true;
+    });
+    return ()=>subscription.remove();
+  },[!!state,state?.status,busy]));
   if (!state) return <AppScreen title="Room unavailable" back><View style={styles.emptyState}><MaterialCommunityIcons name="cards-outline" size={40} color={colors.gold} /><Text style={styles.title}>This table has closed.</Text><Text style={styles.body}>Return to Play to find your next hand.</Text><GameButton label="Back to Play" onPress={() => router.replace("/(tabs)/play")} /></View></AppScreen>;
   const self = state.players.find(player => player.isYou);
   const isHost = self?.id === state.hostId;
   const readyCount = state.players.filter(player => player.ready || player.isBot).length;
   const share = async () => { await Share.share({ title: "Join my Bhabhi Thulla table", message: `Join room ${state.roomCode}: ${WEB_APP_URL}/join/${state.roomCode}`, url: `${WEB_APP_URL}/join/${state.roomCode}` }); };
-  const leave = () => Alert.alert("Leave this table?", "You can return with the code while the lobby is open.", [{ text: "Stay", style: "cancel" }, { text: "Leave", style: "destructive", onPress: () => { if (busy) return; setBusy(true); void quitMatch(false).then(ok => { if (ok) router.replace("/(tabs)/play"); }).finally(() => setBusy(false)); } }]);
-  const start = async () => { if (busy) return; setBusy(true); try { if (await startGame()) router.replace("/match"); } finally { setBusy(false); } };
-  return <AppScreen title="Your table" eyebrow="ROOM LOBBY" back right={<Pressable accessibilityRole="button" accessibilityLabel="Share room invitation" onPress={() => void share()} style={styles.share}><MaterialCommunityIcons name="share-variant-outline" size={20} color={colors.gold} /><Text style={styles.shareText}><Phrase label={"Invite"}/></Text></Pressable>}>
+  const leave=()=>{if(!busy)setConfirm(true)};
+  const stay=()=>{if(!busy)setConfirm(false)};
+  const leaveRoom=async()=>{
+    if(busy || useNativeGameStore.getState().roomState?.status==="playing")return;
+    setBusy(true);
+    try{if(await quitMatch(false)){setConfirm(false);router.replace("/(tabs)/play");}}
+    finally{setBusy(false);}
+  };
+  const start = async (stake:number) => { if (busy) return; setBusy(true); try { if (await startGame(stake)) router.replace("/match"); } finally { setBusy(false); } };
+  return <AppScreen title="Your table" eyebrow="ROOM LOBBY" back onBack={leave} right={<Pressable accessibilityRole="button" accessibilityLabel="Share room invitation" onPress={() => void share()} style={styles.share}><MaterialCommunityIcons name="share-variant-outline" size={20} color={colors.gold} /><Text style={styles.shareText}><Phrase label={"Invite"}/></Text></Pressable>}>
+    <Modal visible={confirm && state.status!=="playing"} transparent animationType="fade" onRequestClose={stay} statusBarTranslucent>
+      <Pressable style={styles.confirmShade} onPress={stay}>
+        <ScrollView style={{width:"100%",maxWidth:520,flexGrow:0}} contentContainerStyle={{flexGrow:1,justifyContent:"center"}} bounces={false}>
+          <Pressable accessibilityRole="alert" style={styles.confirmCard} onPress={()=>undefined}>
+            <View style={styles.confirmIcon}><MaterialCommunityIcons name="exit-to-app" size={27} color={colors.danger}/></View>
+            <Text style={styles.confirmEyebrow}>ROOM · {state.roomCode}</Text>
+            <Text style={styles.confirmTitle}>Leave this table?</Text>
+            <Text style={styles.confirmBody}>You can return with the room code while the lobby is open.</Text>
+            {!!error && <Text style={styles.confirmError}>{error}</Text>}
+            <View style={styles.confirmActions}>
+              <ArenaControl disabled={busy} icon="exit-to-app" label={busy?"Leaving…":"Leave table"} style={{flex:1}} onPress={()=>void leaveRoom()}/>
+              <ArenaControl disabled={busy} icon="cards-playing-outline" tone="gold" label="Stay at table" style={{flex:1}} onPress={stay}/>
+            </View>
+          </Pressable>
+        </ScrollView>
+      </Pressable>
+    </Modal>
     <TablePreparation />
     <View style={[styles.layout, landscape && styles.layoutWide]}>
       <View style={[styles.roster, compact && styles.compactPanel]}>
@@ -53,16 +90,28 @@ export function LobbyScreen() {
       <View style={[styles.details, landscape && styles.detailsWide]}>
         <View style={[styles.codePanel, compact && styles.compactPanel]}><Text style={styles.kicker}>YOUR INVITATION CODE</Text><Text selectable style={styles.code}>{state.roomCode}</Text><Pressable accessibilityRole="button" onPress={() => void share()} style={styles.codeLink}><Text style={styles.codeLinkText}><Phrase label={"Share invitation"}/></Text><MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.gold} /></Pressable></View>
         <View style={styles.rules}><Info icon="timer-outline" label={`${state.settings.turnSeconds}s turns`} /><Info icon="cards-outline" label={state.settings.funMode[0]!.toUpperCase() + state.settings.funMode.slice(1)} /><Info icon="account-eye-outline" label={state.settings.allowSpectators ? "Spectators on" : "Spectators off"} /><Info icon="microphone-outline" label={state.settings.voiceEnabled ? "Voice on" : "Voice off"} /></View>
-        {self && (isHost ? <GameButton loading={busy} label="Start Game" icon="play" onPress={() => setup.ask(start)} /> : <GameButton label={self.ready ? "Ready to play" : "I’m ready"} icon="check-circle-outline" secondary={self.ready} onPress={() => self.ready ? void setReady(false) : setup.ask(()=>void setReady(true))} />)}
+        {self && (isHost ? <GameButton loading={busy} label="Start Game" icon="play" onPress={() => setup.ask(()=>setQuote(true))} /> : <GameButton label={self.ready ? "Ready · Cancel & refund" : "I’m ready"} icon="check-circle-outline" secondary={self.ready} onPress={() => self.ready ? void setReady(false) : setup.ask(()=>setQuote(true))} />)}
         <Pressable accessibilityRole="button" disabled={busy} onPress={leave} style={styles.leave}><Text style={styles.leaveText}><Phrase label={"Leave table"}/></Text></Pressable>
       </View>
     </View>
     {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     {setup.dialog}
+    {quote && <Modal visible onRequestClose={()=>setQuote(false)} animationType="fade">
+      <StakePicker key={state.matchId+state.players.length} seats={state.players.length} casualOnly={state.settings.targetScore!==1 || state.players.filter(p=>!p.isBot).length<2} cancel={()=>setQuote(false)} confirm={amount=>{setQuote(false);if(isHost)void start(amount);else void setReady(true,amount)}}/>
+    </Modal>}
   </AppScreen>;
 }
 function Info({ icon, label }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string }) { return <View style={styles.info}><MaterialCommunityIcons name={icon} size={16} color="#C5DFE4" /><Text style={styles.infoText}>{label}</Text></View>; }
 const styles = StyleSheet.create({
+  confirmShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.72)", alignItems: "center", justifyContent: "center", padding: 18 },
+  confirmCard: { width: "100%", maxWidth: 520, borderRadius: 24, padding: 20, alignItems: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: "rgba(232,196,90,0.34)" },
+  confirmIcon: { width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(244,100,121,0.1)", borderWidth: 1, borderColor: "rgba(244,100,121,0.28)" },
+  confirmEyebrow: { fontWeight:"800", color: colors.danger, fontSize: 10, marginTop: 11 },
+  confirmTitle: { color: colors.ivory, fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 3 },
+  confirmBody: { maxWidth: 390, color: colors.ivoryMuted, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 6 },
+  confirmError: { color: colors.danger, fontSize: 10, fontWeight: "800", textAlign: "center", marginTop: 10 },
+  confirmActions: { width: "100%", flexDirection: "row", gap: 9, marginTop: 16 },
+
   layout: { gap: 18 }, layoutWide: { flexDirection: "row", alignItems: "flex-start" }, grow: { flex: 1, minWidth: 0 },
   roster: { flex: 1, padding: 24, borderRadius: 22, backgroundColor: "#205568", borderWidth: 1, borderColor: "#7BAEB9", gap: 20 }, compactPanel: { padding: 18 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }, kicker: { color: colors.gold, fontSize: 9, letterSpacing: 1.8, fontWeight: "700" }, title: { color: colors.ivory, fontSize: 22, fontWeight: "700", letterSpacing: -0.4, marginTop: 5 },

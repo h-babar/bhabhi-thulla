@@ -14,6 +14,7 @@ import { colors, touchTarget } from "@/theme/tokens";
 
 interface GameHUDProps {
   roomCode: string;
+  onStake?:()=>void;
   tableLabel?: string;
   tableName?: string;
   round: number;
@@ -103,11 +104,11 @@ export function GameHUD(props: GameHUDProps) {
       <View style={styles.leftGroup}>
         <HudIcon accessibilityLabel="Open game menu" icon="menu" compact={compact} onPress={props.onMenu} />
         {(!tight || width>=530) && <View style={[styles.roomPanel, compact && styles.roomPanelCompact, scene && { backgroundColor: scene.base[2], borderLeftColor: scene.accent, borderBottomColor: scene.border }]}>
-          <View>
+          <Pressable disabled={!props.onStake} onPress={props.onStake}>
             <Text style={[styles.label, scene && { color: scene.muted }]}>{props.tableLabel ?? (props.roomCode === "OFFLINE" ? "OFFLINE TABLE" : "TABLE CODE")}</Text>
             <Text numberOfLines={1} style={[styles.roomCode, compact && styles.roomCodeCompact, { maxWidth: compact ? 102 : 122, color: scene?.accent ?? "#F6DDA7" }]}>{props.tableName ?? props.roomCode}</Text>
             {compact && <Text numberOfLines={1} style={[styles.compactMetadata, scene && { color: scene.muted }]}>{props.playerCount} PLAYERS · R{props.round}/{props.rounds}</Text>}
-          </View>
+          </Pressable>
         </View>}
         {!compact && (
           <>

@@ -1,3 +1,4 @@
+import {useTableAccess} from "@/store/useTableAccess";
 import { LinearGradient } from "expo-linear-gradient";
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
@@ -13,7 +14,7 @@ import { colors } from "@/theme/tokens";
 export function TableThemeSelector({ onClose, cards = false, onChoose }: { onChoose?: (id: TableAtmosphereId) => void; onClose: () => void; cards?: boolean }) {
   const scene = useSceneControls();
   const { width, height } = useWindowDimensions();
-  const atmosphereId = useAppearanceStore(state => state.atmosphereId);
+  const atmosphereId = useTableAccess().id;
   const face = useAppearanceStore(state => state.cardFaceThemeId);
   const top = height <= 600 ? 54 : 87;
   const availableHeight = Math.max(0, height - top - 12);

@@ -1,3 +1,4 @@
+import {StakePicker} from "@/components/StakePicker";
 import {Phrase} from "@/store/language";
 import { MatchSetup } from "@/components/game/MatchSetup";
 import { TablePreparation } from "@/components/game/TablePreparation";
@@ -18,11 +19,13 @@ import { colors } from "@/theme/tokens";
 export function OnlineMatchScreen() {
   const router = useRouter();
   const [ready,setReady]=useState(()=>!!useOnlineMatchStore.getState().search);
+  const [stake,choose]=useState<number|undefined>(()=>ready?0:undefined);
   if(!ready)return <MatchSetup cancel={()=>router.back()} proceed={()=>setReady(true)}/>;
-  return <Searching/>;
+  if(stake===undefined)return <StakePicker seats={4} cancel={()=>setReady(false)} confirm={choose}/>;
+  return <Searching stake={stake}/>;
 }
 
-function Searching(){
+function Searching({stake}:{stake:number}){
   const router=useRouter();
   const { search, start, cancel, finish } = useOnlineMatchStore();
   const room = useNativeGameStore(s => s.roomState);
@@ -43,7 +46,7 @@ function Searching(){
     }
     if (preferences?.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, [search?.found, chime, preferences]);
-  useEffect(() => { void start(); return () => { useOnlineMatchStore.getState().cancel(); }; }, [start]);
+  useEffect(() => { void start(stake); return () => { useOnlineMatchStore.getState().cancel(); }; }, [start,stake]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 200);
     const back = Platform.OS === "android" ? BackHandler.addEventListener("hardwareBackPress", () => { cancel(); return true; }) : undefined;
@@ -63,7 +66,7 @@ function Searching(){
   const limit=failed && /two matches|two active/i.test(search?.error ?? "");
   const humans = update?.humansFound ?? 0;
   const remaining = search?.found ? Math.max(1, Math.ceil((search.found.startsAt - search.found.serverNow - (now - receivedAt(search.found))) / 1000)) : 0;
-  return <AppScreen title="Online Match" eyebrow="YOUR NEXT HAND">
+  return <AppScreen title="Online Match" eyebrow={stake?stake+" COINS · HUMAN OPPONENT REQUIRED":"FREE TABLE"}>
     <TablePreparation />
     <View style={[styles.layout, landscape && styles.layoutWide]}>
       <View style={[styles.main, compact && styles.mainCompact]}>
@@ -86,7 +89,7 @@ function Searching(){
         <View style={[styles.countCircle, matched && styles.countCircleReady, compact && styles.countCircleCompact]}><MatchSignal active={!failed && !matched} reducedMotion={preferences?.reducedMotion} />{failed ? <MaterialCommunityIcons name="wifi-off" size={34} color={colors.gold} /> : matched ? <Text style={styles.countdown}>{remaining}</Text> : <><Text style={styles.count}>{humans}<Text style={styles.countOf}> / 4</Text></Text><Text style={styles.countCaption}>PLAYERS FOUND</Text></>}</View>
         <Text style={styles.summaryTitle}>{matched ? "Taking your seats" : failed ? "Your next move" : "Humans first"}</Text>
         <Text style={styles.summaryCopy}>{matched ? "The cards will be dealt in a moment." : failed ? "Try the connection again or return to choose another table." : "Four players. One shared game. Bots only fill the seats left open."}</Text>
-        {!matched && <View style={styles.buttons}>{failed && <Pressable accessibilityRole="button" onPress={() => void start()} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><MaterialCommunityIcons name="refresh" size={18} color={colors.ink} /><Text style={styles.primaryText}><Phrase label={"Try again"}/></Text></Pressable>}<Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><Text style={styles.secondaryText}>{failed ? "Back to Play" : "Cancel search"}</Text></Pressable></View>}
+        {!matched && <View style={styles.buttons}>{failed && <Pressable accessibilityRole="button" onPress={() => void start(stake)} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><MaterialCommunityIcons name="refresh" size={18} color={colors.ink} /><Text style={styles.primaryText}><Phrase label={"Try again"}/></Text></Pressable>}<Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><Text style={styles.secondaryText}>{failed ? "Back to Play" : "Cancel search"}</Text></Pressable></View>}
       </View>
     </View>
   </AppScreen>;

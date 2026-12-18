@@ -1,3 +1,4 @@
+import {useTableAccess} from "@/store/useTableAccess";
 import { memo } from "react";
 import { Animated, Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -14,7 +15,7 @@ const hand = [
 
 export const HomeTableArt = memo(function HomeTableArt({compact,portrait,welcome=false}:{compact:boolean;portrait:boolean;welcome?:boolean}) {
   const hour=new Date().getHours();
-  const id = useAppearanceStore(s=>s.atmosphereId);
+  const id = useTableAccess().id;
   const deck = useAppearanceStore(s=>s.cardFaceThemeId);
   const {entrance,drift} = useClubMotion(true);
   const {width,height} = useWindowDimensions();

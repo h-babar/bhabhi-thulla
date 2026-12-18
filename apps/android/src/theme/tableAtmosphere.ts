@@ -1,9 +1,9 @@
 export type SimpleTableThemeId = "casino" | "royal" | "crimson" | "amethyst" | "obsidian" | "sapphire" | "championship" | "jungle" | "platinum" | "neon";
-export type SceneAtmosphereId = "mist" | "aurora" | "embers" | "palace" | "island" | "library" | "bamboo" | "sky" | "rooftop" | "cosmos";
+export type SceneAtmosphereId = "lotus" | "reef" | "dune" | "frost" | "jade" | "mist" | "aurora" | "embers" | "palace" | "island" | "library" | "bamboo" | "sky" | "rooftop" | "cosmos";
 export type TableAtmosphereId = "none" | "arena" | `deco-${SimpleTableThemeId}` | SceneAtmosphereId | `simple-${SimpleTableThemeId}`;
 export type AtmosphereCategory = "scene" | "classic" | "deco";
 export type ArenaEnvironmentId = "calm" | "sanctum" | "garden" | "observatory" | "terrace" | "palace" | "island" | "library" | "bamboo" | "sky" | "rooftop" | "cosmos" | `simple-${SimpleTableThemeId}`;
-export type ArenaSceneAsset = "arena-sanctum-v6.png" | "arena-garden-v7.png" | "arena-aurora-v7.png" | "arena-terrace-v9.png" | "arena-palace-v8.png" | "arena-island-v8.png" | "arena-library-v8.png" | "arena-bamboo-v8.png" | "arena-sky-v8.png" | "arena-rooftop-v8.png" | "arena-cosmos-v8.png";
+export type ArenaSceneAsset = "arena-lotus.png" | "arena-reef.png" | "arena-dune.png" | "arena-frost.png" | "arena-jade.png" | "arena-sanctum-v6.png" | "arena-garden-v7.png" | "arena-aurora-v7.png" | "arena-terrace-v9.png" | "arena-palace-v8.png" | "arena-island-v8.png" | "arena-library-v8.png" | "arena-bamboo-v8.png" | "arena-sky-v8.png" | "arena-rooftop-v8.png" | "arena-cosmos-v8.png";
 export type AtmosphereMotionKind = "none" | "lights" | "mist" | "aurora" | "embers" | "glints" | "waves" | "dust" | "leaves" | "clouds" | "rain" | "stars";
 
 export interface ArenaRailMaterial {
@@ -32,6 +32,8 @@ export interface SceneControlTheme {
 }
 
 export interface TableAtmospherePreset {
+  membersOnly?: boolean;
+  inlaidEdge?: boolean;
   id: TableAtmosphereId;
   name: string;
   description: string;
@@ -125,8 +127,7 @@ const SIMPLE_TABLES: readonly { id: SimpleTableThemeId; name: string; primary: s
 
 export const TABLE_ATMOSPHERE_CATEGORIES: readonly { id: AtmosphereCategory; name: string; description: string }[] = [
   { id: "scene", name: "Scenic", description: "Illustrated worlds. The scenery is your playing surface." },
-  { id: "classic", name: "Classic", description: "Tailored felt, polished rails and patterned surrounds." },
-  { id: "deco", name: "Art Deco", description: "Jewel glass, gilded fans and cut crystal set into oval tables." }
+  { id: "classic", name: "Classic & Art", description: "Five tailored felt tables and five gilded Art Deco salons." }
 ];
 
 const LEGACY: TableAtmospherePreset[] = [
@@ -137,11 +138,16 @@ const DECO_NAMES = ["Palm Court", "Blue Gatsby", "Ruby Cabaret", "Violet Prism",
 
 export const TABLE_ATMOSPHERES: readonly TableAtmospherePreset[] = [
   ...SCENIC_TABLES,
+  { ...SCENIC_TABLES.find(p=>p.id==="embers")!, id:"lotus", membersOnly:true, inlaidEdge:true, name:"Sakura Bridge", scene:"arena-lotus.png", caption:"Rosewood & blossoms", description:"Sakura Bridge · Sign in to unlock." },
+  { ...SCENIC_TABLES.find(p=>p.id==="island")!, id:"reef", membersOnly:true, inlaidEdge:true, name:"Coral Kingdom", scene:"arena-reef.png", caption:"Undersea palace", description:"Coral Kingdom · Sign in to unlock." },
+  { ...SCENIC_TABLES.find(p=>p.id==="palace")!, id:"dune", membersOnly:true, inlaidEdge:true, name:"Amber Oasis", scene:"arena-dune.png", caption:"Desert sunset", description:"Amber Oasis · Sign in to unlock." },
+  { ...SCENIC_TABLES.find(p=>p.id==="aurora")!, id:"frost", membersOnly:true, inlaidEdge:true, name:"Alpine Lanterns", scene:"arena-frost.png", caption:"Snowbound chalet", description:"Alpine Lanterns · Sign in to unlock." },
+  { ...SCENIC_TABLES.find(p=>p.id==="bamboo")!, id:"jade", membersOnly:true, inlaidEdge:true, name:"Jade Falls", scene:"arena-jade.png", caption:"Temple garden", description:"Jade Falls · Sign in to unlock." },
   ...(["classic", "deco"] as const).flatMap(category => SIMPLE_TABLES.map((item, index): TableAtmospherePreset => ({
     id: category === "deco" ? `deco-${item.id}` : `simple-${item.id}`,
     name: category === "deco" ? DECO_NAMES[index]! : item.name,
     description: category === "deco" ? "A luminous glass mosaic with a hand-cut gold border." : item.name + " felt with a tailored surround.",
-    caption: category === "deco" ? "Art Deco salon" : "Classic club", category, surfaceMode: "felt", tableThemeId: item.id, environment: `simple-${item.id}`, primary: item.primary, secondary: item.secondary, kind: category==="deco" ? "glints" : item.id==="jungle" ? "leaves" : "lights", rail: { ...sanctumRail, accent: item.primary }, controlTheme: controls(item.background, item.secondary, "#E0EBE8", [item.background[0], item.background[2]], item.primary, item.background[1], item.background[2], item.id === "neon" ? "circuit" : item.id === "jungle" ? "natural" : "classic"), background: item.background })))
+    caption: category === "deco" ? "Art Deco salon" : "Classic club", category, surfaceMode: "felt", tableThemeId: item.id, environment: `simple-${item.id}`, primary: item.primary, secondary: item.secondary, kind: category==="deco" ? "glints" : item.id==="jungle" ? "leaves" : "lights", rail: { ...sanctumRail, accent: item.primary }, controlTheme: controls(item.background, item.secondary, "#E0EBE8", [item.background[0], item.background[2]], item.primary, item.background[1], item.background[2], item.id === "neon" ? "circuit" : item.id === "jungle" ? "natural" : "classic"), background: item.background })).filter(p=>["casino","royal","crimson","jungle","sapphire"].includes(p.tableThemeId!) === (category==="classic")))
 ];
 
 export const DEFAULT_ATMOSPHERE: TableAtmosphereId = "bamboo";
@@ -152,7 +158,10 @@ export function atmosphereTint(hex: string, alpha: number): string {
 }
 export function normalizeAtmosphereId(value: unknown): TableAtmosphereId {
   if (value === "none" || value === "arena") return value;
-  return TABLE_ATMOSPHERES.find(preset => preset.id === value)?.id ?? DEFAULT_ATMOSPHERE;
+  const current=TABLE_ATMOSPHERES.find(preset=>preset.id===value);
+  if(current)return current.id;
+  if(typeof value==="string" && /^(simple|deco)-/.test(value))return getSimpleAtmosphereId(value.split("-")[1]);
+  return DEFAULT_ATMOSPHERE;
 }
 export function getTableAtmosphere(value: unknown): TableAtmospherePreset {
   const id = normalizeAtmosphereId(value);
@@ -162,7 +171,7 @@ export function getSceneControlTheme(value: unknown): SceneControlTheme {
   return getTableAtmosphere(value).controlTheme;
 }
 export function getSimpleAtmosphereId(tableThemeId: unknown): TableAtmosphereId {
-  return TABLE_ATMOSPHERES.find(preset => preset.category === "classic" && preset.tableThemeId === tableThemeId)?.id ?? "simple-casino";
+  return TABLE_ATMOSPHERES.find(preset => preset.surfaceMode === "felt" && preset.tableThemeId === tableThemeId)?.id ?? "simple-casino";
 }
 
 /** Quality affects decoration, never the user's selected scene or playing floor. */

@@ -198,7 +198,7 @@ io.on("connection", (socket) => {
       return;
     }
 
-    ack(withGameError(roomManager.setPlayerReady(payload.roomCode, seat.participantId, payload.ready)));
+    ack(withGameError(roomManager.setPlayerReady(payload.roomCode, seat.participantId, payload.ready,payload.stake,payload.stakeSeats,payload.stakeMatch)));
   });
 
   socket.on("room:quit", (payload, ack) => {
@@ -306,7 +306,7 @@ io.on("connection", (socket) => {
       return;
     }
 
-    ack(roomManager.startGame(payload.roomCode, seat.participantId));
+    ack(roomManager.startGame(payload.roomCode, seat.participantId,payload.stake,payload.stakeSeats,payload.stakeMatch));
     emitRoomList();
   });
 
@@ -317,7 +317,7 @@ io.on("connection", (socket) => {
       return;
     }
 
-    ack(withGameError(roomManager.startGame(payload.roomCode, seat.participantId)));
+    ack(withGameError(roomManager.startGame(payload.roomCode, seat.participantId,payload.stake,payload.stakeSeats,payload.stakeMatch)));
     emitRoomList();
   });
 

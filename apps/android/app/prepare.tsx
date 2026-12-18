@@ -1,3 +1,4 @@
+import {markPractice} from "@/store/offlineWallet";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 import { MatchSetup } from "@/components/game/MatchSetup";
@@ -21,6 +22,7 @@ export default function Prepare() {
     const ok = practice || params.bots === "1"
       ? await game.playWithBots(difficulty, maxPlayers - 1, {...DEFAULT_SETTINGS, maxPlayers, funMode:params.reverse==="1"?"reverse":params.pace==="10"?"turbo":"classic",turnSeconds:params.tutorial==="1"?30:Number(params.pace)||DEFAULT_SETTINGS.turnSeconds})
       : await game.quickPlay(difficulty, DEFAULT_SETTINGS);
+    if(ok && practice)markPractice(useNativeGameStore.getState().roomState?.matchId);
     if (focused.current) router.replace(!ok ? "/(tabs)" : practice ? {pathname:"/match",params:{practice:"1"}} : "/match");
   };
   return <MatchSetup cancel={()=>router.back()} proceed={() => void start()} />;

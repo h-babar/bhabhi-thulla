@@ -1,3 +1,4 @@
+import {useTableAccess} from "@/store/useTableAccess";
 import {inlays} from "./SalonInlay";
 import { memo, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -10,7 +11,7 @@ const court = require("../../../assets/royale-courts-v4-transparent.png");
 // Online rooms warm the same images during matchmaking without holding the
 // server clock. Offline starts wait briefly for both decodes, with a timeout.
 export const TablePreparation = memo(function TablePreparation({onReady}: {onReady?: () => void}) {
-  const id = useAppearanceStore(s => s.atmosphereId);
+  const id = useTableAccess().id;
   const {width, height} = useWindowDimensions();
   const artwork = tableArtwork(id);
   const [loaded, setLoaded] = useState(0);

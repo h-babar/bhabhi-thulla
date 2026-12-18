@@ -1,3 +1,5 @@
+import {PayoutBurst} from "@/components/PayoutBurst";
+import {useWalletData} from "@/components/StakePicker";
 import {Phrase} from "@/store/language";
 import {InstantReplay} from "@/components/InstantReplay";
 import {useT} from "@/store/language";
@@ -35,6 +37,9 @@ export function ResultsScreen() {
   const landscape = width > height && width >= 700;
   const compact = landscape && height < 520;
   const state = useNativeGameStore(store => store.roomState ?? store.lastCompletedState);
+  const {wallet:account}=useWalletData(state && state.roomCode!=="OFFLINE" && state.status==="game_over"?state.matchId:"");
+  const slip=account?.slips.find(s=>s.matchId===state?.matchId && s.status==="finished");
+  const profit=slip?(slip.returned??0)-slip.amount:0;
   const rematch = useNativeGameStore(store => store.rematch);
   const clearRoom = useNativeGameStore(store => store.clearRoom);
   const error = useNativeGameStore(store => store.error);
@@ -103,11 +108,18 @@ export function ResultsScreen() {
           <MaterialCommunityIcons name="fire" size={20} color="#ffd677"/>
           <Text style={{color:"#ffe39e",fontWeight:"900"}} numberOfLines={1} adjustsFontSizeToFit>{recap.streak} wins in a row{recap.streak>=10?" · Legend":recap.streak>=5?" · Unstoppable":recap.streak>=3?" · On fire":""}</Text>
         </View>}
-        {prize && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="circle-multiple" size={20} color={colors.goldBright}/><Text style={{color:colors.goldBright,fontWeight:"800",flex:1,fontSize:13}}>+{prize.total} coins{prize.daily || prize.weekly ? " · Base "+prize.base : ""}{prize.daily ? " · Daily +" + prize.daily : ""}{prize.weekly ? " · Weekly +" + prize.weekly : ""}</Text></View>}
-        {!prize && !eventOutcome && <Text style={styles.body}>{self ? won ? "You cleared your hand." : "Ready for another hand?" : "The final standings are in."}</Text>}
+        {slip && <LinearGradient colors={profit<0?["#592638","#251E31"]:["#134B44","#0A2333"]} style={{borderRadius:16,padding:14,gap:6,borderWidth:1,borderColor:"#AC905B"}}>
+          {profit>0 && <PayoutBurst/>}
+          <Text style={styles.kicker}>{profit<0?"BHABHI":profit?"ROYAL PAYOUT":"STAKE RETURNED"}</Text>
+          <Text accessibilityLiveRegion="polite" style={{fontSize:26,fontWeight:"900",color:profit<0?"#FFA998":"#FFE0A0"}}>{profit>0?"+":""}{profit.toLocaleString()} coins</Text>
+          <Text style={styles.body}>Stake {slip.amount}   ·   Returned {slip.returned}</Text>
+          <Text style={styles.body}>Balance after settlement  {slip.balance}</Text>
+        </LinearGradient>}
+        {prize && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="circle-multiple" size={20} color={colors.goldBright}/><Text style={{color:colors.goldBright,fontWeight:"800",flex:1,fontSize:13}}>{prize.total>0?"+":""}{prize.total} coins{prize.daily || prize.weekly ? " · Base "+prize.base : ""}{prize.daily ? " · Daily +" + prize.daily : ""}{prize.weekly ? " · Weekly +" + prize.weekly : ""}</Text></View>}
+        {!slip && !prize && !eventOutcome && <Text style={styles.body}>{self ? won ? "You cleared your hand." : "Ready for another hand?" : "The final standings are in."}</Text>}
         {eventOutcome ? <EventResultActions matchId={state.matchId} /> : <>
         {(state.rematch || rematchAccepted) && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="account-check-outline" size={17} color={colors.emerald} /><Text style={styles.rematchStatusText}>{acceptedCount} of {requiredCount} players accepted{state.roomMode === "online_quick_match" ? " · Open seats will search for players" : ""}</Text></View>}
-        {self && <Pressable accessibilityRole="button" disabled={rematchAccepted || acceptedBySelf} onPress={() => state.roomCode==="OFFLINE" ? setup.ask(replay) : void replay()} style={({ pressed }) => [styles.rematch, (rematchAccepted || acceptedBySelf) && styles.disabled, pressed && styles.pressed]}><MaterialCommunityIcons name={rematchAccepted || acceptedBySelf ? "check" : "refresh"} size={19} color={colors.ink} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "Rematch accepted" : t("Play again")}</Text></Pressable>}
+        {self && <Pressable accessibilityRole="button" disabled={rematchAccepted || acceptedBySelf} onPress={() => state.roomCode==="OFFLINE" ? setup.ask(replay) : void replay()} style={({ pressed }) => [styles.rematch, (rematchAccepted || acceptedBySelf) && styles.disabled, pressed && styles.pressed]}><MaterialCommunityIcons name={rematchAccepted || acceptedBySelf ? "check" : "refresh"} size={19} color={colors.ink} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "Rematch accepted" : state.roomCode==="OFFLINE"?t("Play again"):"Free rematch"}</Text></Pressable>}
         <View style={styles.actions}><Pressable accessibilityRole="button" disabled={sharing} onPress={() => void share()} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.gold} /><Text style={styles.secondaryText}>{sharing ? "Preparing…" : "Share result"}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { clearRoom(); router.replace("/(tabs)"); }} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="home-outline" size={17} color={colors.ivoryMuted} /><Text style={styles.secondaryText}><Phrase label={"Home"}/></Text></Pressable></View>
         </>}
       </View>

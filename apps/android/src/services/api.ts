@@ -106,3 +106,5 @@ export const claimSeason=(token:string)=>request<{coins:number;profile:PlayerPro
 export const rankedFinish=(matchId:string,token:string)=>request<{finish:RankedFinish|null}>("/api/rankings/finish?matchId="+encodeURIComponent(matchId),token);
 
 export const clubRequest=(token:string,action?:import("@getaway-cards/shared").ClubAction)=>request<import("@getaway-cards/shared").Club>("/api/club",token,action?{method:"POST",body:JSON.stringify(action)}:{});
+
+export const walletRequest=(token:string)=>request<import("@getaway-cards/shared").CoinWallet>("/api/wallet",token);

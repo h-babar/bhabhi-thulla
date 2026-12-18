@@ -63,6 +63,10 @@ export function createProfileRouter(db: GameDatabase): Router {
     console.warn("Android 5.0 exception",data.kind,String(data.signature),Boolean(data.fatal));
     res.sendStatus(204);
   });
+  router.get("/wallet",requireAuth(),(request:AuthenticatedRequest,response)=>{
+    const user=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
+    response.set("Cache-Control","no-store").json(db.stakes.wallet(user.id));
+  });
   const clubRequest=(request:AuthenticatedRequest,response:import("express").Response)=>{
     const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
     try {response.set("Cache-Control","no-store").json(db.club(viewer.id,request.method==="GET"?undefined:request.body));}

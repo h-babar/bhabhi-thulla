@@ -83,6 +83,9 @@ export interface AddBotPayload {
 }
 
 export interface RoomActionPayload {
+  stake?: number;
+  stakeSeats?: number;
+  stakeMatch?: string;
   roomCode: string;
   turnId?: string;
 }

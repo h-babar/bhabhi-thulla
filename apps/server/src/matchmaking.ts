@@ -4,6 +4,7 @@ import type { TrustedPlayerProfile } from "./auth.js";
 import type { RoomManager } from "./roomManager.js";
 
 export interface QueueTicket {
+  stake?:number;
   ticketId: string;
   requestId: string;
   socketId: string;
@@ -39,7 +40,7 @@ export class MatchmakingService {
     this.countdown = options.countdownMs ?? 2_500;
   }
 
-  join(socketId: string, requestId: string, protocol: number, profile: TrustedPlayerProfile): MatchmakingResponse {
+  join(socketId: string, requestId: string, protocol: number, profile: TrustedPlayerProfile,stake=0): MatchmakingResponse {
     if (protocol !== ONLINE_MATCH_PROTOCOL) return { ok: false, error: "Update the app to join online matches." };
     if (!requestId || requestId.length > 100 || !profile.sessionId || !this.options.connected(socketId)) return { ok: false, error: "A connected player session is required." };
     const key = `${profile.accountType}:${profile.identityId}`;
@@ -77,7 +78,7 @@ export class MatchmakingService {
     if ([...this.tickets.values()].some(t => t.socketId === socketId)) return { ok: false, error: "Cancel the current search before starting another." };
     const error = this.rooms.entryError(profile.profileId, profile.sessionId);
     if (error) return {ok:false,error};
-    this.tickets.set(key, { identityKey: key, ticketId: randomUUID(), requestId, socketId, profile, joinedAt: Date.now(), status: "searching" });
+    this.tickets.set(key, { identityKey: key, ticketId: randomUUID(), requestId, socketId, profile,stake, joinedAt: Date.now(), status: "searching" });
     this.options.log?.("queued", { searching: this.waiting().length });
     this.process();
     const ticket = this.tickets.get(key);
@@ -177,7 +178,7 @@ export class MatchmakingService {
       for (const ticket of group) ticket.status = "reserved";
       try {
         const startsAt = Date.now() + this.countdown;
-        const responses = this.rooms.createOnlineMatch(group.map(t => t.profile), startsAt);
+        const responses = this.rooms.createOnlineMatch(group.map(t => t.profile), startsAt,group.map(t=>t.stake??0));
         for (const [index, ticket] of group.entries()) {
           const room = responses[index]!;
           const publicState = room.state!;
@@ -207,10 +208,10 @@ export class MatchmakingService {
         }, this.countdown);
         this.countdowns.add(timer);
         this.options.log?.("matched", { humans: group.length, bots: ONLINE_QUICK_MATCH_PLAYER_COUNT - group.length, waitMs: Date.now() - group[0]!.joinedAt });
-      } catch {
+      } catch (failure) {
         for (const ticket of group) {
           this.tickets.delete(ticket.identityKey);
-          this.options.error(ticket.socketId, ticket.requestId, "Could not create the match. Please try again.");
+          this.options.error(ticket.socketId, ticket.requestId, group.length===1 && ticket.stake?"No human opponent yet. Retry or select Free to play with bots.":"Could not start. Check your available balance and try again.");
         }
       }
       waiting = this.waiting();

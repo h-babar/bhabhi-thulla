@@ -48,7 +48,7 @@ export function PlayScreen() {
 
   return <AppScreen title="Choose your table" eyebrow="THE CARD ROOM">
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:9}}>
-      <Pressable onPress={()=>setup({bots:"1",players:"6",difficulty:"hard",pace:"10"})} style={{padding:14,flexGrow:1,borderRadius:16,backgroundColor:"#755125"}}><Text style={{color:"#fff0c5",fontWeight:"900"}}>2× placement coins</Text><Text style={{color:"white"}}>6 seats · Hard · 10s</Text></Pressable>
+      <Pressable onPress={()=>setup({bots:"1",players:"6",difficulty:"hard",pace:"10"})} style={{padding:14,flexGrow:1,borderRadius:16,backgroundColor:"#755125"}}><Text style={{color:"#fff0c5",fontWeight:"900"}}>Turbo challenge</Text><Text style={{color:"white"}}>6 seats · Hard · 10s</Text></Pressable>
       {[10,20,40].map((pace,i)=><Pressable key={pace} onPress={()=>setup({bots:"1",players:"4",difficulty,pace:String(pace)})} style={{flexGrow:1,padding:14,backgroundColor:["#623245","#164c4d","#233858"][i],borderRadius:16,borderWidth:1,borderColor:"#866f54"}}>
         <Text style={{color:"#ffe4a8",fontWeight:"900"}}>{["⚡ Speed","♠ Traditional","◇ Relaxed"][i]}</Text><Text style={{color:"#ddd"}}>Offline · {pace}s per turn</Text>
       </Pressable>)}
@@ -62,16 +62,16 @@ export function PlayScreen() {
           <View style={styles.grow}><View style={styles.liveLine}><View style={styles.dot} /><Text style={styles.kicker}>REAL-TIME MULTIPLAYER</Text></View><Text style={styles.onlineTitle}>Play Online</Text><Text style={styles.body}>Four seats · Live matchmaking</Text></View>
           <MaterialCommunityIcons name="arrow-top-right" size={25} color={colors.gold} />
         </Pressable>
-        <View style={styles.sectionHead}><Text style={styles.sectionTitle}><Phrase label={"Offline tables"}/></Text><Text style={styles.meta}>2–6 players</Text></View>
         <Pressable style={[styles.mode,{flex:undefined,minHeight:52}]} accessibilityRole="button" onPress={()=>router.push("/rankings" as never)}><MaterialCommunityIcons name="trophy" size={24} color="#ffda89"/><View style={styles.grow}><Text style={styles.modeTitle}><Phrase label={"Rankings"}/></Text><Text style={styles.modeHint}>Weekly standings · Season prizes</Text></View><MaterialCommunityIcons name="chevron-right" size={20} color={colors.ivory}/></Pressable>
+        <View style={styles.sectionHead}><Text style={styles.sectionTitle}><Phrase label={"Offline tables"}/></Text><Text style={styles.meta}>2–6 players</Text></View>
         <View style={styles.modeRow}>
           <ModeCard icon="lightning-bolt-outline" label="Quick Match" hint="Offline · 4 seats" onPress={() => setup({difficulty})} />
-          <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8}}>
-           <Pressable onPress={()=>setReverse(v=>!v)} style={{backgroundColor:"#153548",padding:12,borderRadius:12}}><Text style={{color:"#ffda95"}}>Bot table · {reverse?"Reverse":"Standard"} ↻</Text></Pressable>
-           <Pressable onPress={()=>setPace(v=>v===20?30:v===30?10:20)} style={{backgroundColor:"#153548",padding:12,borderRadius:12}}><Text style={{color:"#ffda95"}}>{pace}s per turn</Text></Pressable>
-          </View>
           <ModeCard icon="robot-outline" label="Bot Table" hint={`${players} seats · ${difficulty} bots`} onPress={() => setup({bots:"1",players:String(players),difficulty,pace:String(pace),reverse:reverse?"1":"0"})} />
         </View>
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+           <Pressable accessibilityRole="button" onPress={()=>setReverse(v=>!v)} style={{flexGrow:1,alignItems:"center",backgroundColor:"#123648",padding:10,borderRadius:12,borderWidth:1,borderColor:"#41707A"}}><Text style={{color:"#ffda95"}}>Bot table · {reverse?"Reverse":"Standard"} ↻</Text></Pressable>
+           <Pressable accessibilityRole="button" onPress={()=>setPace(v=>v===20?30:v===30?10:20)} style={{flexGrow:1,alignItems:"center",backgroundColor:"#123648",padding:10,borderRadius:12,borderWidth:1,borderColor:"#41707A"}}><Text style={{color:"#ffda95"}}>{pace}s per turn</Text></Pressable>
+          </View>
         <View style={styles.modeRow}>
           <ModeCard icon="school-outline" label="Practice" hint="Learn with guided hints" onPress={practice} />
           <ModeCard icon="book-open-page-variant-outline" label="Rules" hint="A guide to the game" onPress={() => router.push("/rules" as never)} />

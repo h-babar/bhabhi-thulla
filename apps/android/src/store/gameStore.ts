@@ -87,8 +87,8 @@ interface NativeGameStore {
   findActiveGame: () => Promise<void>;
   rejoinActiveGame: () => Promise<boolean>;
   addBot: (difficulty: BotDifficulty) => Promise<boolean>;
-  setReady: (ready: boolean) => Promise<boolean>;
-  startGame: () => Promise<boolean>;
+  setReady: (ready: boolean,stake?:number) => Promise<boolean>;
+  startGame: (stake?:number) => Promise<boolean>;
   nextRound: () => Promise<boolean>;
   rematch: () => Promise<boolean>;
   selectCard: (cardId: string) => void;
@@ -383,8 +383,8 @@ export const useNativeGameStore: UseBoundStore<StoreApi<NativeGameStore>> = crea
     return reconnectToRoom(get().activeRoomCode, true);
   },
   addBot: async (difficulty) => roomBasic("room:addBot", { roomCode: requiredRoomCode(), difficulty }),
-  setReady: async (ready) => roomBasic("playerReady", { roomCode: requiredRoomCode(), ready }),
-  startGame: async () => roomBasic("startGame", roomAction()),
+  setReady: async (ready,stake=0) => roomBasic("playerReady", { roomCode: requiredRoomCode(), ready, stake, stakeSeats:get().roomState?.players.length, stakeMatch:get().roomState?.matchId }),
+  startGame: async (stake=0) => roomBasic("startGame", {...roomAction(),stake,stakeSeats:get().roomState?.players.length,stakeMatch:get().roomState?.matchId}),
   nextRound: async () => get().localMatch ? restartOfflineRound() : roomBasic("game:nextRound", roomAction()),
   rematch: async () => get().localMatch ? restartOfflineMatch() : roomBasic("game:rematch", roomAction()),
   selectCard: (cardId) => set((state) => ({ selectedCardId: state.selectedCardId === cardId ? undefined : cardId })),

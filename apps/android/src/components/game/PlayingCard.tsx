@@ -8,7 +8,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
 import { SuitMark } from "@/components/game/SuitMark";
-import { pipLayout, getCardFaceGeometry, SELECTED_CARD_SCALE } from "@/game/cardGeometry";
+import { getCardFaceGeometry, SELECTED_CARD_SCALE } from "@/game/cardGeometry";
 import { getCardTheme } from "@/theme/gameAppearance";
 import { colors } from "@/theme/tokens";
 
@@ -51,14 +51,14 @@ function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId 
   };
   return <Animated.View style={[
     !flat && styles.cardShadow, { width, height, opacity: dimmed ? 0.58 : 1 },
-    highlight && { shadowColor:laser, shadowOpacity:0.9, shadowRadius:6, elevation:7 },
+    highlight && { shadowColor:laser, shadowOpacity:1, shadowRadius:9, elevation:7 },
     grounded && { shadowOffset: { width: 1, height: 2 }, shadowOpacity: 0.42, shadowRadius: 1.5, elevation: 2 },
     selected && { shadowColor: "#D1A452", shadowOpacity: 0.42, shadowRadius: 11, elevation: 12 },
     winning && styles.winningShadow, animatedStyle
   ]}>
     {!flat && <View pointerEvents="none" style={[styles.contactShadow, { borderRadius: radius }]} />}
     {(personalPlay || highlight || selected) && <CardAura preview={effectPreview} width={width} radius={radius} animate={!!personalPlay || !!effectPreview || selected}/>}
-    {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill, {margin:-3,borderRadius:radius+3,borderWidth:3,borderColor:selected ? "#FFC33B63" : laser+"70"}]} />}
+    {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill, {margin:-5,borderRadius:radius+5,borderWidth:5,borderColor:selected ? "#FFC33B88" : laser+"66"}]} />}
     <Pressable accessibilityLabel={`${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}${playable ? "" : ", not playable"}`} accessibilityRole={disabled || !onPress ? "image" : "button"} accessibilityState={disabled || !onPress ? undefined : { selected, disabled: !playable }} disabled={disabled || !playable}
       onPress={handlePress} onPressIn={() => { pressed.value = withSpring(1, { damping: 18, stiffness: 320 }); }} onPressOut={() => { pressed.value = withSpring(0, { damping: 18, stiffness: 320 }); }} style={styles.pressable}>
       <LinearGradient colors={palette.face} locations={[0, 0.68, 1]} style={[styles.face, {
@@ -69,9 +69,9 @@ function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId 
         <FaceDesign card={card} color={suitColor} width={width} kind={palette.ornament}/>
         <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} />
         <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} mirrored />
-        {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{borderRadius:radius,borderWidth:2,borderColor:selected ? "#FFAC13" : laser}]}>
-          <View style={[StyleSheet.absoluteFill,{margin:-1.5,borderRadius:radius-0.5,borderWidth:1,borderColor:selected ? "#FFFFD3" : "#FAFFFF"}]} />
-          <LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:-2,left:1,width:"65%",height:2}}/>
+        {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{margin:-1,borderRadius:radius+1,borderWidth:3,borderColor:selected ? "#FFAC13" : laser}]}>
+          <View style={[StyleSheet.absoluteFill,{margin:-2.4,borderRadius:radius-0.5,borderWidth:1.25,borderColor:selected ? "#FFFFD3" : "#FAFFFF"}]} />
+          <LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:-2,left:1,width:"85%",height:3}}/>
         </View>}
         {selected && <View pointerEvents="none" style={[styles.selectedRail, { backgroundColor: palette.accent, height: Math.max(1.5, width * 0.025) }]} />}
       </LinearGradient>
@@ -152,13 +152,11 @@ function FaceDesign({card,color,width,kind}:{card:Card;color:string;width:number
     </View>;
   }
   if((kind==="regal" || kind==="ocean") && count>=2 && count<=10){
-    return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {pipLayout(count).map(({x,y,size:ratio},i)=>{
-        const size=width*ratio;
-        return <View key={i} style={{position:"absolute",top:width*y-size/2,left:width*x-size/2,transform:[{rotate:y>.71?"180deg":"0deg"}]}}>
-          <SuitMark suit={card.suit} color={color} size={size}/>
-        </View>;
-      })}
+    const diameter=width*.59;
+    return <View pointerEvents="none" style={[StyleSheet.absoluteFill,{alignItems:"center",justifyContent:"center"}]}>
+      <View style={{alignItems:"center",justifyContent:"center",width:diameter,height:diameter,borderRadius:diameter/2,borderWidth:Math.max(.7,width*.015),borderColor:color+"70",backgroundColor:color+"0C"}}>
+        <SuitMark suit={card.suit} color={color} size={width*.405}/>
+      </View>
     </View>;
   }
   return <CardFaceArtwork card={card} color={color} width={width} minimal={kind==="minimal"}/>;

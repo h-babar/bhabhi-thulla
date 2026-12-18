@@ -1,3 +1,5 @@
+import {MaterialCommunityIcons} from "@expo/vector-icons";
+import {LinearGradient} from "expo-linear-gradient";
 import {Phrase} from "@/store/language";
 import {configureReports,useReports} from "@/store/diagnostics";
 import {SeasonLink} from "@/components/SeasonLink";
@@ -6,7 +8,7 @@ import { useVoiceOptions } from "@/store/voiceOptions";
 import { DEFAULT_PLAYER_AUDIO_PREFERENCES, type PlayerPreferences } from "@getaway-cards/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
 import { AppearanceSelector } from "@/components/game/AppearanceSelector";
 import { AppScreen } from "@/components/ui/AppScreen";
@@ -77,6 +79,21 @@ export function SettingsScreen() {
     {section === "preferences" && <View style={[styles.panel, glassPanel]}><Text style={styles.section}><Phrase label={"ACCESSIBILITY & PRIVACY"}/></Text><Toggle label="Reduced motion" value={prefs.reducedMotion} onChange={(value) => patch({ reducedMotion: value })} /><Toggle label="High contrast cards" value={prefs.highContrast} onChange={(value) => patch({ highContrast: value })} /><Toggle label="Friend online notifications" value={prefs.friendOnlineNotifications} onChange={(value) => patch({ friendOnlineNotifications: value })} /><Toggle label="Share username in results" value={prefs.shareUsernameInResults} onChange={(value) => patch({ shareUsernameInResults: value })} /><Toggle label="Share avatar in results" value={prefs.shareAvatarInResults} onChange={(value) => patch({ shareAvatarInResults: value })} /></View>}
     {notificationMessage && <View style={[styles.notice, glassPanel]}><Text style={styles.noticeText}>{notificationMessage}</Text></View>}
     <View style={styles.footerActions}><Pressable disabled={loading} onPress={() => void save()} style={styles.save}><Text style={styles.saveText}>{loading ? "SAVING..." : "SAVE SETTINGS"}</Text></Pressable><Pressable onPress={() => router.back()} style={styles.close}><Text style={styles.closeText}><Phrase label={"CLOSE"}/></Text></Pressable></View>
+    <LinearGradient colors={["#143C40","#091F2C"]} start={{x:0,y:0}} end={{x:1,y:1}} style={{borderRadius:18,borderWidth:1,borderColor:"#9D814D",padding:18,gap:12}}>
+      <View style={{flexDirection:"row",gap:14,alignItems:"center"}}>
+        <View style={{width:52,height:52,borderRadius:26,borderColor:"#E2BC74",borderWidth:1,alignItems:"center",justifyContent:"center",backgroundColor:"#0C2932"}}><MaterialCommunityIcons name="cards-spade" size={31} color="#FFE2A3"/></View>
+        <View style={{flex:1,gap:3}}>
+          <Text style={{color:"#E8C889",fontSize:10,fontWeight:"800",letterSpacing:2}}>DESIGNED &amp; DEVELOPED BY</Text>
+          <Text style={{fontSize:23,fontFamily:"serif",fontWeight:"700",color:"#FFF2D8"}}>Hamza Babar</Text>
+        </View>
+      </View>
+      <Pressable accessibilityRole="link" accessibilityLabel="Email Hamza Babar" onPress={()=>void Linking.openURL("mailto:engr.hamza080@gmail.com?subject=Bhabhi%20Thulla").catch(()=>setNotificationMessage("No email app found. Contact engr.hamza080@gmail.com"))} style={{flexDirection:"row",gap:9,alignItems:"center",minHeight:44}}>
+        <MaterialCommunityIcons name="email-outline" size={19} color="#F4CF8A"/>
+        <Text selectable style={{flex:1,color:"#ABEBDC",fontSize:14}}>engr.hamza080@gmail.com</Text>
+        <MaterialCommunityIcons name="arrow-top-right" size={16} color="#F4CF8A"/>
+      </Pressable>
+      <Text style={{borderTopWidth:1,borderTopColor:"#476561",paddingTop:12,color:"#C2D2D5",fontSize:12}}>© 2027 Hamza Babar. All rights reserved.</Text>
+    </LinearGradient>
   </AppScreen>;
 }
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) { return <View style={styles.toggle}><Text style={styles.toggleLabel}>{label}</Text><Switch value={value} onValueChange={onChange} thumbColor={colors.ivory} trackColor={{ false: "#386477", true: "#4B9E9A" }} /></View>; }

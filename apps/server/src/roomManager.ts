@@ -84,7 +84,7 @@ export interface ReservedProfileRoom {
 type RoomChangedHandler = (roomCode: string) => void | Promise<void>;
 type RoomClosedHandler = (payload: RoomClosedPayload) => void | Promise<void>;
 type ThullaEventHandler = (payload: ThullaEventPayload) => void | Promise<void>;
-type RoomDatabase = Pick<GameDatabase, "recordSnapshot" | "deleteRoomSnapshot"> & {
+type RoomDatabase = Partial<Pick<GameDatabase,"stakes">> & Pick<GameDatabase, "recordSnapshot" | "deleteRoomSnapshot"> & {
   getRelationship?: GameDatabase["getRelationship"];
 };
 
@@ -264,7 +264,7 @@ export class RoomManager {
     return this.joinResponse(response.roomCode, response.playerId, response.sessionId);
   }
 
-  createOnlineMatch(profiles: PlayerProfilePayload[], startsAt = Date.now()): RoomJoinResponse[] {
+  createOnlineMatch(profiles: PlayerProfilePayload[], startsAt = Date.now(), stakes:number[]=[]): RoomJoinResponse[] {
     if (
       !profiles.length
       || profiles.length > ONLINE_QUICK_MATCH_PLAYER_COUNT
@@ -281,6 +281,7 @@ export class RoomManager {
     state.roomMode = "online_quick_match";
     state.onlineStartsAt = startsAt;
     this.addBotsToRoom(state, ONLINE_QUICK_MATCH_PLAYER_COUNT - players.length, "normal");
+    this.db.stakes?.reserve(state,players.map((p,i)=>({seat:p.id,amount:stakes[i]??0})),true);
     this.rooms.set(roomCode, { state, visibility: "private" });
     this.commitExisting(roomCode);
     return players.map(p => this.joinResponse(roomCode, p.id, p.sessionId));
@@ -289,6 +290,10 @@ export class RoomManager {
   startOnlineMatch(roomCode: string): void {
     const room = this.rooms.get(roomCode);
     if (!room || room.state.roomMode !== "online_quick_match" || room.state.status !== "lobby") return;
+    if(this.db.stakes?.hasOpen(roomCode) && room.state.players.filter(p=>!p.isBot && p.connected).length<2){
+      this.abortOnlineMatch(roomCode);
+      return;
+    }
     // Disconnected humans retain their original seat under the existing temporary
     // bot control. Never start a table with no connected human participants.
     if (!room.state.players.some(p => !p.isBot && p.connected)) return;
@@ -748,7 +753,7 @@ export class RoomManager {
     return { ok: true };
   }
 
-  setPlayerReady(roomCodeInput: string, actorId: string, ready: boolean): BasicResponse {
+  setPlayerReady(roomCodeInput: string, actorId: string, ready: boolean, stake=0, seats?:number, match?:string): BasicResponse {
     const roomCode = normalizeRoomCode(roomCodeInput);
     const room = this.rooms.get(roomCode);
     if (!room) {
@@ -769,6 +774,10 @@ export class RoomManager {
     }
 
     const now = Date.now();
+    if(room.state.roomMode==="online_quick_match")return {ok:false,error:"Quick match seats are locked"};
+    if(ready && stake!==0 && (seats!==room.state.players.length || match!==room.state.matchId))return {ok:false,error:"The table changed. Confirm your stake again."};
+    try{this.db.stakes?.reserve(room.state,[{seat:actorId,amount:ready?stake:0}]);}
+    catch(e){return {ok:false,error:(e as Error).message}}
     player.ready = ready;
     player.connected = true;
     player.lastSeenAt = now;
@@ -778,7 +787,7 @@ export class RoomManager {
     return { ok: true };
   }
 
-  startGame(roomCodeInput: string, actorId: string): BasicResponse {
+  startGame(roomCodeInput: string, actorId: string, stake=0,seats?:number,match?:string): BasicResponse {
     const roomCode = normalizeRoomCode(roomCodeInput);
     const room = this.rooms.get(roomCode);
     if (room?.state.roomMode === "online_quick_match") return { ok: false, error: "Online matches start automatically." };
@@ -790,12 +799,16 @@ export class RoomManager {
       return { ok: false, error: "Only the host can start the game." };
     }
 
-    const check = canStartGame(room.state);
-    if (!check.valid) {
-      return { ok: false, error: check.reason };
-    }
-
-    this.commitState(roomCode, startRound(room.state));
+    const check=canStartGame(room.state);
+    if(!check.valid)return {ok:false,error:check.reason};
+    if(stake!==0 && (seats!==room.state.players.length || match!==room.state.matchId))return {ok:false,error:"The table changed. Confirm your stake again."};
+    if(room.state.status!=="lobby")return {ok:false,error:"Only a waiting table can start."};
+    if((match || this.db.stakes?.hasOpen(roomCode)) && room.state.players.some(p=>!p.isBot && p.id!==actorId && !p.ready))
+      return {ok:false,error:"Wait for everyone to confirm their stake or Free."};
+    const next=startRound(room.state);
+    try{this.db.stakes?.reserve(room.state,[{seat:actorId,amount:stake}],true);}
+    catch(e){return {ok:false,error:(e as Error).message}}
+    this.commitState(roomCode,next);
     return { ok: true };
   }
 
@@ -810,8 +823,8 @@ export class RoomManager {
       return { ok: false, error: "Only the host can continue the match." };
     }
 
-    if (room.state.status === "playing") {
-      return { ok: false, error: "The current round is still active." };
+    if (room.state.status === "playing" || room.state.status==="lobby") {
+      return { ok: false, error: "Start the table from the lobby or finish the current round." };
     }
 
     if (room.state.tournament) {
@@ -1079,7 +1092,7 @@ export class RoomManager {
       this.commitExisting(code);
       return {ok:true};
     }
-    return this.quitRoom(code,actor,cover || (live && state.roomMode === "online_quick_match"));
+    return this.quitRoom(code,actor,cover || (live && (state.roomMode === "online_quick_match" || !!this.db.stakes?.hasOpen(code))));
   }
 
   quitRoom(roomCodeInput: string, actorId: string, replaceWithBot = false): QuitRoomResponse {

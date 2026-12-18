@@ -7,6 +7,11 @@ import type { TableEffectsQuality } from "@/theme/gameAppearance";
 import { DEFAULT_ATMOSPHERE, getAtmosphereBackdrop, getTableAtmosphere } from "@/theme/tableAtmosphere";
 
 const SCENES = {
+  "arena-lotus.png": require("../../../assets/arena-lotus.png"),
+  "arena-reef.png": require("../../../assets/arena-reef.png"),
+  "arena-dune.png": require("../../../assets/arena-dune.png"),
+  "arena-frost.png": require("../../../assets/arena-frost.png"),
+  "arena-jade.png": require("../../../assets/arena-jade.png"),
   "arena-terrace-v9.png": require("../../../assets/arena-terrace-v9.png"),
   "arena-sanctum-v6.png": require("../../../assets/arena-sanctum-v6.png"),
   "arena-garden-v7.png": require("../../../assets/arena-garden-v7.png"),

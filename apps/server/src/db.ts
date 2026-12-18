@@ -1,3 +1,4 @@
+import {StakeBook} from "./stakes.js";
 import {moderated} from "./conduct.js";
 import {observeRanked,seasonBoard,seasonSchema} from "./season.js";
 import { dailyGoals, royalCatalog, type Club, type ClubAction } from "@getaway-cards/shared";
@@ -140,6 +141,7 @@ export interface PersistedRoundHistory {
 
 export class GameDatabase {
   private readonly db: DatabaseSync;
+  readonly stakes:StakeBook;
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true });
@@ -148,6 +150,7 @@ export class GameDatabase {
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
     this.db.exec(seasonSchema);
+    this.stakes=new StakeBook(this.db);
   }
 
   private receiptKey(profile?:string, session?:string) {
@@ -172,25 +175,25 @@ export class GameDatabase {
       const old = this.db.prepare("SELECT cost,finished FROM table_receipts WHERE owner=? AND matchId=?").get(...key) as {cost:number;finished:number}|undefined;
       if (old?.finished || (old && !done)) continue;
       const lost = done && player.id === state.bhabhiId;
-      const fee = !old && away ? 5 : 0;
-      const summary = done ? [lost ? "You lost" : player.id===state.championId ? "You won" : "You escaped", "Winner "+name(state.championId), "Bhabhi "+name(state.bhabhiId)].join(" / ") : "";
+      const coveredBefore=!!away || !!old;
+      const slip=done && player.profileId?this.stakes.slip(player.profileId,state.matchId):undefined;
+      const net=slip && slip.returned!==null?slip.returned-slip.amount:0;
+      const summary = done ? [lost ? "You lost" : player.id===state.championId ? "You won" : "You escaped", "Winner "+name(state.championId), "Bhabhi "+name(state.bhabhiId)].join(" / ")+(slip?" · "+(net>0?"+":"")+net+" coins":"") : "";
       this.db.exec("BEGIN IMMEDIATE");
       try {
         this.db.prepare("INSERT OR REPLACE INTO table_receipts(owner,matchId,roomCode,finished,summary,cost) VALUES(?,?,?,?,?,?)")
-          .run(...key,state.roomCode,done ? state.updatedAt : 0,summary,(old?.cost ?? 0)+fee+(lost?20:0));
+          .run(...key,state.roomCode,done ? state.updatedAt : 0,summary,0);
         if(done && state.roomMode==="online_quick_match" && player.accountType==="registered" && player.profileId &&
           state.players.filter(p=>!p.isBot || state.spectators.some(s=>s.replacedPlayerId===p.id)).length>=2){
           const place=state.escapeOrder.indexOf(player.id)+1;
           const covered=player.isBot || !player.connected || player.autoPlayEnabled || player.controlState==="temporary-bot";
           if(place || lost){
-            if(!covered && !fee && !old?.cost) this.db.prepare("INSERT OR IGNORE INTO daily_eligible VALUES(?,?)").run(state.matchId,player.profileId);
-            const change=rankedChange(place,lost,!!covered,!!(fee || old?.cost));
+            if(!covered && !coveredBefore) this.db.prepare("INSERT OR IGNORE INTO daily_eligible VALUES(?,?)").run(state.matchId,player.profileId);
+            const change=rankedChange(place,lost,!!covered,coveredBefore);
             this.db.prepare("INSERT OR IGNORE INTO ranked_games(match_id,user_id,played,delta,win) VALUES(?,?,?,?,?)")
               .run(state.matchId,player.profileId,state.updatedAt,Math.max(-this.careerPoints(player.profileId),change),Number(!lost && !covered && place===1));
           }
         }
-        const charge = fee + (lost ? 20 : 0);
-        if (player.profileId && charge) this.db.prepare("UPDATE users SET coins=MAX(0,coins-?) WHERE id=?").run(charge,player.profileId);
         this.db.exec("COMMIT");
       } catch(error) { this.db.exec("ROLLBACK"); throw error; }
     }
@@ -341,6 +344,7 @@ export class GameDatabase {
 
   recordSnapshot(state: GameState): void {
     observeRanked(this.db,state);
+    this.stakes.sync(state);
     this.settleTables(state);
     this.db
       .prepare(
@@ -641,6 +645,7 @@ export class GameDatabase {
   }
 
   deleteRoomSnapshot(roomCode: string): void {
+    this.stakes.refund(roomCode);
     this.db.prepare("DELETE FROM rooms WHERE room_code = ?").run(roomCode);
   }
 
@@ -1064,7 +1069,7 @@ export class GameDatabase {
       const earnedXp = (won ? 100 : 35) + tricksWon * 10;
       const nextXp = profile.xp + earnedXp;
       this.db.prepare("UPDATE users SET xp = ?, level = ?, rank = ?, coins = MAX(0,coins + ?), updated_at = ? WHERE id = ?")
-        .run(nextXp, levelFromXp(nextXp), rankFromXp(nextXp), player.id === state.bhabhiId || player.isBot || !player.connected ? 0 : won ? 120 : 35, completedAt, player.profileId);
+        .run(nextXp, levelFromXp(nextXp), rankFromXp(nextXp), 0, completedAt, player.profileId);
       this.syncAchievements(player.profileId, stats, completedAt);
     }
     this.recordRecentPlayers(state, completedAt, positions);

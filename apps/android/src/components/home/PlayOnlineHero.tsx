@@ -1,3 +1,4 @@
+import {useTableAccess} from "@/store/useTableAccess";
 import {Phrase} from "@/store/language";
 import {useT} from "@/store/language";
 import { OnlineBadge } from "./OnlineBadge";
@@ -19,7 +20,7 @@ export function PlayOnlineHero(props: PlayOnlineHeroProps) {
   const portrait = width <= height;
   const short = !portrait && height < 430;
   const reducedMotion = useReducedMotion();
-  const table = useAppearanceStore(s=>getTableAtmosphere(s.atmosphereId).name);
+  const table = getTableAtmosphere(useTableAccess().id).name;
   const active = Boolean(props.activeRoomCode && !props.offline);
   return <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(420)} style={[styles.root, props.compact && styles.compact, short && styles.short, portrait && styles.portrait]}>
     <HomeTableArt compact={props.compact} portrait={portrait} />
