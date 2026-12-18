@@ -1,8 +1,9 @@
+import {worldSchema,scoreMatch,positions,world,prize,claim} from "./world.js";
 import {StakeBook} from "./stakes.js";
 import {moderated} from "./conduct.js";
 import {observeRanked,seasonBoard,seasonSchema} from "./season.js";
 import { dailyGoals, royalCatalog, type Club, type ClubAction } from "@getaway-cards/shared";
-import { rankedChange, type RankingScope, type Rankings, type RankingEntry } from "@getaway-cards/shared";
+import { countries, worldTitle, rankTier, type RankingScope, type Rankings, type RankingEntry } from "@getaway-cards/shared";
 import type {
   AchievementDefinition,
   GameEvent,
@@ -149,7 +150,7 @@ export class GameDatabase {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
-    this.db.exec(seasonSchema);
+    this.db.exec(seasonSchema);this.db.exec(worldSchema);
     this.stakes=new StakeBook(this.db);
   }
 
@@ -165,6 +166,7 @@ export class GameDatabase {
   private settleTables(state:GameState) {
     const done = state.status === "game_over";
     if (!done && !state.spectators.some(s=>s.replacedPlayerId)) return;
+    const prior=done&&state.roomMode==="online_quick_match"?positions(this.db):undefined;
     const name = (id?:string)=>state.players.find(p=>p.id===id)?.username ?? "Unknown";
     for (const player of state.players) {
       const away = state.spectators.find(s=>s.replacedPlayerId === player.id);
@@ -189,14 +191,13 @@ export class GameDatabase {
           const covered=player.isBot || !player.connected || player.autoPlayEnabled || player.controlState==="temporary-bot";
           if(place || lost){
             if(!covered && !coveredBefore) this.db.prepare("INSERT OR IGNORE INTO daily_eligible VALUES(?,?)").run(state.matchId,player.profileId);
-            const change=rankedChange(place,lost,!!covered,coveredBefore);
-            this.db.prepare("INSERT OR IGNORE INTO ranked_games(match_id,user_id,played,delta,win) VALUES(?,?,?,?,?)")
-              .run(state.matchId,player.profileId,state.updatedAt,Math.max(-this.careerPoints(player.profileId),change),Number(!lost && !covered && place===1));
+            scoreMatch(this.db,player.profileId,state.matchId,state.updatedAt,place,state.players.length,lost,!!covered,coveredBefore,prior!,state.players.filter(p=>!p.isBot).map(p=>p.profileId??""));
           }
         }
         this.db.exec("COMMIT");
       } catch(error) { this.db.exec("ROLLBACK"); throw error; }
     }
+    if(prior){const ranks=positions(this.db);for(const player of state.players)if(player.profileId)this.db.prepare("UPDATE finishes SET after=? WHERE match_id=? AND user_id=? AND after IS NULL").run(ranks.get(player.profileId)?.rank??null,state.matchId,player.profileId)}
   }
 
   club(user:string, action?:ClubAction, now=Date.now()):Club {
@@ -289,32 +290,16 @@ export class GameDatabase {
     return Number(this.db.prepare("SELECT COALESCE(SUM(delta),0) AS n FROM ranked_games WHERE user_id=?").get(user)?.n??0);
   }
 
-  private seasonPrize(user:string,month:number){
-    const date=new Date(month);
-    const start=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()-1,1);
-    if(this.db.prepare("SELECT 1 FROM season_claims WHERE user_id=? AND season=?").get(user,start)) return {start,amount:0};
-    const podium=this.db.prepare(`SELECT user_id FROM ranked_games WHERE played>=? AND played<?
-      GROUP BY user_id HAVING SUM(delta)>0 ORDER BY SUM(delta) DESC,SUM(win) DESC,MAX(played),user_id LIMIT 3`).all(start,month);
-    return {start,amount:[500,300,150][podium.findIndex(p=>p.user_id===user)]??0};
+  title(user:string){
+    const r=positions(this.db).get(user);
+    return r?.points?(worldTitle(r.rank)||rankTier(r.points).name):undefined;
   }
-
-  claimSeason(user:string,now=Date.now()){
-    const date=new Date(now);
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const {start,amount}=this.seasonPrize(user,Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1));
-      if(amount){
-        this.db.prepare("INSERT INTO season_claims(season,user_id,coins) VALUES (?,?,?)").run(start,user,amount);
-        this.db.prepare("UPDATE users SET coins=coins+? WHERE id=?").run(amount,user);
-      }
-      this.db.exec("COMMIT");
-      return amount;
-    }catch(error){this.db.exec("ROLLBACK");throw error;}
-  }
+  world(user:string,query:Record<string,unknown>,now=Date.now()){return world(this.db,user,query,now)}
+  claimSeason(user:string,now=Date.now(),weekly=false){return claim(this.db,user,now,weekly)}
 
   rankedFinish(user:string,matchId:string) {
-    const row=this.db.prepare("SELECT delta FROM ranked_games WHERE user_id=? AND match_id=?").get(user,matchId);
-    return row ? {matchId,delta:Number(row.delta),career:this.careerPoints(user)} : null;
+    const row=this.db.prepare("SELECT delta,before,after,career,promotion FROM ranked_games LEFT JOIN finishes USING(match_id,user_id) WHERE user_id=? AND match_id=?").get(user,matchId);
+    return row ? {matchId,delta:Number(row.delta),career:Number(row.career??this.careerPoints(user)),before:Number(row.before),after:Number(row.after),promotion:Number(row.promotion)} : null;
   }
 
   rankings(user:string,scope:RankingScope,now=Date.now()):Rankings {
@@ -339,7 +324,7 @@ export class GameDatabase {
     ORDER BY place`).all(start,Number(scope==="country"),country,country,user,user,user,user);
     const entries=rows.map(row=>({...row,mine:!!row.mine})) as unknown as RankingEntry[];
     return {scope,entries:entries.filter(e=>e.place<=50),me:entries.find(e=>e.mine),
-      career:this.careerPoints(user),country,season:date.toISOString().slice(0,7),prize:this.seasonPrize(user,month).amount};
+      career:this.careerPoints(user),country,season:date.toISOString().slice(0,7),prize:prize(this.db,user,now,false)};
   }
 
   recordSnapshot(state: GameState): void {
@@ -527,6 +512,12 @@ export class GameDatabase {
     const current = this.getPlayerProfile(userId);
     if (!current) return undefined;
     const now = Date.now();
+    const changing=input.country!==undefined && input.country!==(current.country??"");
+    if(changing&&input.country){
+      if(input.country==="UK")input.country="United Kingdom";
+      if(!Object.hasOwn(countries,input.country))throw Error("Choose a country from the list.");
+      if(this.db.prepare("SELECT 1 FROM nation WHERE player=? AND changed>?").get(userId,now-30*86400000))throw Error("Country can change once every 30 days.");
+    }
     if(![input.displayName,input.username,input.bio].every(v=>!v || moderated(v)))throw Error("Please choose a respectful name and bio.");
     const selectedBadgeId = input.selectedBadgeId && current.achievements.some(
       (achievement) => achievement.id === input.selectedBadgeId && achievement.unlockedAt
@@ -552,6 +543,7 @@ export class GameDatabase {
       userId
     );
 
+    if(changing&&input.country)this.db.prepare("INSERT OR REPLACE INTO nation VALUES(?,?)").run(userId,now);
     if (input.preferences) {
       const next = { ...current.preferences, ...input.preferences };
       this.writePreferences(userId, next);

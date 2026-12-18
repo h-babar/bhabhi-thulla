@@ -37,7 +37,7 @@ export class OnlineMatchmakingClient {
   ) {}
 
   prepare(profile: PlayerProfilePayload): void {
-    this.profile = profile;
+    this.profile = {...this.profile,...profile};
     if (!this.state) return;
     if (this.transport.connected()) this.connected();
     else this.transport.connect();

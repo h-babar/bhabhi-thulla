@@ -21,7 +21,7 @@ function useMember(){
   return useNativeAuthStore(s=>s.status==="registered" && !!s.profile && !!s.authToken);
 }
 
-export function CardEffectPicker({value,onChange}:{value?:CardEffect;onChange?:(effect:CardEffect)=>void}){
+export function CardEffectPicker({value,onChange,height}:{height?:number;value?:CardEffect;onChange?:(effect:CardEffect)=>void}){
   const member=useMember();
   const saved=useAppearanceStore(s=>s.cardEffect);
   const active=allowedEffect(value??saved,member);
@@ -33,19 +33,28 @@ export function CardEffectPicker({value,onChange}:{value?:CardEffect;onChange?:(
   const end=Math.max(0,full-span);
   const slide=(x:number)=>track.current?.scrollTo({x:Math.max(0,Math.min(end,x)),animated:true});
   useEffect(()=>{if(span)slide((CARD_EFFECTS.indexOf(active)+.5)*step-span/2)},[active,span]);
-  return <View style={{gap:5}}>
-    <Text style={s.caption}>{member?"Card effects":"Sign in to unlock card effects"}</Text>
-    <ScrollView ref={track} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} bounces={false} onLayout={e=>setSpan(e.nativeEvent.layout.width)} onScroll={e=>setPosition(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32} snapToInterval={step} decelerationRate="fast" style={{flexGrow:0}}>{CARD_EFFECTS.map(effect=>{
+  const rowHeight=height?height-21:46;
+  return <View style={height?{height,gap:2}:{gap:5}}>
+    {height ? <View style={{flexDirection:"row",alignItems:"center",height:16,gap:6}}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[s.caption,{flex:1}]}>{member?"Card effects":"Sign in for effects"}</Text>
+      <Pressable accessibilityLabel="Previous effects" hitSlop={6} onPress={()=>slide(position-step*2)}><MaterialCommunityIcons name="chevron-left" size={17} color="#ffdc91"/></Pressable>
+      <Pressable accessibilityLabel="Scroll effects" hitSlop={5} onPress={e=>slide(e.nativeEvent.locationX/60*full-span/2)} style={{width:60,height:16,justifyContent:"center"}}>
+        <View pointerEvents="none" style={{height:4,borderRadius:2,backgroundColor:"#34505b"}}><View style={{height:4,borderRadius:2,width:60*span/full,left:60*Math.min(end,Math.max(0,position))/full,backgroundColor:"#ffdc91"}}/></View>
+      </Pressable>
+      <Pressable accessibilityLabel="Next effects" hitSlop={6} onPress={()=>slide(position+step*2)}><MaterialCommunityIcons name="chevron-right" size={17} color="#ffdc91"/></Pressable>
+    </View> :
+    <Text style={s.caption}>{member?"Card effects":"Sign in to unlock card effects"}</Text>}
+    <ScrollView ref={track} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} bounces={false} onLayout={e=>setSpan(e.nativeEvent.layout.width)} onScroll={e=>setPosition(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32} snapToInterval={step} decelerationRate="fast" style={{height:rowHeight,flexGrow:0}}>{CARD_EFFECTS.map(effect=>{
       const locked=!member && effect!=="Off";
       const color=effect==="Off"?"#ffdc91":themes[effect][0];
       return <Pressable key={effect} disabled={locked} accessibilityRole="radio" accessibilityLabel={effect+" card effect"}
-        accessibilityState={{checked:active===effect,disabled:locked}} style={[s.choice,{width:step-4,marginHorizontal:2},active===effect && {borderColor:color,backgroundColor:"#204656"}]}
+        accessibilityState={{checked:active===effect,disabled:locked}} style={[s.choice,{height:rowHeight,flexDirection:rowHeight<38?"row":"column",width:step-4,marginHorizontal:2},active===effect && {borderColor:color,backgroundColor:"#204656"}]}
         onPress={()=>onChange?onChange(effect):useAppearanceStore.setState({cardEffect:effect})}>
         <MaterialCommunityIcons name={locked?"lock-outline":icons[effect]} size={17} color={locked?"#91a5b2":color}/>
         <Text numberOfLines={1} adjustsFontSizeToFit style={{fontSize:11,fontWeight:"700",color:locked?"#a6b9c6":color}}>{effect}</Text>
       </Pressable>;
     })}</ScrollView>
-    {end>1 && span>0 && <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+    {!height && end>1 && span>0 && <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
       <Pressable accessibilityRole="button" accessibilityLabel="Previous effects" hitSlop={8} onPress={()=>slide(position-step*2)}><MaterialCommunityIcons name="chevron-left" size={20} color={position>1?"#ffdc91":"#64808c"}/></Pressable>
       <Pressable accessibilityLabel="Scroll effects" onPress={e=>slide(e.nativeEvent.locationX/Math.max(1,span-56)*full-span/2)} style={{flex:1,height:18,justifyContent:"center"}}>
         <View pointerEvents="none" style={{height:4,borderRadius:2,backgroundColor:"#34505b"}}>

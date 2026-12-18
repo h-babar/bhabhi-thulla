@@ -143,8 +143,8 @@ export function ResultsScreen() {
         </View>)}</View>
         {finish && finish.matchId===state.matchId && <Pressable accessibilityRole="button" onPress={()=>router.push("/rankings" as never)} style={[styles.streak,{marginTop:9,backgroundColor:"#102d3f"}]}>
           <MaterialCommunityIcons name="shield-star" size={18} color={rankTier(finish.career).color}/>
-          <Text style={{color:rankTier(finish.career).color,fontWeight:"800"}}>{rankTier(finish.career-finish.delta).name!==rankTier(finish.career).name?(finish.delta>0?"↑ Promoted · ":"↓ Relegated · "):""}{rankTier(finish.career).name} · {finish.career} pts</Text>
-          <Text style={{color:colors.ivory}}>{finish.delta>0?"+":""}{finish.delta} this match</Text>
+          <Text style={{color:rankTier(finish.career).color,fontWeight:"800"}}>{rankTier(finish.career-finish.delta).name!==rankTier(finish.career).name?(finish.delta>0?"↑ Promoted · ":"↓ Relegated · "):""}{rankTier(finish.career).name} · {finish.career} RP</Text>
+          <Text style={{color:colors.ivory}}>{finish.delta>0?"+":""}{finish.delta} RP</Text>
         </Pressable>}
         <InstantReplay big={recap.replay} final={recap.final}/>
         {recap.tricks>0 && <View style={styles.highlights}>
@@ -158,6 +158,7 @@ export function ResultsScreen() {
             <Text style={{flex:1,textAlign:"right",fontSize:12,color:"#e2f7fa"}}>{item.detail}</Text>
           </View>)}
         </View>}
+        {!!finish?.after && finish.matchId===state.matchId && <Text style={[styles.caption,{color:colors.gold,fontSize:12}]}>World #{finish.before} → #{finish.after}   {finish.promotion?"  +500 promotion coins":""}</Text>}
         <View style={[styles.captureFooter,compact && {marginTop:5}]}><Text style={styles.caption}>{state.settings.funMode.toUpperCase()} · {state.players.length} PLAYERS</Text><Text style={[styles.caption,{color:colors.gold}]}>♠   ♥   ♦   ♣</Text></View>
       </View>
     </View>

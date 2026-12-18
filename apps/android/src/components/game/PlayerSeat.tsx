@@ -126,6 +126,7 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
         <Animated.View style={{opacity:arrival,transform:entrance==="Glide"?[{translateY:arrival.interpolate({inputRange:[.6,1],outputRange:[28,0]})}]:[{scale:arrival}],borderColor:isLocal?frame:accent,borderRadius:avatarSize,borderWidth:1}}><PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={avatarSize} /></Animated.View>
         <View pointerEvents="none" style={[styles.framePin, styles.framePinLeft, { backgroundColor: accent }]} />
         <View pointerEvents="none" style={[styles.framePin, styles.framePinRight, { backgroundColor: accent }]} />
+        {!player.isBot && player.rankBadge && ["World Champion","Royal Challenger","Elite Champion","Royal Champion","Grandmaster"].includes(player.rankBadge) && <Animated.View style={[styles.botMark,{opacity:arrival,borderColor:"#ffcf66",transform:[{scale:arrival}]}]}><MaterialCommunityIcons name="crown" size={13} color="#ffdc76"/></Animated.View>}
         {player.isBot && !escapeRank && <View style={styles.botMark}><MaterialCommunityIcons name="robot-outline" size={compact ? 9 : 12} color="#B7D6DD" /></View>}
         {escapeRank && !celebrating && <View style={styles.escapeMark}><MaterialCommunityIcons name="crown" size={compact ? 10 : 15} color="#FFE5B5" /></View>}
         {celebrating && escapeRank && <PlayerWinCelebration size={avatarSize} name={player.username} rank={escapeRank} reducedMotion={reducedMotion} />}

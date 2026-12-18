@@ -18,7 +18,7 @@ export function installMatchmakingSocket(socket: Socket<ClientToServerEvents, Se
       if (attempt.cancelled || !socket.connected) return ack({ ok: false, error: "Search cancelled." });
       const amount=payload.stake??0;
       if(!validStake(amount) || amount && (!trusted.profileId || (db.getPlayerProfile(trusted.profileId)?.coins??0)<amount))return ack({ok:false,error:"Sign in and select an amount within your available balance."});
-      ack(service.join(socket.id, payload.requestId, payload.protocolVersion, trusted,amount));
+      ack(service.join(socket.id, payload.requestId, payload.protocolVersion, trusted,amount,payload.seats));
     } catch {
       ack({ ok: false, error: "Could not verify your session. Please sign in again or retry as a guest." });
     } finally {

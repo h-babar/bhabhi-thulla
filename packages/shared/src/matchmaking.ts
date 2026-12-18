@@ -5,6 +5,7 @@ export const ONLINE_QUICK_MATCH_PLAYER_COUNT = 4;
 
 export interface MatchmakingJoinPayload extends PlayerProfilePayload {
   stake?: number;
+  seats?: number;
   requestId: string;
   protocolVersion: number;
 }

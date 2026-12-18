@@ -1,7 +1,7 @@
 import {moderated} from "./conduct.js";
 import {
   AVATAR_PRESETS,
-  ONLINE_QUICK_MATCH_PLAYER_COUNT,
+
   type PlayerProfilePayload,
   BOT_NAMES,
   NATION_OPTIONS,
@@ -264,10 +264,10 @@ export class RoomManager {
     return this.joinResponse(response.roomCode, response.playerId, response.sessionId);
   }
 
-  createOnlineMatch(profiles: PlayerProfilePayload[], startsAt = Date.now(), stakes:number[]=[]): RoomJoinResponse[] {
+  createOnlineMatch(profiles: PlayerProfilePayload[], startsAt = Date.now(), stakes:number[]=[],size:number=4): RoomJoinResponse[] {
     if (
       !profiles.length
-      || profiles.length > ONLINE_QUICK_MATCH_PLAYER_COUNT
+      || ![4,5,6].includes(size) || profiles.length > size
       || new Set(profiles.map(p => p.identityId)).size !== profiles.length
       || new Set(profiles.map(p => p.sessionId)).size !== profiles.length
     ) throw new Error("Invalid online group.");
@@ -276,11 +276,11 @@ export class RoomManager {
     const players = profiles.map(p => createPlayer({ ...p, id: p.identityId!, sessionId: p.sessionId! }, now));
     players.forEach(p => { p.ready = true; });
     const roomCode = this.generateUniqueRoomCode();
-    const state = createGameState(roomCode, players[0]!, { maxPlayers: ONLINE_QUICK_MATCH_PLAYER_COUNT, targetScore: 1, turnSeconds: 20, voiceEnabled: true }, now);
+    const state = createGameState(roomCode, players[0]!, { maxPlayers: size, targetScore: 1, turnSeconds: 20, voiceEnabled: true }, now);
     state.players = [...players];
     state.roomMode = "online_quick_match";
     state.onlineStartsAt = startsAt;
-    this.addBotsToRoom(state, ONLINE_QUICK_MATCH_PLAYER_COUNT - players.length, "normal");
+    this.addBotsToRoom(state, size - players.length, "normal");
     this.db.stakes?.reserve(state,players.map((p,i)=>({seat:p.id,amount:stakes[i]??0})),true);
     this.rooms.set(roomCode, { state, visibility: "private" });
     this.commitExisting(roomCode);
@@ -297,7 +297,7 @@ export class RoomManager {
     // Disconnected humans retain their original seat under the existing temporary
     // bot control. Never start a table with no connected human participants.
     if (!room.state.players.some(p => !p.isBot && p.connected)) return;
-    if (room.state.players.length !== ONLINE_QUICK_MATCH_PLAYER_COUNT) return;
+    if (room.state.players.length !== room.state.settings.maxPlayers) return;
     this.commitState(roomCode, startRound(room.state));
   }
 
@@ -916,7 +916,7 @@ export class RoomManager {
       return { ok: true };
     }
 
-    if (room.state.roomMode === "online_quick_match" && room.state.players.filter(p => !p.isBot).length < ONLINE_QUICK_MATCH_PLAYER_COUNT && this.onlineRematch) {
+    if (room.state.roomMode === "online_quick_match" && room.state.players.filter(p => !p.isBot).length < room.state.settings.maxPlayers && this.onlineRematch) {
       rematch.expiresAt = now + REMATCH_RESPONSE_MS;
       this.clearCleanupTimer(room);
       this.commitExisting(roomCode);

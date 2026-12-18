@@ -274,3 +274,22 @@ test("two bot-covered games allow targeted recovery but block a third", t=>{
   assert.equal(restored.roomCode,codes[0]);
   assert.equal(restored.state?.players.find(p=>p.isYou)?.isBot,false);
 });
+
+test("4, 5 and 6 seat queues fill independently and deal every card",t=>{
+ const f=fixture(t);
+ for(const n of [4,5,6]){
+  const id="seat"+n;
+  f.connected.add(id);
+  f.service.join(id,"request-"+id,ONLINE_MATCH_PROTOCOL,f.profile(id),0,n);
+  assert.equal(f.updates.get(id)?.targetPlayers,n);
+ }
+ t.mock.timers.tick(10000);
+ t.mock.timers.tick(2500);
+ for(const n of [4,5,6]){
+  const room=f.found.get("seat"+n)!.room;
+  const state=f.states.get(room.roomCode!)!;
+  assert.equal(state.players.length,n);
+  assert.equal(state.status,"playing");
+  assert.equal(state.players.reduce((total,p)=>total+p.hand.length,0),52);
+ }
+});

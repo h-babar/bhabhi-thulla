@@ -82,7 +82,7 @@ export async function trustedPlayerPayload(
       accountType: "registered",
       identityId: profile.id,
       profileId: profile.id,
-      rankBadge: profile.rank
+      rankBadge: db.title?.(profile.id)??profile.rank
     };
   }
 

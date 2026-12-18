@@ -74,6 +74,10 @@ export function createProfileRouter(db: GameDatabase): Router {
   };
   router.get("/club",requireAuth(),clubRequest);
   router.post("/club",requireAuth(),createRateLimiter(30,60000),clubRequest);
+  router.get("/world",requireAuth(),(request:AuthenticatedRequest,response)=>{
+    const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
+    response.json(db.world(viewer.id,request.query));
+  });
   router.get("/rankings",requireAuth(),(request:AuthenticatedRequest,response)=>{
     const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
     const scope=request.query.scope;
@@ -85,7 +89,7 @@ export function createProfileRouter(db: GameDatabase): Router {
   });
   router.post("/rankings/claim",requireAuth(),updateLimit,(request:AuthenticatedRequest,response)=>{
     const viewer=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);
-    const coins=db.claimSeason(viewer.id);
+    const coins=db.claimSeason(viewer.id,Date.now(),request.query.period==="week");
     response.json({coins,profile:db.getPlayerProfile(viewer.id)});
   });
 

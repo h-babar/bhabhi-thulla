@@ -20,14 +20,25 @@ export function OnlineMatchScreen() {
   const router = useRouter();
   const [ready,setReady]=useState(()=>!!useOnlineMatchStore.getState().search);
   const [stake,choose]=useState<number|undefined>(()=>ready?0:undefined);
+  const [size,setSize]=useState(()=>ready?4:0);
   if(!ready)return <MatchSetup cancel={()=>router.back()} proceed={()=>setReady(true)}/>;
-  if(stake===undefined)return <StakePicker seats={4} cancel={()=>setReady(false)} confirm={choose}/>;
-  return <Searching stake={stake}/>;
+  if(!size)return <AppScreen title="Choose your table" eyebrow="ONLINE MATCH" back onBack={()=>setReady(false)}>
+    <View style={[styles.main,{gap:14}]}>
+     <Text style={styles.description}>Play with another human to earn rank points. Empty seats fill with bots.</Text>
+     <View style={{flexDirection:"row",gap:10}}>{[4,5,6].map(n=><Pressable key={n} onPress={()=>setSize(n)} style={[styles.seat,{padding:10}]}>
+      <MaterialCommunityIcons name="cards-spade" size={24} color={colors.gold}/>
+      <Text style={{fontSize:17,color:colors.ivory,fontWeight:"800"}}>{n} players</Text>
+      <Text style={{color:colors.gold}}>First +{10*n-10} RP</Text>
+     </Pressable>)}</View>
+    </View></AppScreen>;
+  if(stake===undefined)return <StakePicker seats={size} cancel={()=>setSize(0)} confirm={choose}/>;
+  return <Searching size={size} stake={stake}/>;
 }
 
-function Searching({stake}:{stake:number}){
+function Searching({stake,size:requested}:{stake:number;size:number}){
   const router=useRouter();
   const { search, start, cancel, finish } = useOnlineMatchStore();
+  const size=search?.found?.targetPlayers??search?.update?.targetPlayers??requested;
   const room = useNativeGameStore(s => s.roomState);
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
@@ -46,7 +57,7 @@ function Searching({stake}:{stake:number}){
     }
     if (preferences?.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, [search?.found, chime, preferences]);
-  useEffect(() => { void start(stake); return () => { useOnlineMatchStore.getState().cancel(); }; }, [start,stake]);
+  useEffect(() => { void start(stake,requested); return () => { useOnlineMatchStore.getState().cancel(); }; }, [start,stake,requested]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 200);
     const back = Platform.OS === "android" ? BackHandler.addEventListener("hardwareBackPress", () => { cancel(); return true; }) : undefined;
@@ -72,9 +83,9 @@ function Searching({stake}:{stake:number}){
       <View style={[styles.main, compact && styles.mainCompact]}>
         <View style={styles.topLine}><View style={[styles.statusDot, failed && styles.errorDot]} /><Text style={styles.eyebrow}>{matched ? "YOUR TABLE IS READY" : limit ? "TWO MATCHES IN PROGRESS" : failed ? "LET’S GET YOU RECONNECTED" : "LIVE MATCHMAKING"}</Text>{!failed && !matched && <ActivityIndicator size="small" color={colors.gold} />}</View>
         <Text style={[styles.title, compact && styles.titleCompact]}>{matched ? "A good hand starts here." : limit ? "Rejoin a table from Home." : failed ? "A brief interruption." : "Finding your table."}</Text>
-        <Text style={styles.description}>{search?.error ?? (search?.phase === "connecting" ? "Connecting to the card room…" : matched ? `${humans} real ${humans === 1 ? "player" : "players"} · ${4 - humans} ${4 - humans === 1 ? "bot" : "bots"}` : "Real players first. We’ll fill any empty seats when the search ends.")}</Text>
+        <Text style={styles.description}>{search?.error ?? (search?.phase === "connecting" ? "Connecting to the card room…" : matched ? `${humans} real ${humans === 1 ? "player" : "players"} · ${size - humans} ${size - humans === 1 ? "bot" : "bots"}` : "Real players first. We’ll fill any empty seats when the search ends.")}</Text>
         <View style={[styles.seats, !landscape && styles.seatsWrap, compact && styles.seatsCompact]}>
-          {Array.from({ length: 4 }, (_, index) => {
+          {Array.from({ length: size }, (_, index) => {
             const player = update?.players[index];
             return <View key={player?.id ?? index} style={[styles.seat, !landscape && styles.seatPortrait, player && styles.seatReady, compact && styles.seatCompact]}>
               <View style={styles.avatarSlot}>{player ? <PlayerAvatar name={player.username} avatarId={player.avatar} url={player.avatarUrl} size={compact ? 40 : 56} /> : <MaterialCommunityIcons name="account-outline" size={compact ? 32 : 40} color="#8FA9BC" />}</View>
@@ -86,10 +97,10 @@ function Searching({stake}:{stake:number}){
         <View style={[styles.progressTrack, compact && styles.progressTrackCompact]}><View style={[styles.progressFill, { width: `${matched ? 100 : humans * 25}%` }]} /></View>
       </View>
       <View style={[styles.summary, landscape && styles.summaryWide, compact && styles.summaryCompact]}>
-        <View style={[styles.countCircle, matched && styles.countCircleReady, compact && styles.countCircleCompact]}><MatchSignal active={!failed && !matched} reducedMotion={preferences?.reducedMotion} />{failed ? <MaterialCommunityIcons name="wifi-off" size={34} color={colors.gold} /> : matched ? <Text style={styles.countdown}>{remaining}</Text> : <><Text style={styles.count}>{humans}<Text style={styles.countOf}> / 4</Text></Text><Text style={styles.countCaption}>PLAYERS FOUND</Text></>}</View>
+        <View style={[styles.countCircle, matched && styles.countCircleReady, compact && styles.countCircleCompact]}><MatchSignal active={!failed && !matched} reducedMotion={preferences?.reducedMotion} />{failed ? <MaterialCommunityIcons name="wifi-off" size={34} color={colors.gold} /> : matched ? <Text style={styles.countdown}>{remaining}</Text> : <><Text style={styles.count}>{humans}<Text style={styles.countOf}> / {size}</Text></Text><Text style={styles.countCaption}>PLAYERS FOUND</Text></>}</View>
         <Text style={styles.summaryTitle}>{matched ? "Taking your seats" : failed ? "Your next move" : "Humans first"}</Text>
         <Text style={styles.summaryCopy}>{matched ? "The cards will be dealt in a moment." : failed ? "Try the connection again or return to choose another table." : "Four players. One shared game. Bots only fill the seats left open."}</Text>
-        {!matched && <View style={styles.buttons}>{failed && <Pressable accessibilityRole="button" onPress={() => void start(stake)} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><MaterialCommunityIcons name="refresh" size={18} color={colors.ink} /><Text style={styles.primaryText}><Phrase label={"Try again"}/></Text></Pressable>}<Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><Text style={styles.secondaryText}>{failed ? "Back to Play" : "Cancel search"}</Text></Pressable></View>}
+        {!matched && <View style={styles.buttons}>{failed && <Pressable accessibilityRole="button" onPress={() => void start(stake,size)} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><MaterialCommunityIcons name="refresh" size={18} color={colors.ink} /><Text style={styles.primaryText}><Phrase label={"Try again"}/></Text></Pressable>}<Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><Text style={styles.secondaryText}>{failed ? "Back to Play" : "Cancel search"}</Text></Pressable></View>}
       </View>
     </View>
   </AppScreen>;

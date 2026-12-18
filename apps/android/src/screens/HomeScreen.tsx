@@ -1,3 +1,6 @@
+import {loadWorld} from "@/services/api";
+import {useNativeAuthStore as useWorldAuth} from "@/store/authStore";
+import {RANK_TIERS as tiers,rankTier as league,type WorldBoard} from "@getaway-cards/shared";
 import {Phrase} from "@/store/language";
 import {SeasonLink} from "@/components/SeasonLink";
 import {RoyalLink} from "@/components/RoyalLink";
@@ -271,6 +274,7 @@ export function HomeScreen() {
 
       <ScrollView contentContainerStyle={[styles.dashboard, compact && styles.dashboardCompact, landscape && height < 430 && styles.dashboardShort, portrait && styles.dashboardPortrait]} showsVerticalScrollIndicator={false}>
         {mainContent}
+        {registered&&!home.offline&&<WorldProgress/>}
         {!compact && <View style={styles.clubFooter}><MaterialCommunityIcons name="cards-spade" size={13} color={colors.gold} /><Text style={styles.clubFooterText}>BHABHI THULLA</Text><View style={styles.footerRule} /><Text style={styles.clubFooterText}>PLAY A GOOD HAND.</Text></View>}
       </ScrollView>
 
@@ -458,3 +462,22 @@ const styles = StyleSheet.create({
   emptyTitle: { color: colors.ivory, fontSize: 14, fontWeight: "900", textAlign: "center" },
   disabled: { opacity: 0.45 }
 });
+
+function WorldProgress(){
+ const token=useWorldAuth(s=>s.authToken),router=useRouter();
+ const [board,set]=useState<WorldBoard>();
+ useFocusEffect(useCallback(()=>{
+  let live=true;set(undefined);
+  if(token)void loadWorld(token,{summary:"1"}).then(b=>{if(live)set(b)}).catch(()=>{});
+  return ()=>{live=false}
+ },[token]));
+ const me=board?.me;
+ if(!me)return null;
+ const tier=league(me.career),next=tiers.find(t=>t.min>me.career);
+ return <Pressable onPress={()=>router.push("/rankings" as never)} style={{backgroundColor:"#0c2b3d",borderColor:tier.color,borderWidth:1,borderRadius:15,padding:12,flexDirection:"row",alignItems:"center",gap:12}}>
+ <MaterialCommunityIcons name="earth" color={tier.color} size={25}/>
+ <View style={{flex:1,gap:6}}><Text style={{color:tier.color,fontWeight:"900"}}>World #{me.world}   ·   {me.title||tier.name}   ·   {me.career} RP</Text>
+ <View style={{height:4,borderRadius:2,backgroundColor:"#355468"}}><View style={{backgroundColor:tier.color,height:4,width:next?((me.career-tier.min)/(next.min-tier.min)*100)+"%" as `${number}%`:"100%"}}/></View></View>
+ <Text style={{fontSize:12,color:"#ffe1a2"}}>{board.weekly||board.monthly?"Claim prize →":next?(next.min-me.career)+" to "+next.name+" ›":"Royal Champion"}</Text>
+ </Pressable>
+}

@@ -1,3 +1,4 @@
+import {countries,flag} from "@getaway-cards/shared";
 import {Phrase} from "@/store/language";
 import { BUILT_IN_AVATARS, type ProfileImageType } from "@getaway-cards/shared";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -20,6 +21,7 @@ export function EditProfileScreen() {
   const continueAsGuest = useNativeAuthStore((state) => state.continueAsGuest);
   const [displayName, setDisplayName] = useState(profile?.displayName ?? guest?.displayName ?? "Player");
   const [username, setUsername] = useState(profile?.username ?? "");
+  const [finding,find]=useState(false);
   const [country, setCountry] = useState(profile?.country ?? "");
   const [bio, setBio] = useState(profile?.bio ?? "");
   const [avatarId, setAvatarId] = useState(profile?.selectedAvatarId ?? guest?.avatarId ?? "avatar_01");
@@ -42,7 +44,11 @@ export function EditProfileScreen() {
       <Text style={styles.section}>PROFILE DETAILS</Text>
       <Field label="Display name" value={displayName} onChangeText={setDisplayName} maxLength={24} placeholder="Your table name" />
       {profile && <Field autoCapitalize="none" label="Username" value={username} onChangeText={setUsername} maxLength={20} placeholder="unique_username" />}
-      {profile && <Field label="Country" value={country} onChangeText={setCountry} maxLength={40} placeholder="Country or nation" />}
+      {profile && <View style={{gap:8}}>
+       <Field label="Country · optional" value={country} onChangeText={v=>{find(true);setCountry(v)}} maxLength={56} placeholder="Search by country name" />
+       <Text style={{color:"#b9d9e1"}}>{flag(country)} Public on rankings · Change every 30 days. Clear to hide.</Text>
+       {finding&&Object.keys(countries).filter(c=>c.toLowerCase().includes(country.toLowerCase())).slice(0,5).map(c=><Text key={c} style={{color:"#ffdc89",padding:8}} onPress={()=>{setCountry(c);find(false)}}>{flag(c)}  {c}</Text>)}
+      </View>}
       {profile && <Field multiline label="Short bio" value={bio} onChangeText={setBio} maxLength={160} placeholder="Tell the table about your game" />}
     </View>
 

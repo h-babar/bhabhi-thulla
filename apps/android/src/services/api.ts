@@ -101,10 +101,12 @@ async function request<T>(path: string, _token: string, init: RequestInit = {}):
 }
 
 export const loadRankings=(scope:RankingScope,token:string)=>request<Rankings>("/api/rankings?scope="+scope,token);
-export const claimSeason=(token:string)=>request<{coins:number;profile:PlayerProfile}>("/api/rankings/claim",token,{method:"POST"});
+export const claimSeason=(token:string,week=false)=>request<{coins:number;profile:PlayerProfile}>("/api/rankings/claim?period="+(week?"week":"month"),token,{method:"POST"});
 
 export const rankedFinish=(matchId:string,token:string)=>request<{finish:RankedFinish|null}>("/api/rankings/finish?matchId="+encodeURIComponent(matchId),token);
 
 export const clubRequest=(token:string,action?:import("@getaway-cards/shared").ClubAction)=>request<import("@getaway-cards/shared").Club>("/api/club",token,action?{method:"POST",body:JSON.stringify(action)}:{});
 
 export const walletRequest=(token:string)=>request<import("@getaway-cards/shared").CoinWallet>("/api/wallet",token);
+
+export const loadWorld=(token:string,params:Record<string,string>={})=>request<import("@getaway-cards/shared").WorldBoard>("/api/world?"+Object.entries(params).map(([key,v])=>key+"="+encodeURIComponent(v)).join("&"),token);
