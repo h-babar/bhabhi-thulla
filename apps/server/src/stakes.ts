@@ -37,8 +37,8 @@ export class StakeBook {
   this.move(s,amount,place?amount===0?"Loss":amount===s.amount?"Break even":"Payout":"Refund");
   this.db.prepare("UPDATE stake_slips SET status=?,place=?,returned=?,balance=? WHERE owner=? AND matchId=?").run(place?"finished":"refunded",place??null,amount,this.balance(s.owner),s.owner,s.matchId);
  }
- refund(room?:string){
-  const rows=this.open(room);
+ refund(room?:string,keep=new Set<string>()){
+  const rows=this.open(room).filter(s=>!keep.has(JSON.stringify([s.room,s.matchId])));
   if(rows.length)this.atomic(()=>rows.forEach(s=>this.close(s)));
  }
  // Private seats reserve on ready. A change to the field cancels the quote.

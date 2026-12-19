@@ -1,3 +1,4 @@
+import {connectNeon,NeonStore} from "./neonStore.js";
 import {cloudSnapshots} from "./snapshot.js";
 import type {
   BasicResponse,
@@ -25,12 +26,26 @@ import { installMatchmakingSocket } from "./matchmakingSockets.js";
 const app = express();
 app.set("trust proxy", 1);
 const httpServer = createServer(app);
-const saveCloud=await cloudSnapshots(config.sqlitePath);
-const db = new GameDatabase(config.sqlitePath);
+const url=process.env.THULLA_NEON_URL;
+if(process.env.RENDER==="true" && !url)throw Error("Render requires the Neon game database");
+const cloud=url?new NeonStore(connectNeon(url)):undefined;
+const saveCloud=cloud?undefined:await cloudSnapshots(config.sqlitePath);
+async function restore(store:NeonStore){
+  for(let attempt=1;;attempt++){
+    try{return new GameDatabase(":memory:",await store.prepare())}
+    catch{
+      if(attempt>=4)throw Error("Cloud recovery failed. Refusing to start without saved data.");
+      await new Promise(resolve=>setTimeout(resolve,attempt*1000));
+    }
+  }
+}
+const db=cloud?await restore(cloud):new GameDatabase(config.sqlitePath);
+await cloud?.barrier();
+let draining=false;
 const cloudTimer=saveCloud?setInterval(()=>void saveCloud(db.revision()).catch(()=>console.error("Cloud snapshot failed")),120000):undefined;
 const pushNotifications = new PushNotificationService(db);
 
-if (config.seedDemo) {
+if (!cloud && config.seedDemo) {
   db.seedDemoHistory();
 }
 
@@ -47,6 +62,9 @@ const roomManager = new RoomManager(
   db,
   async (roomCode) => {
     voiceSignaling?.syncRoom(roomCode);
+    if(cloud){
+      try{await cloud.barrier()}catch{return}
+    }
     await broadcastRoom(roomCode);
   },
   async (payload) => {
@@ -92,6 +110,8 @@ app.get("/health", (_request, response) => {
   response.json({
     ok: true,
     service: "bhabhi-thulla-api",
+    storage: cloud ? "neon" : "local",
+    saving: cloud?.unavailable ? "retrying" : "ready",
     rooms: roomManager.listRooms().length,
     online: io.engine.clientsCount,
     time: new Date().toISOString()
@@ -106,9 +126,27 @@ app.get("/api/history", (_request, response) => {
   response.json({ history: db.listRecentHistory(24) });
 });
 
-app.use("/api", createProfileRouter(db,()=>roomManager.activity()));
+if(cloud){
+  const retry={ok:false,error:"Player saves are reconnecting. Check your balance before trying again."};
+  app.use("/api",(_req,res,next)=>{
+    if(draining || cloud.unavailable){res.status(503).json(retry);return}
+    const send=res.json.bind(res);
+    res.json=(body)=>{
+      void cloud.barrier().then(()=>send(body),()=>{res.status(503);send(retry)});
+      return res;
+    };
+    next();
+  });
+  io.use((_,next)=>next(draining || cloud.unavailable?Error(retry.error):undefined));
+  cloud.start(()=>console.info("Cloud saves restored"));
+}
+app.use("/api", createProfileRouter(db,()=>({...roomManager.activity(),storage:cloud?.status()})));
 
 io.on("connection", (socket) => {
+  if(cloud)socket.use((_,next)=>{
+    if(draining || cloud.unavailable){socket.emit("gameError","Reconnecting player saves");socket.disconnect(true);return}
+    next();
+  });
   installMatchmakingSocket(socket, matchmaking, db);
   const withGameError = <T extends { ok: boolean; error?: string }>(response: T): T => {
     if (!response.ok) {
@@ -522,6 +560,7 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     voiceSignaling.leaveSocket(socket.id);
+    if(draining)return;
     const roomCode = roomManager.disconnectSocket(socket.id);
     friendsService.disconnect(socket.id);
     if (roomCode) {
@@ -530,6 +569,7 @@ io.on("connection", (socket) => {
   });
 });
 
+if(cloud)roomManager.restoreMatches(db.recovered);
 httpServer.listen(config.port, () => {
   const address = httpServer.address();
   console.log(`Bhabhi Thulla API listening on http://localhost:${typeof address === "object" && address ? address.port : config.port}`);
@@ -665,9 +705,15 @@ function emitRoomList(): void {
 }
 
 async function shutdown(){
+  if(draining)return;
+  draining=true;
   clearInterval(cloudTimer);
   matchmaking.dispose();
   if(saveCloud)await saveCloud(db.revision()).catch(()=>console.error('Final snapshot failed'));
+  if(cloud){
+    io.disconnectSockets(true);
+    await cloud.stop();
+  }
   db.close();
   httpServer.close(() => {
     process.exit(0);

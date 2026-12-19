@@ -48,6 +48,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { GameDatabase } from "./db.js";
 
 interface ManagedRoom {
+  resumeAt?:number;
   state: GameState;
   visibility: RoomVisibility;
   botTimer?: ReturnType<typeof setTimeout>;
@@ -178,6 +179,25 @@ export function getThullaEvent(
 }
 
 export class RoomManager {
+  restoreMatches(rooms:GameDatabase["recovered"]){
+    const now=Date.now();
+    for(const {state,visibility} of rooms){
+      for(const player of state.players){
+        if(player.isBot)continue;
+        player.connected=false;
+        player.connectionState="disconnected";
+        player.controlState="temporary-bot";
+        player.reconnectDeadline=now+PLAYER_RECONNECT_GRACE_MS;
+      }
+      for(const viewer of state.spectators)viewer.connected=false;
+      this.resetTurnClock(state,now+12000);
+      this.rooms.set(state.roomCode,{state,visibility,resumeAt:now+12000});
+      this.scheduleRoom(state.roomCode);
+      this.scheduleCleanup(state.roomCode);
+    }
+    rooms.length=0;
+  }
+
   activity(){
     const seats=new Set([...this.socketSeats.values()].map(seat=>seat.participantId));
     const matches=[...this.rooms.values()].filter(room=>room.state.status==="playing").length;
@@ -1432,7 +1452,7 @@ export class RoomManager {
       return;
     }
 
-    this.db.recordSnapshot(room.state);
+    this.db.recordSnapshot(room.state,room.visibility);
     this.scheduleRoom(roomCode);
     this.scheduleCleanup(roomCode);
     void this.onRoomChanged(roomCode);
@@ -1546,6 +1566,10 @@ export class RoomManager {
       room.trickClearTimer = undefined;
     }
 
+    if(room.resumeAt && room.resumeAt>Date.now()){
+      room.botTimer=setTimeout(()=>this.scheduleRoom(roomCode),room.resumeAt-Date.now());
+      return;
+    }
     if (room.state.lastTrick) {
       const trickId = room.state.lastTrick.id;
       const clearDelay = Math.max(0, TRICK_REVEAL_MS - (Date.now() - room.state.lastTrick.resolvedAt));

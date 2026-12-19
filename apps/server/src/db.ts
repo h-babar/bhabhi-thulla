@@ -147,7 +147,9 @@ export class GameDatabase {
   readonly operations:Operations;
   readonly stakes:StakeBook;
 
-  constructor(path: string) {
+  readonly recovered:{state:GameState,visibility:"private"|"public"}[]=[];
+  constructor(path: string,restore?:(db:DatabaseSync)=>void) {
+    if(restore && path!==':memory:')throw Error('Cloud recovery requires a clean memory database');
     mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL;");
@@ -172,6 +174,21 @@ export class GameDatabase {
     this.db.exec(seasonSchema);this.db.exec(worldSchema);this.db.exec(journeySchema);
     this.stakes=new StakeBook(this.db);
     this.operations=new Operations(this.db);
+    if(restore){
+      restore(this.db);
+      const active=new Set<string>();
+      for(const row of this.db.prepare("SELECT room_code,state_json FROM rooms").all()){
+        const state=JSON.parse(String(row.state_json)) as GameState & {savedVisibility?:string};
+        const visibility=state.savedVisibility==="public"?"public":"private";
+        delete state.savedVisibility;
+        if(state.roomCode===row.room_code && state.matchId && state.status==="playing" &&
+          state.updatedAt>Date.now()-600000 && state.players.some(p=>p.id===state.activePlayerId)){
+          active.add(JSON.stringify([state.roomCode,state.matchId]));
+          this.recovered.push({state,visibility});
+        }else this.deleteRoomSnapshot(String(row.room_code));
+      }
+      this.stakes.refund(undefined,active);
+    }
   }
 
   private receiptKey(profile?:string, session?:string) {
@@ -353,7 +370,7 @@ export class GameDatabase {
       career:this.careerPoints(user),country,season:date.toISOString().slice(0,7),prize:prize(this.db,user,now,false)};
   }
 
-  recordSnapshot(state: GameState): void {
+  recordSnapshot(state: GameState, savedVisibility:"private"|"public"="private"): void {
     observeRanked(this.db,state);
     this.stakes.sync(state);
     this.settleTables(state);
@@ -366,7 +383,7 @@ export class GameDatabase {
            updated_at = excluded.updated_at,
            state_json = excluded.state_json`
       )
-      .run(state.roomCode, state.status, state.updatedAt, JSON.stringify(state));
+      .run(state.roomCode, state.status, state.updatedAt, JSON.stringify({...state,savedVisibility}));
 
     for (const event of state.history.slice(0, 4)) {
       this.recordEvent(state.roomCode, event);
