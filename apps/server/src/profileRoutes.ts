@@ -1,3 +1,4 @@
+import {adminAllowed} from "./operations.js";
 import type {
   AuthProfileResponse,
   DailyRewardResponse,
@@ -18,8 +19,28 @@ const profileFrames = new Set(["default", "bronze", "silver", "gold", "platinum"
 const imageTypes = new Set(["avatar", "google", "initials"]);
 const imageVisibilities = new Set(["everyone", "friends", "nobody"]);
 
-export function createProfileRouter(db: GameDatabase): Router {
+export function createProfileRouter(db: GameDatabase,activity=()=>({players:0,matches:0})): Router {
   const router = Router();
+  router.route("/support").get(requireAuth(),support).post(requireAuth(),support);
+  function support(req:AuthenticatedRequest,res:Response){
+    res.set("Cache-Control","no-store");
+    const user=req.authUser!;
+    const viewer=db.findProfileByProviderUserId(user.uid)??profileForDecodedUser(db,user);
+    if(req.method==="POST"){
+      const error=db.operations.submit(viewer.id,req.body?.category,req.body?.message);
+      if(error){res.status(400).json({error});return;}
+    }
+    res.json({admin:adminAllowed(user),tickets:db.operations.history(viewer.id)});
+  }
+  router.route("/admin").get(requireAuth(),admin).post(requireAuth(),admin);
+  function admin(req:AuthenticatedRequest,res:Response){
+    res.set("Cache-Control","no-store");
+    if(!adminAllowed(req.authUser!)){res.status(403).json({error:"Administrator access required."});return;}
+    if(req.method==="POST" && !db.operations.resolve(req.body?.id)){
+      res.status(409).json({error:"Ticket no longer open. Refresh the dashboard."});return;
+    }
+    res.json({...activity(),...db.operations.dashboard()});
+  }
   const usernameLimit = createRateLimiter(20, 60_000);
   const updateLimit = createRateLimiter(12, 60_000);
 

@@ -16,7 +16,7 @@ export function useTableQuality(requested:TableEffectsQuality,active:boolean){
       if(last) {total++;if(now-last>35)slow++;}
       last=now;
       if(now-start<1500){frame=requestAnimationFrame(sample);return;}
-      const struggling=total<30 || slow>total*.2;
+      const struggling=total*1000 < 32*(now-start) || slow>total*.2;
       badWindows=struggling?badWindows+1:0;
       goodWindows=!struggling && slow<total*.05 ? goodWindows+1:0;
       if(badWindows===2)setLimited(true);

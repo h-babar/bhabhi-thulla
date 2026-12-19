@@ -178,6 +178,11 @@ export function getThullaEvent(
 }
 
 export class RoomManager {
+  activity(){
+    const seats=new Set([...this.socketSeats.values()].map(seat=>seat.participantId));
+    const matches=[...this.rooms.values()].filter(room=>room.state.status==="playing").length;
+    return {players:seats.size,matches};
+  }
   private onlineRematch?: (roomCode: string) => void;
   setOnlineRematchHandler(handler: (roomCode: string) => void): void { this.onlineRematch = handler; }
   getOnlineRematchPlayers(roomCode: string): Array<{ socketId: string; profile: PlayerProfilePayload }> {

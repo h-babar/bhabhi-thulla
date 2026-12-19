@@ -1,12 +1,12 @@
+import {useBudget} from "@/hooks/tableBudget";
 import {MaterialCommunityIcons as Icon} from "@expo/vector-icons";
 import {useEffect} from "react";
 import {StyleSheet,View} from "react-native";
 import Animated,{useSharedValue,useAnimatedStyle,withTiming,withRepeat,cancelAnimation,useReducedMotion,Easing} from "react-native-reanimated";
-import {useAppearanceStore} from "@/store/appearanceStore";
 
 export const seals={phoenix:"fire",dragon:"snake",storm:"lightning-bolt",nebula:"creation",reef:"fish",imperial:"crown"} as const;
 export function Legendary({id,width,color}:{id:keyof typeof seals;width:number;color:string}){
- const still=useReducedMotion(),quality=useAppearanceStore(s=>s.effectsQuality);
+ const still=useReducedMotion(),quality=useBudget();
  const turn=useSharedValue(0);
  useEffect(()=>{
    if(!still && quality==="high" && width>=36)

@@ -76,6 +76,7 @@ export function HomeScreen() {
   const busy = matching || home.connectionState === "connecting";
   const hapticsEnabled = home.preferences?.vibrationEnabled !== false;
   const registered = home.authStatus === "registered";
+  const standings=useHomeStandings(registered&&!home.offline);
   const incomingInvite = home.pendingInvites.find((invite) => invite.recipient.id === home.profile?.id) ?? home.pendingInvites[0];
 
   useEffect(() => {
@@ -231,6 +232,7 @@ export function HomeScreen() {
       <HomeHeader
         compact={compact}
         portrait={portrait}
+        world={standings?.me}
         name={home.name}
         rank={home.rank}
         level={home.level}
@@ -246,11 +248,11 @@ export function HomeScreen() {
         onProfile={() => router.push("/(tabs)/profile" as never)}
         onSaveProgress={() => router.push("/auth" as never)}
         onSocial={() => router.push("/(tabs)/social" as never)}
-        onNotifications={() => setFriendsOpen(true)}
+        onNotifications={() => result&&results.length?showHistory(true):setFriendsOpen(true)}
         onSettings={() => router.push("/settings")}
       />
 
-      {result && <View accessibilityRole="alert" style={[styles.inviteBanner, { position:"absolute", top: compact ? 58 : 86, left: 12, right: 12, zIndex: 20, elevation: 10, backgroundColor:"#123341" }]}>
+      {result && <View accessibilityRole="alert" style={[styles.inviteBanner, { position:"absolute", top: compact ? 68 : 90, left: 12, right: 12, zIndex: 20, elevation: 10, backgroundColor:"#123341" }]}>
         <MaterialCommunityIcons name="trophy-outline" size={24} color={colors.gold} />
         <View style={styles.grow}><Text style={styles.bannerTitle}>Match finished · {result.outcome}</Text><Text style={styles.bannerMeta}>{result.summary}</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss result" hitSlop={8} onPress={dismissResult} style={styles.bannerDecline}><MaterialCommunityIcons name="close" size={19} color={colors.ivory} /></Pressable>
@@ -274,7 +276,7 @@ export function HomeScreen() {
 
       <ScrollView contentContainerStyle={[styles.dashboard, compact && styles.dashboardCompact, landscape && height < 430 && styles.dashboardShort, portrait && styles.dashboardPortrait]} showsVerticalScrollIndicator={false}>
         {mainContent}
-        {registered&&!home.offline&&<WorldProgress/>}
+        {registered&&!home.offline&&<WorldProgress board={standings}/>}
         {!compact && <View style={styles.clubFooter}><MaterialCommunityIcons name="cards-spade" size={13} color={colors.gold} /><Text style={styles.clubFooterText}>BHABHI THULLA</Text><View style={styles.footerRule} /><Text style={styles.clubFooterText}>PLAY A GOOD HAND.</Text></View>}
       </ScrollView>
 
@@ -463,15 +465,19 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 }
 });
 
-function WorldProgress(){
- const token=useWorldAuth(s=>s.authToken),router=useRouter();
- const stats=useWorldAuth(s=>s.profile?.stats);
+function useHomeStandings(enabled:boolean){
+ const token=useWorldAuth(s=>enabled?s.authToken:undefined);
  const [board,set]=useState<WorldBoard>();
  useFocusEffect(useCallback(()=>{
   let live=true;set(undefined);
   if(token)void loadWorld(token,{summary:"1"}).then(b=>{if(live)set(b)}).catch(()=>{});
   return ()=>{live=false}
  },[token]));
+ return token?board:undefined;
+}
+function WorldProgress({board}:{board?:WorldBoard}){
+ const router=useRouter();
+ const stats=useWorldAuth(s=>s.profile?.stats);
  const me=board?.me;
  if(!me)return null;
  const tier=league(me.career),next=tiers.find(t=>t.min>me.career);

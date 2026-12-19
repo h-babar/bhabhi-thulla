@@ -141,6 +141,8 @@ test("an actual online outage keeps one stable message and respects dismissal ac
   seat(app);
   app.socket.server("disconnect", "transport close");
   const message = app.store.getState().connectionMessage;
+  app.manager.emit("reconnect_attempt",3);
+  assert.equal(app.store.getState().retryNumber,3);
   assert.equal(message, "Connection lost. Reconnecting to your table...");
   for (let attempt = 0; attempt < 8; attempt++) {
     retry(app);

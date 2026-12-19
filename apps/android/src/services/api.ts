@@ -110,3 +110,16 @@ export const clubRequest=(token:string,action?:import("@getaway-cards/shared").C
 export const walletRequest=(token:string)=>request<import("@getaway-cards/shared").CoinWallet>("/api/wallet",token);
 
 export const loadWorld=(token:string,params:Record<string,string>={})=>request<import("@getaway-cards/shared").WorldBoard>("/api/world?"+Object.entries(params).map(([key,v])=>key+"="+encodeURIComponent(v)).join("&"),token);
+
+type Ticket={id:number;category:string;message:string;created:number;status:string};
+export type Inbox={admin:boolean;tickets:Ticket[]};
+export type Dashboard={players:number;matches:number;accounts:number;coins:number;credits:number;debits:number;
+  flags:{username:string;category:string;evidence:string}[];
+  reports:{username:string;reason:string;reporters:number;created:number}[];
+  tickets:(Ticket & {username:string})[]};
+export function supportInbox(token:string,body?:{message:string;category:string}){
+  return request<Inbox>("/api/support",token,body?{method:"POST",body:JSON.stringify(body)}:{});
+}
+export function reviewDashboard(token:string,id?:number){
+  return request<Dashboard>("/api/admin",token,id?{method:"POST",body:JSON.stringify({id})}:{});
+}

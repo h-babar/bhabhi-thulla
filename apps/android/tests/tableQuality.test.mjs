@@ -26,6 +26,7 @@ test("adaptive effects require sustained frame pressure and recover after stable
   listener("active");
   sample(16);sample(16);assert.equal(limited,true);
   sample(16);assert.equal(limited,false);
+  sample(33);sample(33);assert.equal(limited,true);
   clean();assert.equal(timeout,undefined);assert.equal(listener,undefined);
   exports.useTableQuality("low",true);assert.equal(timeout,undefined);
   exports.useTableQuality("high",false);assert.equal(timeout,undefined);

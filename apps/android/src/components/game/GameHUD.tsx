@@ -39,6 +39,7 @@ interface GameHUDProps {
   speakerMuted: boolean;
   onSpeaker: () => void;
   chatUnread?: boolean;
+  signal?:number;
   onMenu: () => void;
   onRules: () => void;
   onShare: () => void;
@@ -102,7 +103,7 @@ export function GameHUD(props: GameHUDProps) {
   return (
     <View pointerEvents="box-none" style={[styles.root, compact && styles.rootCompact,{marginLeft:insets.left,marginRight:insets.right}]}>
       <View style={styles.leftGroup}>
-        <HudIcon accessibilityLabel="Open game menu" icon="menu" compact={compact} onPress={props.onMenu} />
+        <View><HudIcon accessibilityLabel="Open game menu" icon="menu" compact={compact} onPress={props.onMenu} />{props.signal!==undefined && <View pointerEvents="none" style={{position:"absolute",bottom:-3,right:-3,backgroundColor:"#081f2e",padding:2,borderRadius:10}}><MaterialCommunityIcons accessibilityLabel={props.signal<0?"Connection interrupted":props.signal+" milliseconds"} name={props.signal<0?"wifi-off":props.signal<180?"wifi-strength-4":props.signal<400?"wifi-strength-3":"wifi-strength-1"} color={props.signal<0||props.signal>=400?"#ff967a":props.signal>=180?"#ffda83":"#83e5c4"} size={14}/></View>}</View>
         {(!tight || width>=530) && <View style={[styles.roomPanel, compact && styles.roomPanelCompact, scene && { backgroundColor: scene.base[2], borderLeftColor: scene.accent, borderBottomColor: scene.border }]}>
           <Pressable disabled={!props.onStake} onPress={props.onStake}>
             <Text style={[styles.label, scene && { color: scene.muted }]}>{props.tableLabel ?? (props.roomCode === "OFFLINE" ? "OFFLINE TABLE" : "TABLE CODE")}</Text>

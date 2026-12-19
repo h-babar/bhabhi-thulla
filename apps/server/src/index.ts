@@ -106,7 +106,7 @@ app.get("/api/history", (_request, response) => {
   response.json({ history: db.listRecentHistory(24) });
 });
 
-app.use("/api", createProfileRouter(db));
+app.use("/api", createProfileRouter(db,()=>roomManager.activity()));
 
 io.on("connection", (socket) => {
   installMatchmakingSocket(socket, matchmaking, db);

@@ -1,3 +1,4 @@
+import {useBudget} from "@/hooks/tableBudget";
 import {useEquipped} from "@/store/club";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -70,7 +71,7 @@ export function CardEffectPicker({value,onChange,height}:{height?:number;value?:
 export const CardAura=memo(function CardAura({preview,radius,width,animate}:{preview?:CardEffect;radius:number;width:number;animate:boolean}){
   const member=useMember();
   const saved=useAppearanceStore(s=>s.cardEffect);
-  const quality=useAppearanceStore(s=>s.effectsQuality);
+  const quality=useBudget();
   const reduced=useNativeAuthStore(s=>s.profile?.preferences?.reducedMotion);
   const systemReduced=useReducedMotion();
   const special=useEquipped("aura");

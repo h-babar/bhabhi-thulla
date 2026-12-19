@@ -1,11 +1,11 @@
+import {useBudget} from "@/hooks/tableBudget";
 import { useEffect, useRef, useState } from "react";
 import { Animated, AppState, Easing, StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
-import { useAppearanceStore } from "@/store/appearanceStore";
 
 export function MatchSignal({ active, reducedMotion = false }: { active: boolean; reducedMotion?: boolean }) {
   const phase = useRef(new Animated.Value(0)).current;
-  const quality = useAppearanceStore(state => state.effectsQuality);
+  const quality = useBudget();
   const systemReduced = useReducedMotion();
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   useEffect(() => { const listener = AppState.addEventListener("change", state => setForeground(state === "active")); return () => listener.remove(); }, []);

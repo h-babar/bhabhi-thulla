@@ -1,3 +1,4 @@
+import {Operations} from "./operations.js";
 import {journey,journeySchema,bookReward,lucky} from "./journey.js";
 import {worldSchema,scoreMatch,positions,world,prize,claim} from "./world.js";
 import {StakeBook} from "./stakes.js";
@@ -143,6 +144,7 @@ export interface PersistedRoundHistory {
 
 export class GameDatabase {
   private readonly db: DatabaseSync;
+  readonly operations:Operations;
   readonly stakes:StakeBook;
 
   constructor(path: string) {
@@ -169,6 +171,7 @@ export class GameDatabase {
     }
     this.db.exec(seasonSchema);this.db.exec(worldSchema);this.db.exec(journeySchema);
     this.stakes=new StakeBook(this.db);
+    this.operations=new Operations(this.db);
   }
 
   private receiptKey(profile?:string, session?:string) {

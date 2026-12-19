@@ -58,6 +58,7 @@ interface TournamentOptions {
 }
 
 interface NativeGameStore {
+  retryNumber?:number;
   connectionState: NativeConnectionState;
   connectionMessage?: string;
   connectionNoticeDismissed: boolean;
@@ -224,6 +225,7 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
   };
 
   client.on("connect", () => {
+    useNativeGameStore.setState({retryNumber:0});
     modernSnapshots = false;
     const away = useNativeGameStore.getState().awaySeat;
     if (away) { void reconnectAway(away); return; }
@@ -240,7 +242,8 @@ function installSocketListeners(client: Socket<ServerToClientEvents, ClientToSer
     if (state.localMatch || state.connectionState === "offline") return;
     updateRealtimeConnection(reason === "io server disconnect" ? "error" : "reconnecting");
   });
-  client.io.on("reconnect_attempt", () => {
+  client.io.on("reconnect_attempt", (attempt) => {
+    useNativeGameStore.setState({retryNumber:attempt});
     const state = useNativeGameStore.getState();
     if (state.localMatch || state.connectionState === "offline") return;
     updateRealtimeConnection("reconnecting");
