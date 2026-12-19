@@ -27,4 +27,3 @@ WHERE NOT EXISTS (SELECT 1 FROM earliest e WHERE e.kind=r.kind AND e.pos=r.pos)
 UNION ALL
 SELECT kind,pos,prior FROM earliest WHERE prior IS NOT NULL;
 ```
-
