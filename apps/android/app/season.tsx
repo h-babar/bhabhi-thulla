@@ -49,6 +49,7 @@ export default function Season(){
   <Text style={s.body}>{board?.xp??0} XP · {board?.trophies??0} cups</Text></View>
   <Text style={s.gold}>◉ {data?.coins??"—"}</Text>
  </LinearGradient>
+ <View style={s.row}>{["Tournaments","Vault","Rivals","Missions"].map(tab=>button(tab,()=>router.push({pathname:"/clubhouse",params:{tab}} as never)))}</View>
  <View style={s.row}>{["Rewards","Royal Pass","Weekly Cup","Career","Referral","Report"].map(k=>button(k,()=>{choose(k);set("");say("");},tab===k))}</View>
  {!id && <Text style={s.body}>{t("Sign in with Google")}</Text>}
  {id && !board && !busy && button("Refresh",()=>void syncClub())}

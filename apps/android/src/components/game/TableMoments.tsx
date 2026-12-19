@@ -99,7 +99,11 @@ const ThullaNotice = memo(function ThullaNotice({variant,moment, localId, compac
   variant:number;
   moment?: ThullaMoment; localId?: string; compact: boolean; still: boolean; rich:boolean;
 }) {
-  const art=impacts[variant]!;
+  const count=moment?.cardCount??0;
+  const tier=count>=6?3:count===5?2:count===4?1:0;
+  const art=impacts[[1,0,3,2][tier]!]!;
+  const call=["THULLA!","BIG THULLA!","MEGA THULLA!","ROYAL THULLA!"][tier];
+
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     fade.setValue(0);
@@ -121,13 +125,13 @@ const ThullaNotice = memo(function ThullaNotice({variant,moment, localId, compac
     accessibilityLabel={moment ? giver + " gave Thulla. " + receiver + " picked up " + moment.cardCount + " cards." : undefined}
     style={[styles.notice, compact && styles.smallNotice, {borderColor:art.ink,borderRadius:variant%2?32:13,opacity: still ? fade : fade.interpolate({
       inputRange:[0,0.09,0.86,1],outputRange:[0,1,1,0]}),
-      transform:[{scale:still?1:fade.interpolate({inputRange:[0,0.11,0.18,0.86,1],outputRange:[0.84,1.055,1,1,0.96]})}]}]}>
+      transform:[{scale:still?1:fade.interpolate({inputRange:[0,0.11,0.18,0.86,1],outputRange:[0.84,1.035+tier*.022,1,1,0.96]})}]}]}>
     <LinearGradient colors={[art.base,art.shade,art.base]} start={{x:0,y:0}} end={{x:1,y:1}} style={[StyleSheet.absoluteFill,{borderRadius:variant%2?31:12}]} />
     <View style={[styles.topLine,{backgroundColor:art.ink}]} />
-    {moment && !still && <CelebrationFireworks variant={variant} tint={art.ink} progress={fade} escape={false} dense={false} light={!rich}/>}
+    {moment && !still && <CelebrationFireworks variant={variant} tint={art.ink} progress={fade} escape={false} dense={tier>=2&&rich} light={!rich}/>}
     <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
       <MaterialCommunityIcons name={art.icon} color={art.ink} size={24}/>
-    <Text style={[styles.badge,{color:art.ink,fontStyle:variant%2?"normal":"italic"}]}>{moment ? "THULLA!" : ""}</Text>
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.badge,{maxWidth:compact?175:235,color:art.ink,fontStyle:variant%2?"normal":"italic"}]}>{moment ? call : ""}</Text>
       <MaterialCommunityIcons name={art.icon} color={art.ink} size={24}/>
     </View>
     <Text style={styles.route} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>

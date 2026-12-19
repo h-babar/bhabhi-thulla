@@ -52,14 +52,16 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
   const accent = escaped ? "#8AE8C8" : turnAttention ? "#FFE1A0" : active ? scenePalette?.activeSeat ?? "#8DE5EF" : scenePalette?.seatBorder ?? "#8B9FB4";
   const entrance=useAppearanceStore(s=>s.effectsQuality==="off"?"Still":s.entrance);
   const frame=useAppearanceStore(s=>LASERS[s.laser]);
+  const legendary=!player.isBot&&["World Champion","Royal Challenger","Elite Champion","Royal Champion","Grandmaster","World’s Elite"].includes(player.rankBadge??"");
+  const accentGold=player.rankBadge==="World Champion"?"#ffdc70":player.rankBadge==="Royal Challenger"?"#a5eeff":"#f5bdff";
   const arrival=useRef(new Animated.Value(1)).current;
   useEffect(()=>{
     if(reducedMotion || systemReducedMotion || entrance==="Still"){arrival.setValue(1);return;}
     arrival.setValue(.6);
-    const intro=Animated.timing(arrival,{toValue:1,duration:420,useNativeDriver:true,isInteraction:false});
+    const intro=Animated.timing(arrival,{toValue:1,duration:legendary?960:420,useNativeDriver:true,isInteraction:false});
     intro.start();
     return ()=>intro.stop();
-  },[arrival,player.id,reducedMotion,systemReducedMotion,entrance]);
+  },[arrival,legendary,player.id,reducedMotion,systemReducedMotion,entrance]);
   const pulse = useRef(new Animated.Value(0)).current;
   const status = escapeRank
     ? escapeRank === 1 ? "Escaped first!" : "Escaped!"
@@ -71,7 +73,7 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
         ? isLocal
           ? "Your turn"
           : "Thinking"
-        : "Waiting";
+        : legendary ? player.rankBadge : "Waiting";
 
   useEffect(() => {
     if (!active || reducedMotion || systemReducedMotion) {
@@ -123,10 +125,13 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
         <View pointerEvents="none" style={[styles.frameInset, { borderColor: escaped ? "#183E39" : scenePalette?.seatMaterial.edge ?? "#101E2A" }, scenePalette && { backgroundColor: scenePalette.seatMaterial.cushion }]} />
         {active && <Animated.View pointerEvents="none" style={[styles.activeAura, { width: avatarSize + 12, height: avatarSize + 12, borderRadius: (avatarSize + 12) / 2, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.28] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1.04] }) }] }]} />}
         {active && <View pointerEvents="none" style={[styles.activeHalo, scenePalette && { borderColor: scenePalette.activeSeat }, turnAttention && styles.attentionHalo]} />}
+        {legendary&&<Animated.View pointerEvents="none" style={{position:"absolute",width:avatarSize+12,height:avatarSize+12,borderRadius:avatarSize,borderColor:accentGold,borderWidth:1.5,transform:[{scale:arrival.interpolate({inputRange:[.6,.88,1],outputRange:[1.85,.92,1]})},{rotate:arrival.interpolate({inputRange:[.6,1],outputRange:["-140deg","0deg"]})}]}}>
+          {[0,1,2,3].map(i=><View key={i} style={{position:"absolute",top:(avatarSize+9)*(.5+.5*Math.sin(i*Math.PI/2))-3,left:(avatarSize+9)*(.5+.5*Math.cos(i*Math.PI/2))-3,width:6,height:6,transform:[{rotate:"45deg"}],backgroundColor:accentGold}}/>)}
+        </Animated.View>}
         <Animated.View style={{opacity:arrival,transform:entrance==="Glide"?[{translateY:arrival.interpolate({inputRange:[.6,1],outputRange:[28,0]})}]:[{scale:arrival}],borderColor:isLocal?frame:accent,borderRadius:avatarSize,borderWidth:1}}><PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={avatarSize} /></Animated.View>
         <View pointerEvents="none" style={[styles.framePin, styles.framePinLeft, { backgroundColor: accent }]} />
         <View pointerEvents="none" style={[styles.framePin, styles.framePinRight, { backgroundColor: accent }]} />
-        {!player.isBot && player.rankBadge && ["World Champion","Royal Challenger","Elite Champion","Royal Champion","Grandmaster"].includes(player.rankBadge) && <Animated.View style={[styles.botMark,{opacity:arrival,borderColor:"#ffcf66",transform:[{scale:arrival}]}]}><MaterialCommunityIcons name="crown" size={13} color="#ffdc76"/></Animated.View>}
+        {legendary && <Animated.View style={[styles.botMark,{opacity:arrival,borderColor:"#ffcf66",transform:[{scale:arrival}]}]}><MaterialCommunityIcons name="crown" size={13} color="#ffdc76"/></Animated.View>}
         {player.isBot && !escapeRank && <View style={styles.botMark}><MaterialCommunityIcons name="robot-outline" size={compact ? 9 : 12} color="#B7D6DD" /></View>}
         {escapeRank && !celebrating && <View style={styles.escapeMark}><MaterialCommunityIcons name="crown" size={compact ? 10 : 15} color="#FFE5B5" /></View>}
         {celebrating && escapeRank && <PlayerWinCelebration size={avatarSize} name={player.username} rank={escapeRank} reducedMotion={reducedMotion} />}

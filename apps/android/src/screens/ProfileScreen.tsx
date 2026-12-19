@@ -1,3 +1,5 @@
+import {useJourney} from "@/hooks/useJourney";
+import {journeyLevels} from "@getaway-cards/shared";
 import {useEquipped} from "@/store/club";
 import {Phrase} from "@/store/language";
 import {SeasonLink} from "@/components/SeasonLink";
@@ -19,6 +21,7 @@ import { useNativeGameStore } from "@/store/gameStore";
 import { colors, glassPanel, type } from "@/theme/tokens";
 
 export function ProfileScreen() {
+  const {path}=useJourney();
   const frame=useEquipped("frame");
   const wallet = useOfflineWallet();
   const coinsNotice = useCoinNotice();
@@ -30,7 +33,7 @@ export function ProfileScreen() {
   const name = profile?.displayName ?? guest?.displayName ?? "Player";
   const stats = profile?.stats ?? guest?.stats;
   const coins = (profile?.coins ?? guest?.coins ?? 0) + (wallet?.coins ?? 0);
-  const level=profile?.level??1;
+  const level=path?.level??Math.min(10,profile?.level??1);
   const currentXP=Math.max(0,(profile?.xp??0)-(level-1)**2*140);
   const needed=(2*level-1)*140;
   const wins=winProgress(wallet,Date.now());
@@ -39,9 +42,9 @@ export function ProfileScreen() {
   return <AppScreen title="Player Profile" eyebrow={status === "registered" ? "CLOUD CAREER" : "GUEST CAREER"} right={<Pressable onPress={() => router.push("/settings")} style={styles.settings}><MaterialCommunityIcons name="cog-outline" size={23} color={colors.ivory} /></Pressable>}>
     <SeasonLink tab="Career"/>
     {canReturnToMatch && <Pressable accessibilityLabel="Return to active match" onPress={() => router.replace("/match")} style={styles.returnMatch}><View style={styles.returnIcon}><MaterialCommunityIcons name="cards-playing-spade-multiple" size={24} color={colors.ink} /></View><View style={styles.grow}><Text style={styles.returnLabel}>MATCH IN PROGRESS</Text><Text style={styles.returnTitle}>Return to table · {activeTable?.roomCode}</Text></View><MaterialCommunityIcons name="arrow-right" size={22} color={colors.emeraldSoft} /></Pressable>}
-    <Pressable onPress={() => router.push("/edit-profile" as never)} style={[styles.identity, glassPanel,{overflow:"hidden",borderColor:"#BE9962"}]}><ClubArtwork scene="palace"/><View style={frame?{borderRadius:55,padding:4,backgroundColor:"#7a3724",borderWidth:2,borderColor:frame.color}:undefined}><PlayerAvatar name={name} url={profile?.photoUrl} avatarId={profile?.selectedAvatarId ?? guest?.avatarId} size={78} online />{frame&&<MaterialCommunityIcons name="crown" color={frame.color} size={29} style={{position:"absolute",top:-15,alignSelf:"center"}}/>}</View><View style={styles.grow}><Text style={styles.rank}>{profile?.rank ?? "ROOKIE"} · LEVEL {profile?.level ?? 1}</Text><Text style={styles.name}>{name}</Text><Text style={styles.handle}>{profile ? `@${profile.username}` : "Progress saved on this device"}</Text>
+    <Pressable onPress={() => router.push("/edit-profile" as never)} style={[styles.identity, glassPanel,{overflow:"hidden",borderColor:"#BE9962"}]}><ClubArtwork scene="palace"/><View style={frame?{borderRadius:55,padding:4,backgroundColor:"#7a3724",borderWidth:2,borderColor:frame.color}:undefined}><PlayerAvatar name={name} url={profile?.photoUrl} avatarId={profile?.selectedAvatarId ?? guest?.avatarId} size={78} online />{frame&&<MaterialCommunityIcons name="crown" color={frame.color} size={29} style={{position:"absolute",top:-15,alignSelf:"center"}}/>}</View><View style={styles.grow}><Text style={styles.rank}>{journeyLevels[level-1]??"Rookie"} · LEVEL {profile?.level ?? 1}</Text><Text style={styles.name}>{name}</Text><Text style={styles.handle}>{profile ? `@${profile.username}` : "Progress saved on this device"}</Text>
       <View style={{gap:5,marginTop:9,maxWidth:280}}>
-        {profile ? <><EventProgressBar value={Math.min(needed,currentXP)} total={needed}/><Text style={styles.handle}>{currentXP} / {needed} XP · Level {level+1}</Text></> :
+        {profile ? <><EventProgressBar value={Math.min(needed,currentXP)} total={needed}/><Text style={styles.handle}>{level===10?"♛ Prestige "+(path?.prestige??1):currentXP+" / "+needed+" XP · Level "+(level+1)}</Text></> :
         <Text style={{color:colors.goldBright,fontWeight:"700",fontSize:11}}>+{wallet?.coins??0} offline coins</Text>}
       </View></View><View style={styles.coins}><MaterialCommunityIcons name="circle-multiple" size={21} color={colors.goldBright} /><Text style={styles.coinText}>{coins}</Text></View><MaterialCommunityIcons name="chevron-right" size={22} color={colors.ivoryMuted} /></Pressable>
     <Pressable accessibilityRole="button" onPress={()=>router.push("/rankings" as never)} style={{backgroundColor:"#202f47",padding:15,borderRadius:16,borderWidth:1,borderColor:"#937c52",flexDirection:"row",alignItems:"center",gap:12}}>
@@ -56,6 +59,14 @@ export function ProfileScreen() {
     </Pressable>
     <View style={styles.stats}><Stat icon="cards-outline" label="Games" value={stats?.gamesPlayed ?? 0} /><Stat icon="trophy-outline" label="Wins" value={stats?.wins ?? 0} /><Stat icon="run-fast" label="Escape rate" value={escapeRate} suffix="%" /><Stat icon="emoticon-sad-outline" label="Bhabhi" value={stats?.bhabhiCount ?? 0} /></View>
     {profile?.teamName && <View style={[styles.team, glassPanel]}><MaterialCommunityIcons name="shield-account-outline" size={25} color={colors.emerald} /><View style={styles.grow}><Text style={styles.rank}>TEAM</Text><Text style={styles.teamName}>{profile.teamName}</Text></View></View>}
+    {profile&&<Pressable onPress={()=>router.push({pathname:"/clubhouse",params:{tab:"Career"}} as never)} style={{backgroundColor:"#113545",borderColor:"#9b895d",borderWidth:1,padding:14,borderRadius:18,gap:8}}>
+     <Text style={styles.rank}>MY SHOWCASE   ·   EDIT  ›</Text>
+     <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+      {path?.showcase.map(id=><Text key={id} style={{color:"#ffdb86",fontWeight:"900"}}>★ {profile.achievements.find(a=>a.id===id)?.name}</Text>)}
+      {!path?.showcase.length&&<Text style={styles.handle}>Choose three favourite achievements</Text>}
+      {!!path?.prestige&&<Text style={styles.rank}>♛ Prestige {path.prestige}</Text>}
+      {path?.crests.map(c=><Text key={c} style={{color:["#ffe29e","#8fffe6","#e8c4ff"][Number(c.slice(-2))%3],fontWeight:"900"}}>◆ {c}</Text>)}
+     </View></Pressable>}
     <View style={[styles.reward, glassPanel,{overflow:"hidden"}]}><ClubArtwork scene="oasis"/><View style={styles.rewardIcon}><MaterialCommunityIcons name="gift-outline" size={31} color={colors.goldBright} /></View><View style={styles.grow}><Text style={styles.rank}><Phrase label={"DAILY REWARD"}/></Text><Text style={styles.rewardTitle}>{dailyReward?.canClaim ? "Your reward is ready" : `Streak ${dailyReward?.streak ?? 0}`}</Text><Text style={styles.handle}>{dailyReward?.canClaim ? `${dailyReward.rewardAmount} coins waiting` : "Come back tomorrow to continue"}</Text></View><Pressable disabled={!dailyReward?.canClaim || loading} onPress={() => void claimReward().then(coinsNotice.show)} style={[styles.claim, !dailyReward?.canClaim && styles.disabled]}><Text style={styles.claimText}>{dailyReward?.canClaim ? "CLAIM" : "CLAIMED"}</Text></Pressable></View>
     {dailyReward && <View style={[styles.calendar, glassPanel]}><View style={styles.calendarHead}><View><Text style={styles.rank}>SEVEN-DAY STREAK</Text><Text style={styles.rewardTitle}>Day 7 · Legendary chest</Text></View><Text style={styles.streak}>{dailyReward.streak} DAY STREAK</Text></View><View style={styles.calendarDays}>{dailyReward.calendar.map((day) => <View key={day.day} style={[styles.calendarDay, day.state === "available" && styles.calendarAvailable, day.state === "claimed" && styles.calendarClaimed]}><Text style={styles.dayLabel}>DAY {day.day}</Text><MaterialCommunityIcons name={day.state === "claimed" ? "check-circle" : day.day === 7 ? "crown" : "treasure-chest"} size={20} color={day.state === "locked" ? colors.ivoryMuted : day.state === "claimed" ? colors.emerald : colors.goldBright} /><Text style={styles.dayAmount}>{day.amount}</Text></View>)}</View></View>}
     {profile && <View style={[styles.panel, glassPanel]}><Text style={styles.sectionTitle}><Phrase label={"Achievements"}/></Text>{profile.achievements.slice(0, 4).map((item) => <View key={item.id} style={styles.achievement}><MaterialCommunityIcons name={item.unlockedAt ? "medal" : "lock-outline"} size={22} color={item.unlockedAt ? colors.gold : colors.ivoryMuted} /><View style={styles.grow}><Text style={styles.achievementName}>{item.name}</Text><Text style={styles.handle}>{item.description}</Text></View><Text style={styles.progressText}>{Math.min(item.progress, item.requirement)}/{item.requirement}</Text></View>)}</View>}

@@ -16,7 +16,8 @@ interface MatchSoundEffectsProps {
 
 export function MatchSoundEffects({ state, localPlayerId, lastThulla, preferences }: MatchSoundEffectsProps) {
   const card = useAudioPlayer(require("../../../assets/sfx/card-play.wav"));
-  const deal = useAudioPlayer(require("../../../assets/sfx/card-deal.wav"));
+  const deal = useAudioPlayer(require("../../../assets/sfx/deck-run.wav"));
+  useEffect(()=>{if(!state.dealEndsAt||state.status!=="playing")deal.pause()},[deal,state.dealEndsAt,state.status]);
   const sweep = useAudioPlayer(require("../../../assets/sfx/trick-sweep.wav"));
   const warning = useAudioPlayer(require("../../../assets/sfx/turn-warning.wav"));
   const escape = useAudioPlayer(require("../../../assets/sfx/escape.wav"));
@@ -60,7 +61,7 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
     const timer = setTimeout(() => {
       if (Date.now() >= end) return;
       seenDeal.current = end;
-      playFromStart(deal, volume);
+      if(volume>0){void deal.seekTo(Math.max(0,2-(end-Date.now())/1000));deal.play()}
       if (preferences.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
     }, dealTiming(end, Date.now()).prepare);
     return () => clearTimeout(timer);

@@ -714,6 +714,7 @@ export class RoomManager {
     return [...this.rooms.values()]
       .filter(({ state, visibility }) =>
         visibility === "public" &&
+        (state.status!=="playing"||state.settings.allowSpectators)&&
         state.status !== "game_over" &&
         (state.players.some((player) => !player.isBot && player.connected) ||
           state.spectators.some((spectator) => spectator.connected))

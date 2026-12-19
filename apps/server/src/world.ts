@@ -1,3 +1,4 @@
+import {bookReward} from "./journey.js";
 import type {DatabaseSync as DB} from "node:sqlite";
 import {countries,rankTier,rankedChange,worldTitle,type WorldBoard,type WorldPlayer} from "@getaway-cards/shared";
 
@@ -45,6 +46,7 @@ export function scoreMatch(db:DB,id:string,match:string,time:number,place:number
  const career=prev.points+delta,tier=rankTier(career);
  const bonus=tier.min>prev.points&&db.prepare("INSERT OR IGNORE INTO promotions VALUES(?,?,?)").run(id,tier.name,time).changes?500:0;
  if(bonus)db.prepare("UPDATE users SET coins=coins+500 WHERE id=?").run(id);
+ if(bonus)bookReward(db,id,bonus,"League promotion",time);
  db.prepare("INSERT INTO finishes VALUES(?,?,?,?,?,?,?,?)").run(match,id,Number(lost),Number(left),prev.rank,null,career,bonus);
 }
 export function prize(db:DB,user:string,now:number,weekly:boolean){
@@ -63,6 +65,7 @@ export function claim(db:DB,id:string,now:number,weekly:boolean){
   if(amount){
    db.prepare("INSERT INTO season_claims VALUES(?,?,?)").run(weekly?7*day-p.week:p.previous,id,amount);
    db.prepare("UPDATE users SET coins=coins+? WHERE id=?").run(amount,id);
+   bookReward(db,id,amount,weekly?"Weekly rankings":"Monthly rankings",now);
    if(amount===(weekly?10000:50000)){
     db.prepare("INSERT OR IGNORE INTO collection VALUES(?,?,?,0)").run(id,weekly?"amber":"monarch",weekly?"light":"back");
    }

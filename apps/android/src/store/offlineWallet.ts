@@ -10,6 +10,7 @@ export function useOfflineWallet() {
 }
 
 let practiceMatch:string|undefined;
+export function isPractice(id:string){return practiceMatch===id}
 export function markPractice(id?:string){practiceMatch=id}
 // Settle at the transition to game over, independently of result screen navigation.
 export function observeOfflineRewards() {

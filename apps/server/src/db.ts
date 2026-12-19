@@ -1,3 +1,4 @@
+import {journey,journeySchema,bookReward,lucky} from "./journey.js";
 import {worldSchema,scoreMatch,positions,world,prize,claim} from "./world.js";
 import {StakeBook} from "./stakes.js";
 import {moderated} from "./conduct.js";
@@ -150,7 +151,23 @@ export class GameDatabase {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
-    this.db.exec(seasonSchema);this.db.exec(worldSchema);
+    // Older installs limited a player to one history entry per room, even across rematches.
+    const legacy=this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='match_history'").get();
+    if(String(legacy?.sql).includes("UNIQUE(room_id, user_id)")){
+      this.db.exec(`BEGIN IMMEDIATE;
+       ALTER TABLE match_history RENAME TO history_before_rematches;
+       CREATE TABLE match_history (
+        id TEXT PRIMARY KEY, room_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        game_mode TEXT NOT NULL, player_count INTEGER NOT NULL, result TEXT NOT NULL,
+        final_position INTEGER NOT NULL, tricks_won INTEGER NOT NULL DEFAULT 0,
+        started_at INTEGER NOT NULL, completed_at INTEGER NOT NULL
+       );
+       INSERT INTO match_history SELECT * FROM history_before_rematches;
+       DROP TABLE history_before_rematches;
+       CREATE INDEX IF NOT EXISTS idx_match_history_user_completed ON match_history(user_id,completed_at DESC);
+       COMMIT;`);
+    }
+    this.db.exec(seasonSchema);this.db.exec(worldSchema);this.db.exec(journeySchema);
     this.stakes=new StakeBook(this.db);
   }
 
@@ -191,6 +208,7 @@ export class GameDatabase {
           const covered=player.isBot || !player.connected || player.autoPlayEnabled || player.controlState==="temporary-bot";
           if(place || lost){
             if(!covered && !coveredBefore) this.db.prepare("INSERT OR IGNORE INTO daily_eligible VALUES(?,?)").run(state.matchId,player.profileId);
+            if(!covered&&!coveredBefore&&!lost&&state.luckySeatId===player.id&&place<=Math.floor(state.players.length/2))lucky(this.db,player.profileId,state.matchId,state.updatedAt);
             scoreMatch(this.db,player.profileId,state.matchId,state.updatedAt,place,state.players.length,lost,!!covered,coveredBefore,prior!,state.players.filter(p=>!p.isBot).map(p=>p.profileId??""));
           }
         }
@@ -219,6 +237,7 @@ export class GameDatabase {
             if(!goal || goal.claimed || goal.count<goal.target) throw Error("Reward unavailable");
             db.prepare("INSERT INTO daily_claim VALUES (?,?,?)").run(user,day,goal.id);
             db.prepare("UPDATE users SET coins=coins+? WHERE id=?").run(goal.reward,user);
+            bookReward(db,user,goal.reward,goal.name,now);
             break;
           }
           case "buy":
@@ -230,6 +249,7 @@ export class GameDatabase {
               if(!item.price)throw Error("Only available in Lucky Chest");
               if(existing) throw Error("Already owned");
               if(!db.prepare("UPDATE users SET coins=coins-? WHERE id=? AND coins>=?").run(item.price,user,item.price).changes) throw Error("Not enough coins");
+              bookReward(db,user,-item.price,"Purchase · "+item.name,now);
               db.prepare("INSERT INTO collection VALUES (?,?,?,0)").run(user,item.id,item.kind);
             }else{
               if(!existing) throw Error("Item not owned");
@@ -268,7 +288,7 @@ export class GameDatabase {
             }else db.prepare("DELETE FROM seats_club WHERE circle=? AND player=?").run(id,user);
             break;
           }
-          case "prize":case "report":case "refer":break;
+          case "journey":case "prize":case "report":case "refer":break;
           default: throw Error("Invalid action");
         }
       }
@@ -279,8 +299,10 @@ export class GameDatabase {
             .filter(m=>m.id===user || m.id===g.owner || (!g.pending && !m.pending && this.getRelationship(user,String(m.id))!=="blocked") || g.owner===user)
             .map(m=>({id:String(m.id),name:String(m.username),pending:!!m.pending}))}));
       const board=seasonBoard(db,user,action,now);
+      if(board.receipt)bookReward(db,user,board.receipt.amount,board.receipt.label,now);
+      const path=action?.op==="journey"?journey(db,user,action,now):undefined;
       const items=inventory();
-      const result={seasonBoard:board,day,groups,goals:goals(),coins:Number(db.prepare("SELECT coins FROM users WHERE id=?").get(user)?.coins),
+      const result={journey:path,seasonBoard:board,day,groups,goals:goals(),coins:Number(db.prepare("SELECT coins FROM users WHERE id=?").get(user)?.coins),
         owned:items.map(i=>String(i.item)),active:items.filter(i=>i.active).map(i=>String(i.item))};
       db.exec("COMMIT");
       return result;
@@ -491,6 +513,7 @@ export class GameDatabase {
       ).run(userId, claim.record.lastClaimDate ?? null, claim.record.streak, claim.record.totalClaims, now);
       this.db.prepare("UPDATE users SET coins = coins + ?, updated_at = ?, last_active_at = ? WHERE id = ?")
         .run(claim.awardedCoins, now, now, userId);
+      bookReward(this.db,userId,claim.awardedCoins,"Daily streak",now);
       this.db.exec("COMMIT;");
       return {
         ok: true,
@@ -1389,8 +1412,7 @@ export class GameDatabase {
         final_position INTEGER NOT NULL,
         tricks_won INTEGER NOT NULL DEFAULT 0,
         started_at INTEGER NOT NULL,
-        completed_at INTEGER NOT NULL,
-        UNIQUE(room_id, user_id)
+        completed_at INTEGER NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS guest_merges (
@@ -1658,11 +1680,12 @@ function friendshipPairKey(firstUserId: string, secondUserId: string): string {
 }
 
 function levelFromXp(xp: number): number {
-  return Math.max(1, Math.floor(Math.sqrt(xp / 140)) + 1);
+  return Math.min(10,Math.max(1, Math.floor(Math.sqrt(xp / 140)) + 1));
 }
 
 function rankFromXp(xp: number): string {
-  if (xp >= 12_000) return "Grandmaster";
+  if (xp >= 11340) return "Royal Legend";
+  if (xp >= 8960) return "Grandmaster";
   if (xp >= 6_000) return "Diamond";
   if (xp >= 3_000) return "Gold";
   if (xp >= 1_200) return "Silver";

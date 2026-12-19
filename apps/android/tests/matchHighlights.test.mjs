@@ -43,3 +43,15 @@ test("partial games label missing turns and do not give timeout Thullas to an op
   assert.equal(result.partial,true);
   assert.equal(result.highlights.some(row=>["First escape","Thulla ace"].includes(row.title)),false);
 });
+
+test("replay links the biggest pickup to the eventual escape",()=>{
+ const log=createHighlights();
+ log.observe(table,0);
+ log.observe({...table,lastTrick:thulla},1);
+ const result={...end,lastTrick:{...end.lastTrick,plays:[{playerId:"a"}]}};
+ log.observe(result,2);
+ const clips=log.read(result);
+ assert.equal(clips.fastest.id,"end");
+ assert.equal(clips.recovery.id,"pickup");
+ assert.equal(clips.resolution.id,"end");
+});

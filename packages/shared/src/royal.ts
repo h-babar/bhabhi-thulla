@@ -47,10 +47,22 @@ export interface SeasonBoard{
   prizes:{id:string;name:string;amount:number;progress:number;target:number;claimed:boolean;item?:string}[];
   receipt?:{label:string;amount:number;item?:string;extraSpin?:boolean};
 }
-export type ClubAction = SeasonAction | {op:"create"|"add";name?:string;group?:string;ids:string[]}
+export const journeyLevels=["Rookie","Apprentice","Card Scout","Challenger","Strategist","Expert","Ace","Master","Grandmaster","Royal Legend"] as const;
+export type JourneyAction={op:"journey";task:"read"|"level"|"vault"|"pack"|"showcase"|"cup"|"crest"|"mission"|"gift";ids?:string[];size?:number;key?:string};
+export type Journey={
+ level:number;xp:number;prestige:number;next:number;milestone:number;showcase:string[];
+ weeks:{games:number;wins:number}[];rivals:{name:string;wins:number;losses:number}[];
+ vault:number;ready:number;gift:number;packLeft:number;packs:number;
+ cups:{size:number;lines:string[];claim:boolean;prize:number}[];
+ trophies:string[];crests:string[];season:string;crestReady:boolean;required:number;
+ missions:{key:string;label:string;count:number;target:number;amount:number;claimed:boolean}[];
+ receipt?:{label:string;amount:number;item?:string}
+};
+export type ClubAction = JourneyAction | SeasonAction | {op:"create"|"add";name?:string;group?:string;ids:string[]}
  | {op:"accept"|"leave";group:string}
  | {op:"buy"|"equip"|"claim";id:string};
 export interface Club {
+  journey?:Journey;
   seasonBoard?:SeasonBoard;
   day:number;coins:number;owned:string[];active:string[];
   groups:{id:string;name:string;owner:string;pending:boolean;members:{id:string;name:string;pending:boolean}[]}[];

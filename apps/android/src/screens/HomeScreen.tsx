@@ -216,7 +216,7 @@ export function HomeScreen() {
           onPractice={() => setPracticeOpen(true)}
           onEvents={() => router.push("/(tabs)/events" as never)}
           onSocial={() => router.push("/(tabs)/social" as never)}
-          onLeaderboard={() => router.push("/(tabs)/profile" as never)}
+          onLeaderboard={() => router.push("/rankings" as never)}
         />
       )}
     </>
@@ -465,6 +465,7 @@ const styles = StyleSheet.create({
 
 function WorldProgress(){
  const token=useWorldAuth(s=>s.authToken),router=useRouter();
+ const stats=useWorldAuth(s=>s.profile?.stats);
  const [board,set]=useState<WorldBoard>();
  useFocusEffect(useCallback(()=>{
   let live=true;set(undefined);
@@ -477,6 +478,7 @@ function WorldProgress(){
  return <Pressable onPress={()=>router.push("/rankings" as never)} style={{backgroundColor:"#0c2b3d",borderColor:tier.color,borderWidth:1,borderRadius:15,padding:12,flexDirection:"row",alignItems:"center",gap:12}}>
  <MaterialCommunityIcons name="earth" color={tier.color} size={25}/>
  <View style={{flex:1,gap:6}}><Text style={{color:tier.color,fontWeight:"900"}}>World #{me.world}   ·   {me.title||tier.name}   ·   {me.career} RP</Text>
+ {stats&&<Text style={{fontSize:12,color:"#cae6eb"}}>{stats.gamesPlayed} games   ·   {stats.wins} wins   ·   Best streak {stats.bestWinStreak}</Text>}
  <View style={{height:4,borderRadius:2,backgroundColor:"#355468"}}><View style={{backgroundColor:tier.color,height:4,width:next?((me.career-tier.min)/(next.min-tier.min)*100)+"%" as `${number}%`:"100%"}}/></View></View>
  <Text style={{fontSize:12,color:"#ffe1a2"}}>{board.weekly||board.monthly?"Claim prize →":next?(next.min-me.career)+" to "+next.name+" ›":"Royal Champion"}</Text>
  </Pressable>

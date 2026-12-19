@@ -13,7 +13,7 @@ export default function Wallet(){
  const guest=useNativeAuthStore(s=>s.guest);
  const [filter,set]=useState("All");
  const entries=[...(wallet?.transactions??[]),...(local?.history??[]).map(x=>({...x,kind:"Offline",room:"Offline"}))].sort((a,b)=>b.at-a.at);
- const rows=entries.filter(e=>filter==="All" || (filter==="Earnings" && (e.kind==="Payout" || e.kind==="Offline" && e.delta>0)) || (filter==="Losses" && (e.kind==="Loss" || e.kind==="Offline" && e.delta<0)) || filter===e.kind);
+ const rows=entries.filter(e=>filter==="All" || (filter==="Earnings" && (e.kind==="Payout" || e.kind==="Offline" && e.delta>0)) || (filter==="Losses" && (e.kind==="Loss" || e.kind==="Offline" && e.delta<0)) || (filter==="Purchase"&&e.kind.startsWith("Purchase")) || (filter==="Reward"&&e.delta>0&&!["Payout","Refund","Offline"].includes(e.kind)) || filter===e.kind);
  return <AppScreen title="Royal Wallet" eyebrow="COINS · NO CASH VALUE" back right={<Pressable onPress={()=>update(x=>x+1)} style={s.tap}><Text style={s.gold}>Refresh</Text></Pressable>}>
   <LinearGradient colors={["#19544F","#0D2333"]} style={s.card}>
    <Text style={s.gold}>AVAILABLE ONLINE</Text>

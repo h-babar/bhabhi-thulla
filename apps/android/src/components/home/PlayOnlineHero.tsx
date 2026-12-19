@@ -1,3 +1,4 @@
+import {LiveLobby} from "./LiveLobby";
 import {useTableAccess} from "@/store/useTableAccess";
 import {Phrase} from "@/store/language";
 import {useT} from "@/store/language";
@@ -28,7 +29,7 @@ export function PlayOnlineHero(props: PlayOnlineHeroProps) {
     <View style={[styles.copy, props.compact && styles.copyCompact, portrait && styles.copyPortrait]}>
       <View style={styles.eyebrowRow}><MaterialCommunityIcons name="cards-spade" size={13} color="#EDBF78" /><Text style={styles.eyebrow}>{active ? `YOUR TABLE · ${props.activeRoomCode}` : table.toUpperCase()}</Text></View>
       <Text style={[styles.title, props.compact && styles.titleCompact, short && styles.titleShort]}>{active ? "YOUR SEAT\nIS SAVED." : "BHABHI\nTHULLA"}</Text>
-      <Text style={[styles.description, props.compact && styles.descriptionCompact]}>{active ? "A bot is playing for you. Take your seat." : props.compact ? "Play online or practise against bots." : "Play real-time tables or sharpen your game offline. Your next great hand starts here."}</Text>
+      {active?<Text style={[styles.description, props.compact && styles.descriptionCompact]}>A bot is playing for you. Take your seat.</Text>:<LiveLobby offline={props.offline} compact={props.compact}/>}
       {!props.compact && <View style={styles.meta}><MaterialCommunityIcons name="account-multiple-outline" size={15} color="#A9C9BB" /><Text style={styles.metaText}>4 seats</Text><View style={styles.metaDot} /><Text style={styles.metaText}><Phrase label={"Live tables"}/></Text><View style={styles.metaDot} /><Text style={styles.metaText}>Classic Thulla</Text></View>}
     </View>
     <View style={[styles.actions, props.compact && styles.actionsCompact, portrait && styles.actionsPortrait]}>

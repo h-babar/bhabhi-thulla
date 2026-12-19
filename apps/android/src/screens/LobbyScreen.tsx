@@ -1,3 +1,5 @@
+import {useClubMotion} from "@/components/ui/ClubMotion";
+import {Animated} from "react-native";
 import {StakePicker} from "@/components/StakePicker";
 import {ArenaControl} from "@/components/game/ArenaControl";
 import {useCallback} from "react";
@@ -15,6 +17,13 @@ import { WEB_APP_URL } from "@/config/env";
 import { useNativeGameStore } from "@/store/gameStore";
 import { colors } from "@/theme/tokens";
 
+function ChampionArrival({children}:{children:React.ReactNode}){
+ const {entrance}=useClubMotion();
+ return <Animated.View style={{transform:[{scale:entrance.interpolate({inputRange:[0,.78,1],outputRange:[.65,1.12,1]})},{rotate:entrance.interpolate({inputRange:[0,1],outputRange:["-25deg","0deg"]})}],borderRadius:36,borderWidth:2,borderColor:"#ffe08c"}}>
+  {children}
+  <MaterialCommunityIcons name="crown" size={19} color="#ffd569" style={{position:"absolute",right:-5,top:-7,backgroundColor:"#34243a",borderRadius:10}}/>
+ </Animated.View>
+}
 export function LobbyScreen() {
   const setup = useMatchSetup();
   const router = useRouter();
@@ -77,9 +86,11 @@ export function LobbyScreen() {
         <View style={styles.heading}><View><Text style={styles.kicker}>THE GUEST LIST</Text><Text style={styles.title}>{state.players.length} of {state.settings.maxPlayers} seats filled</Text></View><View style={styles.live}><View style={styles.dot} /><Text style={styles.liveText}>{readyCount} ready</Text></View></View>
         <View style={styles.players}>{Array.from({ length: state.settings.maxPlayers }, (_, index) => {
           const player = state.players[index];
+          const title=player&&!player.isBot&&["World Champion","Royal Challenger","Elite Champion","Royal Champion","Grandmaster","World’s Elite"].includes(player.rankBadge??"")?player.rankBadge:undefined;
+          const avatar=player&&<PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={compact ? 34 : 44} online={player.connected && !player.isBot} />;
           return player ? <View key={player.id} style={[styles.player, compact && styles.playerCompact, player.isYou && styles.self]}>
-            <PlayerAvatar name={player.username} url={player.avatarUrl} avatarId={player.avatar} size={compact ? 34 : 44} online={player.connected && !player.isBot} />
-            <View style={styles.grow}><Text numberOfLines={1} style={styles.playerName}>{player.username}{player.isYou ? " · You" : ""}</Text><Text style={styles.playerMeta}>{player.isBot ? `${player.botDifficulty ?? "normal"} bot` : player.id === state.hostId ? "Host" : player.ready ? "Ready to play" : "Not ready yet"}</Text></View>
+            {title?<ChampionArrival>{avatar}</ChampionArrival>:avatar}
+            <View style={styles.grow}><Text numberOfLines={1} style={styles.playerName}>{player.username}{player.isYou ? " · You" : ""}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={styles.playerMeta}>{title?title+" · ":""}{player.isBot ? `${player.botDifficulty ?? "normal"} bot` : player.id === state.hostId ? "Host" : player.ready ? "Ready to play" : "Not ready yet"}</Text></View>
             <MaterialCommunityIcons name={player.ready || player.isBot ? "check-circle" : "clock-outline"} size={18} color={player.ready || player.isBot ? colors.emerald : "#B3D6DB"} />
           </View> : <Pressable key={index} accessibilityRole="button" accessibilityLabel={isHost ? "Add smart bot" : "Open seat"} disabled={!isHost || busy} onPress={() => void addBot("hard")} style={[styles.player, styles.openSeat, compact && styles.playerCompact]}>
             <View style={styles.openAvatar}><MaterialCommunityIcons name={isHost ? "plus" : "account-outline"} size={23} color="#B3D6DB" /></View><View style={styles.grow}><Text style={styles.openName}><Phrase label={"Open seat"}/></Text><Text style={styles.playerMeta}>{isHost ? "Invite a friend or add a bot" : "Waiting for another player"}</Text></View>{isHost && <MaterialCommunityIcons name="robot-outline" size={18} color={colors.gold} />}

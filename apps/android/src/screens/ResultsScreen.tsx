@@ -1,3 +1,5 @@
+import {RematchCountdown} from "@/components/game/RematchCountdown";
+import {VictoryPodium} from "@/components/game/VictoryPodium";
 import {RoyalReward,type Award} from "@/components/ui/RoyalReward";
 import {PayoutBurst} from "@/components/PayoutBurst";
 import {useWalletData} from "@/components/StakePicker";
@@ -11,7 +13,7 @@ import { matchHighlights } from "@/store/highlights";
 import { ClubArtwork } from "@/components/ui/ClubArtwork";
 import { EventMedal } from "@/components/events/EventUi";
 import { useMatchSetup } from "@/components/game/MatchSetup";
-import { useOfflineWallet } from "@/store/offlineWallet";
+import { useOfflineWallet,isPractice,markPractice } from "@/store/offlineWallet";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -84,13 +86,14 @@ export function ResultsScreen() {
   const share = async () => {
     try {
       setSharing(true);
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
       const uri = await captureRef(cardRef, { format: "png", quality: 1, result: "tmpfile" });
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "Share match result" });
       else Alert.alert("Share result", `${self ? won ? "Escaped" : "Became Bhabhi" : "Match complete"} in room ${state.roomCode}.`);
     } catch { Alert.alert("Share unavailable", "The result image could not be created."); }
     finally { setSharing(false); }
   };
-  const replay = async () => { if (await rematch()) setRematchAccepted(true); };
+  const replay = async () => { const practice=isPractice(state.matchId); if (await rematch()){if(practice)markPractice(useNativeGameStore.getState().roomState?.matchId);setRematchAccepted(true)} };
   return <AppScreen title={eventOutcome ? won ? "Stage cleared" : "A fresh start" : first ? "First out!" : "Match results"} eyebrow={eventOutcome ? eventProgress.run?.event.name.toUpperCase() : "MATCH COMPLETE"}>
     <View style={[styles.layout, landscape && styles.layoutWide]}>
       <View style={[styles.summary, landscape && styles.summaryWide, compact && styles.summaryCompact]}>
@@ -119,23 +122,21 @@ export function ResultsScreen() {
         </LinearGradient>}
         {viewPrize&&<RoyalReward award={{label:prize?"Offline match":"Royal Stakes",amount:prize?.total??profit,balance:prize?wallet?.coins:undefined,source:"match"}} close={()=>openPrize(false)}/>}
         {(prize?.total??profit)>0&&<Pressable onPress={()=>openPrize(true)}><Text style={{color:colors.goldBright,fontWeight:"800",paddingVertical:8}}>View match reward →</Text></Pressable>}
+        {!!state.luckySeatId&&<Text style={styles.body}>Lucky Seat · {state.players.find(p=>p.id===state.luckySeatId)?.username} {prize?.lucky?"· +25 coins":state.escapeOrder.slice(0,Math.floor(state.players.length/2)).includes(state.luckySeatId)?"· Challenge won":"· Missed top half"}</Text>}
         {prize && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="circle-multiple" size={20} color={colors.goldBright}/><Text style={{color:colors.goldBright,fontWeight:"800",flex:1,fontSize:13}}>{prize.total>0?"+":""}{prize.total} coins{prize.daily || prize.weekly ? " · Base "+prize.base : ""}{prize.daily ? " · Daily +" + prize.daily : ""}{prize.weekly ? " · Weekly +" + prize.weekly : ""}</Text></View>}
         {!slip && !prize && !eventOutcome && <Text style={styles.body}>{self ? won ? "You cleared your hand." : "Ready for another hand?" : "The final standings are in."}</Text>}
         {eventOutcome ? <EventResultActions matchId={state.matchId} /> : <>
+        {state.rematch&&<RematchCountdown key={state.rematch.id} state={state}/>}
         {(state.rematch || rematchAccepted) && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="account-check-outline" size={17} color={colors.emerald} /><Text style={styles.rematchStatusText}>{acceptedCount} of {requiredCount} players accepted{state.roomMode === "online_quick_match" ? " · Open seats will search for players" : ""}</Text></View>}
         {self && <Pressable accessibilityRole="button" disabled={rematchAccepted || acceptedBySelf} onPress={() => state.roomCode==="OFFLINE" ? setup.ask(replay) : void replay()} style={({ pressed }) => [styles.rematch, (rematchAccepted || acceptedBySelf) && styles.disabled, pressed && styles.pressed]}><MaterialCommunityIcons name={rematchAccepted || acceptedBySelf ? "check" : "refresh"} size={19} color={colors.ink} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "Rematch accepted" : state.roomCode==="OFFLINE"?t("Play again"):"Free rematch"}</Text></Pressable>}
-        <View style={styles.actions}><Pressable accessibilityRole="button" disabled={sharing} onPress={() => void share()} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.gold} /><Text style={styles.secondaryText}>{sharing ? "Preparing…" : "Share result"}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { clearRoom(); router.replace("/(tabs)"); }} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="home-outline" size={17} color={colors.ivoryMuted} /><Text style={styles.secondaryText}><Phrase label={"Home"}/></Text></Pressable></View>
+        <View style={styles.actions}><Pressable accessibilityRole="button" disabled={sharing} onPress={() => void share()} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.gold} /><Text style={styles.secondaryText}>{sharing ? "Preparing…" : "Share certificate"}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { clearRoom(); router.replace("/(tabs)"); }} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="home-outline" size={17} color={colors.ivoryMuted} /><Text style={styles.secondaryText}><Phrase label={"Home"}/></Text></Pressable></View>
         </>}
       </View>
       <View ref={cardRef} collapsable={false} style={[styles.capture, landscape && {flex:1}, compact && styles.captureCompact]}>
         <ClubArtwork scene="stars"/>
         <LinearGradient pointerEvents="none" colors={["#07172D22","#021525CC"]} style={StyleSheet.absoluteFill}/>
-        <View style={[styles.captureHead,compact && {paddingBottom:10}]}><MaterialCommunityIcons name="cards-spade" size={25} color={colors.gold} /><View style={styles.grow}><Text style={styles.brand}>BHABHI THULLA</Text><Text style={styles.caption}><Phrase label={"FINAL STANDINGS"}/></Text></View><Text style={styles.resultId}>#{state.matchId.slice(-6).toUpperCase()}</Text></View>
-        {placements[0] && <LinearGradient colors={["#673d12","#ae7628","#563310"]} start={{x:0,y:0}} end={{x:1,y:1}} style={{flexDirection:"row",alignItems:"center",gap:12,padding:compact?8:15,borderRadius:14,borderWidth:1,borderColor:"#ffe1a0"}}>
-          <MaterialCommunityIcons name="trophy" color="#ffe4a1" size={compact?32:48}/>
-          <View style={{flex:1}}><Text style={{color:"#ffe4a1",letterSpacing:2,fontWeight:"900",fontSize:10}}><Phrase label={"TABLE CHAMPION"}/></Text><Text numberOfLines={1} adjustsFontSizeToFit style={{color:"#fff9e6",fontWeight:"900",fontSize:compact?20:28}}>{placements[0].username}</Text></View>
-          <MaterialCommunityIcons name="cards-spade" size={32} color="#ffdd96"/>
-        </LinearGradient>}
+        <View style={[styles.captureHead,compact && {paddingBottom:10}]}><MaterialCommunityIcons name="cards-spade" size={25} color={colors.gold} /><View style={styles.grow}><Text style={styles.brand}>BHABHI THULLA</Text><Text style={styles.caption}>MATCH CERTIFICATE</Text></View><Text style={styles.resultId}>#{state.matchId.slice(-6).toUpperCase()}</Text></View>
+        <VictoryPodium key={state.matchId} players={placements.flatMap(p=>p&&p.id!==state.bhabhiId?[p]:[]).slice(0,3)} compact={compact} sharing={sharing}/>
         <Text style={{color:"#FFDF9D",fontWeight:"800",marginVertical:6,textAlign:"center"}}>♛  {recap.tricks} tricks   ·   {recap.thullas} Thullas   ·   {state.players.length} players</Text>
         {!!recap.highlights[0] && <Text numberOfLines={1} style={{color:"#D4F6EF",textAlign:"center"}}>{recap.highlights[0].title} · {recap.highlights[0].detail}</Text>}
         <View style={[styles.placements,crowded && {gap:4}]}>{placements.map((player, index) => player && <View key={player.id} style={[styles.place, compact && styles.placeCompact, crowded && {minHeight:36}, index===0 && styles.champion, player.id === state.bhabhiId && styles.bhabhi, player.isYou && index!==0 && styles.self]}>
@@ -150,7 +151,7 @@ export function ResultsScreen() {
           <Text style={{color:rankTier(finish.career).color,fontWeight:"800"}}>{rankTier(finish.career-finish.delta).name!==rankTier(finish.career).name?(finish.delta>0?"↑ Promoted · ":"↓ Relegated · "):""}{rankTier(finish.career).name} · {finish.career} RP</Text>
           <Text style={{color:colors.ivory}}>{finish.delta>0?"+":""}{finish.delta} RP</Text>
         </Pressable>}
-        <InstantReplay big={recap.replay} final={recap.final}/>
+        <InstantReplay fastest={recap.fastest} recovery={recap.recovery} resolution={recap.resolution} big={recap.replay} final={recap.final}/>
         {recap.tricks>0 && <View style={styles.highlights}>
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:4}}>
             <Text style={styles.kicker}>{recap.partial?"HIGHLIGHTS WHILE SEATED":"MATCH HIGHLIGHTS"}</Text>

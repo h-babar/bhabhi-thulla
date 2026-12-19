@@ -38,3 +38,13 @@ export function seatFlight(elapsed: number, seat: number, seats: number, passes:
   const t = Math.min(1, (offset % period) / flight);
   return 1 - (1 - t) ** 2;
 }
+
+// Reuse a fixed set of native views. The last card lands at the shared deadline.
+export function dealFrame(elapsed:number,lane:number,lanes:number,total:number){
+  "worklet";
+  const duration=lanes===6?194:260;
+  const interval=(DEAL_RUN_MS-duration)/(total-1);
+  const index=lane+lanes*Math.max(0,Math.floor((elapsed/interval-lane)/lanes));
+  const t=Math.min(1,Math.max(0,(elapsed-index*interval)/duration));
+  return {index,progress:index>=total?1:t*(1.36-.36*t)};
+}

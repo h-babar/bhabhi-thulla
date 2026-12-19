@@ -272,6 +272,8 @@ function LandscapeGameTableComponent({
             key={state.dealEndsAt}
             endsAt={state.dealEndsAt}
             assignments={assignments}
+            lucky={state.players.find(p=>p.id===state.luckySeatId)?.username}
+            order={state.players.map(p=>p.id)}
             tableWidth={feltWidth}
             tableHeight={feltHeight}
             compact={compact}
@@ -313,7 +315,7 @@ function LandscapeGameTableComponent({
           />
         ))}
 
-        <PlayerHand
+        {localPlayer?.isYou?<PlayerHand
           hand={hand}
           state={state}
           width={feltWidth}
@@ -325,7 +327,7 @@ function LandscapeGameTableComponent({
           yourTurnReady={yourTurnReady}
           onSelect={onSelectCard}
           onDoublePlay={onDoublePlayCard}
-        />
+        />:<View pointerEvents="none" style={{position:"absolute",bottom:12,alignSelf:"center",backgroundColor:"#071929df",borderRadius:10,padding:7}}><Text style={{color:"#ffe393",fontSize:12,fontWeight:"900"}}>WATCHING · HANDS HIDDEN</Text></View>}
       </View>
     </View>
   );

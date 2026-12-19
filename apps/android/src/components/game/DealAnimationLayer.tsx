@@ -7,11 +7,12 @@ import Animated, {
   interpolate,
   useAnimatedStyle,
   useSharedValue,
+  useReducedMotion,
   withDelay,
   withTiming
 } from "react-native-reanimated";
 
-import { dealTiming, DEAL_RUN_MS, seatFlight } from "@/game/tableMotion";
+import { dealTiming, DEAL_RUN_MS, dealFrame } from "@/game/tableMotion";
 import { CardBack } from "@/components/game/CardBack";
 import type { PlayerSeatAssignment } from "@/components/game/CenterTrick";
 import { colors } from "@/theme/tokens";
@@ -19,6 +20,7 @@ import type { TableEffectsQuality } from "@/theme/gameAppearance";
 
 interface DealAnimationLayerProps {
   endsAt: number;
+  order:string[]; lucky?:string;
   assignments: PlayerSeatAssignment[];
   tableWidth: number;
   tableHeight: number;
@@ -30,41 +32,51 @@ interface DealAnimationLayerProps {
 interface DealFlightProps {
   originX: number;
   originY: number;
-  targetX: number;
-  targetY: number;
-  clock: SharedValue<number>;
-  seat: number;
-  seats: number;
-  passes: number;
-  width: number;
-  cardBackId: string;
-  direction: number;
+  targets:{x:number;y:number}[];
+  clock:SharedValue<number>;
+  lane:number;
+  lanes:number;
+  total:number;
+  width:number;
+  cardBackId:string;
 }
 
-function DealFlight({ originX, originY, targetX, targetY, clock, seat, seats, passes, width, cardBackId, direction }: DealFlightProps) {
-  const motion = useAnimatedStyle(() => {
-    const value = seatFlight(clock.value, seat, seats, passes);
-    const arc = Math.sin(value * Math.PI) * Math.min(42, 14 + Math.abs(targetX - originX) * 0.06);
+function DealFlight({originX,originY,targets,clock,lane,lanes,total,width,cardBackId}:DealFlightProps){
+  const flight=useAnimatedStyle(()=>{
+    const {index,progress:t}=dealFrame(clock.value,lane,lanes,total);
+    const target=targets[index%targets.length]!;
+    const x=target.x-originX,y=target.y-originY;
+    const lift=Math.sin(Math.PI*t);
+    const turn=x<0?-1:1;
     return {
-      opacity: interpolate(value, [0, 0.08, 0.82, 1], [0, 1, 1, 0]),
-      transform: [
-        { translateX: (targetX - originX) * value },
-        { translateY: (targetY - originY) * value - arc },
-        { rotateZ: `${direction * interpolate(value, [0, 1], [11, -2])}deg` },
-        { scale: interpolate(value, [0, 0.65, 1], [0.88, 1, 0.66]) }
+      opacity:interpolate(t,[0,.07,.86,1],[0,1,1,0]),
+      transform:[
+        {translateX:x*t-y*.065*lift},
+        {translateY:y*t+x*.035*lift},
+        {rotateZ:(turn*(lift*21+t*(index%5-2)*5))+"deg"}
       ]
-    };
+    }
   });
-
-  return (
-    <Animated.View style={[styles.flight, { left: originX - width / 2, top: originY - width * 0.7 }, motion]}>
-      <CardBack themeId={cardBackId} width={width} elevated={false} />
-    </Animated.View>
-  );
+  const tilt=useAnimatedStyle(()=>{
+    const {progress:t}=dealFrame(clock.value,lane,lanes,total);
+    const lift=Math.sin(Math.PI*t);
+    return {transform:[{perspective:430},{translateY:-lift*width*.64},
+      {rotateX:(lift*32)+"deg"},{rotateY:((lane%2?1:-1)*lift*24)+"deg"},
+      {scale:1+.14*lift-.21*t}]};
+  });
+  const shadow=useAnimatedStyle(()=>{
+    const {progress:t}=dealFrame(clock.value,lane,lanes,total);
+    const lift=Math.sin(Math.PI*t);
+    return {opacity:.32-lift*.18,transform:[{translateX:lift*6},{translateY:3+lift*4},{scale:1-.18*t}]};
+  });
+  return <Animated.View style={[styles.flight,{left:originX-width/2,top:originY-width*.7},flight]}>
+    <Animated.View style={[StyleSheet.absoluteFill,{borderRadius:4,backgroundColor:"#070810"},shadow]}/>
+    <Animated.View style={tilt}><CardBack themeId={cardBackId} width={width} elevated={false}/></Animated.View>
+  </Animated.View>;
 }
 
 function DealAnimationLayerComponent({
-  endsAt,
+  endsAt,order,lucky,
   assignments,
   tableWidth,
   tableHeight,
@@ -77,7 +89,15 @@ function DealAnimationLayerComponent({
   const originY = tableHeight * 0.47;
   const [preparing, setPreparing] = useState(() => dealTiming(endsAt, Date.now()).prepare > 0);
   const clock = useSharedValue(-1);
-  const passes = effectsQuality === "high" ? 3 : effectsQuality === "low" ? 2 : 0;
+  const passes=useReducedMotion()?0:effectsQuality==="high"?6:effectsQuality==="low"?2:0;
+  const targets=order.flatMap(id=>{
+    const a=assignments.find(seat=>seat.playerId===id);
+    return a?[{x:tableWidth*a.seat.x/100,y:a.isLocal?tableHeight*(compact?.9:.86):tableHeight*a.seat.y/100}]:[];
+  });
+  const stack=useAnimatedStyle(()=>{
+    const left=passes?1-Math.max(0,clock.value)/DEAL_RUN_MS:1;
+    return {opacity:Math.min(1,left*10),transform:[{perspective:420},{translateY:-5*left},{rotateX:"19deg"},{rotateZ:(left*-8)+"deg"}]};
+  });
   useEffect(() => {
     const { prepare, elapsed, duration } = dealTiming(endsAt, Date.now());
     const timer = setTimeout(() => setPreparing(false), prepare);
@@ -89,28 +109,22 @@ function DealAnimationLayerComponent({
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.layer]}>
       <View style={[styles.deckGlow, { left: originX - 38, top: originY - 31 }]} />
-      <View style={[styles.deck, { left: originX - cardWidth / 2, top: originY - cardWidth * 0.7 }]}>
+      <Animated.View style={[styles.deck,stack, { left: originX - cardWidth / 2, top: originY - cardWidth * 0.7 }]}>
+        <View style={{position:"absolute",left:0,top:6,height:cardWidth*1.4,width:cardWidth,borderRadius:4,backgroundColor:"#d1b991",borderColor:"#765132",borderBottomWidth:2,elevation:4}}/>
         <CardBack themeId={cardBackId} width={cardWidth} style={styles.deckRear} elevated={false} />
         <CardBack themeId={cardBackId} width={cardWidth} style={styles.deckMiddle} elevated={false} />
         <CardBack themeId={cardBackId} width={cardWidth} />
-      </View>
+      </Animated.View>
+      {!!lucky&&<View style={{position:"absolute",top:originY-cardWidth*.8-34,left:originX-112,width:224,padding:6,borderRadius:12,backgroundColor:"#362344ee",zIndex:60}}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{color:"#ffe18c",textAlign:"center",fontWeight:"900",fontSize:12}}>♣ Lucky Seat · {lucky} · Finish top half</Text>
+      </View>}
       <View style={[styles.status, { left: originX - 63, top: originY + cardWidth * 0.86 }]}>
         <View style={styles.statusDot} />
         <Text style={styles.statusText}>{preparing ? "GET READY" : "DEALING CARDS"}</Text>
       </View>
-      {passes > 0 && assignments.map((assignment, index) => (
-        <DealFlight
-          key={assignment.playerId}
-          originX={originX}
-          originY={originY}
-          targetX={tableWidth * assignment.seat.x / 100}
-          targetY={assignment.isLocal ? tableHeight * (compact ? 0.9 : 0.86) : tableHeight * assignment.seat.y / 100}
-          clock={clock} seat={index} seats={assignments.length} passes={passes}
-          width={cardWidth}
-          cardBackId={cardBackId}
-          direction={index % 2 === 0 ? 1 : -1}
-        />
-      ))}
+      {targets.length>0 && Array.from({length:passes},(_,lane)=><DealFlight key={lane} lane={lane} lanes={passes}
+        targets={targets} originX={originX} originY={originY} total={passes===6?52:targets.length*2}
+        clock={clock} width={cardWidth} cardBackId={cardBackId}/>)}
     </View>
   );
 }
@@ -119,7 +133,7 @@ export const DealAnimationLayer = memo(DealAnimationLayerComponent);
 
 const styles = StyleSheet.create({
   layer: { zIndex: 46 },
-  flight: { position: "absolute", zIndex: 48 },
+  flight: { position: "absolute", zIndex: 53 },
   deck: { position: "absolute", zIndex: 51 },
   deckRear: { position: "absolute", left: -5, top: -3, transform: [{ rotate: "-7deg" }] },
   deckMiddle: { position: "absolute", left: 4, top: -2, transform: [{ rotate: "6deg" }] },

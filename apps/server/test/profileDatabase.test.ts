@@ -1,3 +1,4 @@
+import {DatabaseSync} from "node:sqlite";
 import {RoomManager} from "../src/roomManager.js";
 import {drawTreasure,wheelAwards,wheelOdds,stakeReturn,rankTier,rankedChange} from "@getaway-cards/shared";
 import assert from "node:assert/strict";
@@ -685,3 +686,71 @@ test("daily chests settle once and extra spins require a ticket that expires at 
  assert.throws(()=>db.club(user.id,action,now));
  assert.throws(()=>db.club(user.id,bonus,now+86400000));
 }));
+
+test("journey validates claims, carries weekly vault, scores rivals and issues unique trophies",()=>withDatabase(db=>{
+ const monday=Date.UTC(2026,11,7),day=86400000;
+ const players=["Lara","Tariq","Ayo","Lin"].map(name=>{
+  const u=db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name});
+  return createPlayer({id:u.id,profileId:u.id,username:u.username,avatar:u.avatarId,accountType:"registered"});
+ });
+ const me=players[0]!.id;
+ const read=(time:number)=>db.club(me,{op:"journey",task:"read"},time).journey!;
+ assert.equal(read(monday).level,1);
+ for(const task of ["pack","vault","level","gift","crest","mission","cup"] as const)assert.throws(()=>db.club(me,{op:"journey",task,size:8},monday));
+ assert.throws(()=>db.club(me,{op:"journey",task:"showcase",ids:["forged"]},monday));
+ const table=createGameState("LUCK01",players[0]!,undefined,monday);
+ table.players=players;table.status="game_over";table.roomMode="online_quick_match";
+ table.escapeOrder=players.slice(0,3).map(p=>p.id);
+ table.championId=me;table.luckySeatId=me;table.bhabhiId=players[3]!.id;
+ const start=db.getPlayerProfile(me)!.coins;
+ for(let i=0;i<9;i++){
+  table.matchId="cup"+i;table.updatedAt=monday+Math.max(i-2,0)*day+i*60000;
+  db.recordSnapshot(table);db.recordSnapshot(table);
+ }
+ const sunday=monday+6*day+3600000;
+ assert.equal(db.getPlayerProfile(me)!.coins,start+225);
+ const board=read(sunday);
+ assert.equal(board.rivals[0]?.wins,9);
+ assert.equal(board.weeks[5]?.wins,9);
+ assert.equal(board.vault,22);
+ assert.ok(board.milestone>0);
+ for(const task of ["level","pack","crest"] as const){
+  db.club(me,{op:"journey",task},sunday);
+  assert.throws(()=>db.club(me,{op:"journey",task},sunday));
+ }
+ const next=monday+7*day;
+ assert.equal(read(next).cups.filter(c=>c.claim).length,3);
+ for(const size of [8,16,32]){
+  db.club(me,{op:"journey",task:"cup",size},next);
+  assert.throws(()=>db.club(me,{op:"journey",task:"cup",size},next));
+ }
+ assert.equal(read(next).trophies.length,3);
+ const vault=read(next).ready;
+ assert.ok(vault>=22);
+ assert.equal(db.club(me,{op:"journey",task:"vault"},next).journey?.receipt?.amount,vault);
+ assert.throws(()=>db.club(me,{op:"journey",task:"vault"},next));
+ assert.equal(read(next).ready,0);
+ assert.equal(read(next+8*day).gift,80);
+ db.club(me,{op:"journey",task:"gift"},next+8*day);
+ assert.throws(()=>db.club(me,{op:"journey",task:"gift"},next+8*day));
+}));
+
+test("legacy history survives a restart and a rematch in the same room",()=>{
+ const directory=mkdtempSync(join(tmpdir(),"club-migration-")),file=join(directory,"history.sqlite");
+ const initial=new GameDatabase(file);
+ const p=initial.getOrCreateGoogleProfile({providerUserId:"test",email:"test@example.test",displayName:"Migration"});
+ initial.close();
+ const raw=new DatabaseSync(file);
+ const schema=String(raw.prepare("SELECT sql FROM sqlite_master WHERE name=?").get("match_history")!.sql);
+ raw.exec("DROP TABLE match_history");
+ raw.exec(schema.slice(0,schema.lastIndexOf(")"))+", UNIQUE(room_id, user_id))");
+ raw.prepare("INSERT INTO match_history VALUES(?,?,?,?,?,?,?,?,?,?)").run("old","ABC",p.id,"quick",4,"win",1,2,500,1000);
+ raw.close();
+ new GameDatabase(file).close();
+ const check=new DatabaseSync(file);
+ try{
+  check.prepare("INSERT INTO match_history VALUES(?,?,?,?,?,?,?,?,?,?)").run("second","ABC",p.id,"quick",4,"win",1,2,1000,2000);
+  assert.equal(check.prepare("SELECT count(*) n FROM match_history").get()?.n,2);
+  assert.equal(check.prepare("PRAGMA integrity_check").get()?.integrity_check,"ok");
+ }finally{check.close();rmSync(directory,{recursive:true,force:true})}
+});

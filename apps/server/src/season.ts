@@ -27,24 +27,27 @@ export function observeRanked(db:DatabaseSync,s:GameState){
 }
 
 // Monday–Thursday seed the bracket. Friday through Sunday decide one round per UTC day.
-function cup(db:DatabaseSync,week:number,day:number){
+export function cup(db:DatabaseSync,week:number,day:number,size=8){
+ const rounds=Math.log2(size),qualify=7-rounds;
  const rows=db.prepare(`SELECT user_id,username,CAST((played-?)/86400000 AS INTEGER) AS slot,SUM(delta) AS points
  FROM ranked_games JOIN daily_eligible USING(match_id,user_id) JOIN users ON users.id=user_id
  WHERE played>=? AND played<? GROUP BY user_id,slot`).all(week*DAY,week*DAY,(week+7)*DAY);
  const scores=new Map<string,number[]>(),names=new Map<string,string>();
  for(const r of rows){
-   const u=String(r.user_id),v=scores.get(u)??[0,-1,-1,-1];
-   const slot=Math.max(0,Number(r.slot)-3);
+   const u=String(r.user_id),v=scores.get(u)??[0,...Array<number>(rounds).fill(-1)];
+   const slot=Math.max(0,Number(r.slot)-qualify+1);
    v[slot]=slot===0?v[0]!+Number(r.points):Math.max(0,Number(r.points));
    if(slot===0)names.set(u,String(r.username));
    scores.set(u,v);
  }
- let ids=[...names.keys()].sort((a,b)=>scores.get(b)![0]!-scores.get(a)![0]! || a.localeCompare(b)).slice(0,8);
+ let ids=[...names.keys()].sort((a,b)=>scores.get(b)![0]!-scores.get(a)![0]! || a.localeCompare(b)).slice(0,size);
  const lines:string[]=[];
- if(day<week+4)return {lines:ids.map((id,i)=>(i+1)+". "+names.get(id)+" · "+scores.get(id)![0]),winner:undefined};
+ if(day<week+qualify)return {lines:ids.map((id,i)=>(i+1)+". "+names.get(id)+" · "+scores.get(id)![0]),winner:undefined};
  const seeds=ids.slice();
- let bracket=[0,7,3,4,1,6,2,5].map(i=>ids[i]);
- for(let round=1;round<=3;round++){
+ let order=[0,1];
+ while(order.length<size){const max=order.length*2-1;order=order.flatMap(i=>[i,max-i])}
+ let bracket=order.map(i=>ids[i]);
+ for(let round=1;round<=rounds;round++){
    const next:(string|undefined)[]=[];
    for(let j=0;j<bracket.length;j+=2){
      const a=bracket[j],b=bracket[j+1];
@@ -52,10 +55,10 @@ function cup(db:DatabaseSync,week:number,day:number){
      const score=(u?:string)=>u?scores.get(u)![round]!:-2;
      const winner=score(a)>score(b) || (score(a)===score(b) && seeds.indexOf(a!)<seeds.indexOf(b!))?a:b;
      const label=(u?:string)=>u?names.get(u)+" "+Math.max(0,score(u)):"Bye";
-     lines.push(["","QF","SF","Final"][round]+"   "+label(a)+"  /  "+label(b));
-     next.push(winner);
+     lines.push(["Final","SF","QF","R16","R32"][rounds-round]+"   "+label(a)+"  /  "+label(b));
+     next.push(day>=week+qualify+round&&Math.max(score(a),score(b))<0?undefined:winner);
    }
-   if(day<week+4+round)return {lines,winner:undefined};
+   if(day<week+qualify+round)return {lines,winner:undefined};
    bracket=next;
  }
  return {lines,winner:seeds.length>=2?bracket[0]:undefined};

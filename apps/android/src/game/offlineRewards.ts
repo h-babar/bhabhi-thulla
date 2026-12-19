@@ -5,7 +5,7 @@ export interface OfflineWallet {
   dailyWins: number;
   weeklyWins: number;
   history?:{at:number;matchId:string;delta:number;balance:number}[];
-  receipt: { matchId: string; place: number; base: number; daily: number; weekly: number; total: number };
+  receipt: { lucky?:number;matchId: string; place: number; base: number; daily: number; weekly: number; total: number };
 }
 export const dailyTargets = [[2, 10], [4, 25], [6, 50]] as const;
 export const weeklyTargets = [[5, 40], [12, 90], [20, 180]] as const;
@@ -18,6 +18,7 @@ export function winProgress(wallet: OfflineWallet | undefined, now: number) {
 }
 
 interface Finish {
+  luckySeatId?:string;
   settings?:{funMode?:string;turnSeconds?:number};
   matchId: string; status: string; roomCode: string; bhabhiId?: string;
   escapeOrder: string[]; players: { id: string; isYou?: boolean }[];
@@ -38,8 +39,9 @@ export function settleOffline(wallet: OfflineWallet | undefined, table: Finish, 
     daily = dailyTargets.find(([n]) => n === progress.dailyWins)?.[1] ?? 0;
     weekly = weeklyTargets.find(([n]) => n === progress.weeklyWins)?.[1] ?? 0;
   }
-  const total = base + daily + weekly;
+  const lucky=table.luckySeatId===id&&!lost&&place<=Math.floor(table.players.length/2)?25:0;
+  const total = base + daily + weekly + lucky;
   const coins=(wallet?.coins??0)+total;
   return { ...progress, coins,history:[{at:now,matchId:table.matchId,delta:total,balance:coins},...(wallet?.history??[])].slice(0,200),
-    receipt: { matchId: table.matchId, place, base, daily, weekly, total } };
+    receipt: { matchId: table.matchId, place, base, daily, weekly, total,...(lucky?{lucky}:{}) } };
 }

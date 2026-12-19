@@ -27,13 +27,16 @@ export const HomeTableArt = memo(function HomeTableArt({compact,portrait,welcome
     <LinearGradient colors={["#061920","#071F28ED","#071E2866","#00162122"]} locations={[0,0.32,0.62,1]}
       start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
     <LinearGradient colors={hour<6||hour>=18?["#28105066","#00151C00","#020D23AA"]:["#FFCC6A33","#00151C00","#02161E77"]} style={StyleSheet.absoluteFill}/>
+    {!welcome&&<Animated.View style={{position:"absolute",top:"-25%",height:"150%",width:"30%",opacity:.16,transform:[{translateX:drift.interpolate({inputRange:[0,1],outputRange:[width*.05,width*.65]})},{rotate:"24deg"}]}}>
+      <LinearGradient colors={["#ffdb9200","#ffedaf","#ffdb9200"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
+    </Animated.View>}
     {(!welcome || welcomeFan) && <Animated.View style={{position:"absolute",left:welcome?(width-Math.min(width-24,1160))/2+(Math.min(width-24,1160)-26)*0.25:portrait?"50%":"76%",top:welcome?"48%":portrait?"62%":"49%",
       transform:[{translateY:drift.interpolate({inputRange:[0,1],outputRange:[3,-4]})}]}}>
       {hand.map(({side,...card})=><Animated.View key={card.id} style={{
         position:"absolute",left:-size/2,top:-size*.74,width:size,height:size*1.4,
         borderRadius:size*.07,backgroundColor:"#F8E8C2",shadowColor:"#001018",shadowRadius:14,shadowOpacity:.55,
         shadowOffset:{width:0,height:9},elevation:5,
-        transform:[{translateX:entrance.interpolate({inputRange:[0,1],outputRange:[0,side*size*.66]})},
+        transform:[{perspective:540},{translateY:drift.interpolate({inputRange:[0,.5,1],outputRange:side?[side*4,0,side*-4]:[0,-6,0]})},{rotateY:drift.interpolate({inputRange:[0,1],outputRange:side<0?["-6deg","5deg"]:["5deg","-6deg"]})},{translateX:entrance.interpolate({inputRange:[0,1],outputRange:[0,side*size*.66]})},
           {translateY:entrance.interpolate({inputRange:[0,1],outputRange:[22,side ? size*.14 : -size*.04]})},
           {rotate:entrance.interpolate({inputRange:[0,1],outputRange:["0deg",String(side*23-4)+"deg"]})}]}}>
         <PlayingCard card={card} width={size} styleId={deck} disabled flat />

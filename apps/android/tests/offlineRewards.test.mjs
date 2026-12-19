@@ -42,3 +42,12 @@ test("fixed placement and capped losses apply even in turbo",()=>{
  assert.equal(settleOffline(wallet,loss,"f",monday).receipt.total,-50);
  assert.equal(settleOffline({...wallet,coins:20},loss,"f",monday).coins,0);
 });
+
+test("Lucky Seat pays once to a top-half finisher",()=>{
+ const game={...finish("bonus","b",4),luckySeatId:"b"};
+ const one=settleOffline(undefined,game,"b",monday);
+ assert.equal(one.receipt.lucky,25);
+ assert.equal(one.coins,75);
+ assert.equal(settleOffline(one,game,"b",monday),one);
+ assert.equal(settleOffline(undefined,{...finish("miss","c",4),luckySeatId:"c"},"c",monday).coins,25);
+});

@@ -228,6 +228,7 @@ export interface GameState {
   escapeOrder: string[];
   activePlayerId?: string;
   direction: 1 | -1;
+  luckySeatId?:string;
   dealerIndex: number;
   pendingDraw: number;
   declaredSuit?: Suit;

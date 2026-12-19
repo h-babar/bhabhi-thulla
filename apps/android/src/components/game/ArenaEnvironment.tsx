@@ -76,6 +76,21 @@ function ArenaEnvironmentComponent({ id = DEFAULT_ATMOSPHERE, quality = "high", 
     </View>)}
 
     {[false, true].map(right => <View key={String(right)} testID={`arena-edge-${right ? "right" : "left"}`} style={[styles.edgeClip, right ? { right: 0 } : { left: 0 }]}>
+      {profile.animated&&!preview&&quality==="high"&&<>
+        {preset.kind==="clouds"&&[0,1].map(i=><Animated.View key={i} style={{position:"absolute",top:height*(.06+i*.13),left:-width*.05,width:width*.24,height:height*.06,opacity:.23,transform:[{translateX:drift((i?-1:1)*width*.085)}]}}>
+          {[0,1,2,3].map(j=><View key={j} style={{position:"absolute",bottom:0,left:j*width*.045,width:width*.1,height:height*[.027,.055,.04,.019][j]!,borderRadius:70,backgroundColor:"#fff4e4"}}/>)}
+        </Animated.View>)}
+        {preset.kind==="embers"&&<View style={{position:"absolute",top:0,left:right?"72%":"24%",alignItems:"center"}}>
+          <View style={{width:1,height:height*.16,backgroundColor:"#794615"}}/>
+          <View style={{width:23,height:32,borderRadius:9,backgroundColor:"#bf5115aa",borderWidth:2,borderColor:"#ffcf78",alignItems:"center",justifyContent:"flex-end",paddingBottom:3}}>
+           <Animated.View style={{width:11,height:19,borderTopLeftRadius:10,borderBottomRightRadius:12,backgroundColor:"#ffed98",transform:[{rotate:"-21deg"},{scaleY:cycle.interpolate({inputRange:Array.from({length:63},(_,i)=>i/62),outputRange:Array.from({length:63},(_,i)=>i===62?1:.77+.23*Math.cos(i*2.7))})}]}}/>
+          </View>
+        </View>}
+        {(preset.kind==="waves"||preset.kind==="rain")&&Array.from({length:6},(_,i)=>{
+          const ripple=phase(i+2);
+          return <Animated.View key={i} style={{position:"absolute",top:height*(.72+i*.043),left:width*(.01+i%3*.033),width:width*.067,height:preset.kind==="rain"?6:2,borderRadius:30,borderWidth:1,borderColor:"#d0fcff",opacity:ripple.interpolate({inputRange:[0,.32,1],outputRange:[0,.52,0]}),transform:[{translateX:drift(i%2?9:-9)},{scaleX:ripple.interpolate({inputRange:[0,1],outputRange:[.12,1.75]})}]}}/>
+        })}
+      </>}
       {profile.animated && !preview && preset.kind==="leaves" &&
         <Animated.View testID="bamboo-sprig" style={{position:"absolute",top:height*.08,left:right?"98%":"2%",opacity:.68,
           transform:[{rotate:cycle.interpolate({inputRange:[0,.32,.62,1],outputRange:right?["17deg","10deg","22deg","17deg"]:["-17deg","-10deg","-22deg","-17deg"]})}]}}>
@@ -122,6 +137,7 @@ function ArenaEnvironmentComponent({ id = DEFAULT_ATMOSPHERE, quality = "high", 
             {translateX:progress && petal ? progress.interpolate({inputRange:[0,.23,.5,.72,1],outputRange:[0,17,-9,12,0]}) : drift((index%2?6:-6)*scale)},
             {translateY:progress && !star ? progress.interpolate({inputRange:[0,1],outputRange:vertical}) : 0},
             {rotate:petal && progress ? progress.interpolate({inputRange:[0,.45,1],outputRange:["-30deg","92deg","226deg"]}) : lantern?"-5deg":rain?"12deg":wave?"0deg":"25deg"},
+            {scaleY:progress && petal?progress.interpolate({inputRange:[0,.28,.48,.69,1],outputRange:[1,.24,1,.32,1]}):1},
             {scaleX:progress && wave ? progress.interpolate({inputRange:[0,.5,1],outputRange:[.4,3,.4]}) : 1}
           ]
         }]}>

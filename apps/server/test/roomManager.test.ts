@@ -779,3 +779,23 @@ test("a protected seat receives the final result but cannot follow the table int
   for (const bot of replay.players.filter(p=>p.isBot)) manager.quitRoom(code,bot.id,false);
   await wait(15);
 });
+
+test("public spectators see counts and no private cards or sessions",()=>{
+ const db=new FakeDatabase(),manager=new RoomManager(db,()=>undefined);
+ const host=manager.createRoom({username:"Host",avatar:"Aero",visibility:"public",settings:{allowSpectators:true,maxPlayers:2}});
+ const roomCode=host.roomCode!;
+ manager.attachSocket("host",roomCode,host.playerId!);
+ manager.addBot({roomCode,difficulty:"normal"},host.playerId!);
+ assert.ok(manager.startGame(roomCode,host.playerId!).ok);
+ const watcher=manager.joinRoom({username:"Guest",avatar:"Aero",roomCode,asSpectator:true});
+ assert.ok(watcher.ok);
+ assert.ok(watcher.state!.spectators.some(s=>s.isYou));
+ for(const p of watcher.state!.players){
+  assert.ok(p.handCount>0);
+  assert.equal(p.hand,undefined);
+  assert.ok(!("sessionId" in p));
+ }
+ assert.ok(!("deck" in watcher.state!));
+ manager.quitRoom(roomCode,watcher.playerId!);
+ manager.quitRoom(roomCode,host.playerId!);
+});

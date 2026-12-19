@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { getSeatPlan } from "../src/game/seatLayout.ts";
 import { getCompactTableLayout, getCompactTrickPoint } from "../src/game/tableLayout.ts";
-import { dealTiming, seatFlight, DEAL_RUN_MS, getTablePhase, TABLE_CLEAR_HOLD_MS, TABLE_CLEAR_STAGGER_MS, TABLE_CLEAR_SWEEP_MS } from "../src/game/tableMotion.ts";
+import { dealFrame, dealTiming, seatFlight, DEAL_RUN_MS, getTablePhase, TABLE_CLEAR_HOLD_MS, TABLE_CLEAR_STAGGER_MS, TABLE_CLEAR_SWEEP_MS } from "../src/game/tableMotion.ts";
 import { TRICK_REVEAL_MS } from "../../../packages/shared/src/constants.ts";
 
 const phones = [
@@ -114,4 +114,22 @@ test("the loading window and flights fit inside the shared deal even on late mou
       assert.equal(moving,false);
     }
   }
+});
+
+test("premium flights show every card in round-robin order on the common deal clock",()=>{
+ for(const seats of [4,5,6])for(const lanes of [2,6]){
+  const total=lanes===6?52:seats*2;
+  const seen=new Set();
+  for(let ms=0;ms<DEAL_RUN_MS;ms+=16){
+   for(let lane=0;lane<lanes;lane++){
+    const {index,progress}=dealFrame(ms,lane,lanes,total);
+    if(progress>0&&progress<1)seen.add(index);
+   }
+  }
+  assert.deepEqual([...seen],Array.from({length:total},(_,i)=>i));
+  for(let lane=0;lane<lanes;lane++){
+   assert.equal(dealFrame(-1,lane,lanes,total).progress,0);
+   assert.equal(dealFrame(DEAL_RUN_MS,lane,lanes,total).progress,1);
+  }
+ }
 });

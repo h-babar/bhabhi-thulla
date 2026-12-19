@@ -171,6 +171,8 @@ export function startRound(
     botAvoidSuit: undefined
   }));
 
+  const humans=next.players.filter(p=>!p.isBot);
+  next.luckySeatId=humans[Math.floor(rng()*humans.length)]?.id;
   let dealIndex = 0;
   while (deck.length > 0) {
     const player = next.players[dealIndex % next.players.length];
