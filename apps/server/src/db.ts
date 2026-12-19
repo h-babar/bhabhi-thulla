@@ -227,6 +227,7 @@ export class GameDatabase {
             if(!item) throw Error("Unknown item");
             const existing=inventory().find(i=>i.item===item.id);
             if(action.op==="buy"){
+              if(!item.price)throw Error("Only available in Lucky Chest");
               if(existing) throw Error("Already owned");
               if(!db.prepare("UPDATE users SET coins=coins-? WHERE id=? AND coins>=?").run(item.price,user,item.price).changes) throw Error("Not enough coins");
               db.prepare("INSERT INTO collection VALUES (?,?,?,0)").run(user,item.id,item.kind);

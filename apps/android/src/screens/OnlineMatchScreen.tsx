@@ -1,3 +1,4 @@
+import {TableSizePicker} from "@/components/TableSizePicker";
 import {StakePicker} from "@/components/StakePicker";
 import {Phrase} from "@/store/language";
 import { MatchSetup } from "@/components/game/MatchSetup";
@@ -22,15 +23,7 @@ export function OnlineMatchScreen() {
   const [stake,choose]=useState<number|undefined>(()=>ready?0:undefined);
   const [size,setSize]=useState(()=>ready?4:0);
   if(!ready)return <MatchSetup cancel={()=>router.back()} proceed={()=>setReady(true)}/>;
-  if(!size)return <AppScreen title="Choose your table" eyebrow="ONLINE MATCH" back onBack={()=>setReady(false)}>
-    <View style={[styles.main,{gap:14}]}>
-     <Text style={styles.description}>Play with another human to earn rank points. Empty seats fill with bots.</Text>
-     <View style={{flexDirection:"row",gap:10}}>{[4,5,6].map(n=><Pressable key={n} onPress={()=>setSize(n)} style={[styles.seat,{padding:10}]}>
-      <MaterialCommunityIcons name="cards-spade" size={24} color={colors.gold}/>
-      <Text style={{fontSize:17,color:colors.ivory,fontWeight:"800"}}>{n} players</Text>
-      <Text style={{color:colors.gold}}>First +{10*n-10} RP</Text>
-     </Pressable>)}</View>
-    </View></AppScreen>;
+  if(!size)return <TableSizePicker back={()=>setReady(false)} choose={setSize}/>;
   if(stake===undefined)return <StakePicker seats={size} cancel={()=>setSize(0)} confirm={choose}/>;
   return <Searching size={size} stake={stake}/>;
 }

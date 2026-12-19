@@ -1,5 +1,5 @@
 import {RoomManager} from "../src/roomManager.js";
-import {stakeReturn,rankTier,rankedChange} from "@getaway-cards/shared";
+import {drawTreasure,wheelAwards,wheelOdds,stakeReturn,rankTier,rankedChange} from "@getaway-cards/shared";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -662,3 +662,26 @@ test("promotion and streak bonuses settle only once",()=>{
   assert.equal(rankedChange(6,true,true,true,6,true),-45);
  });
 });
+
+test("every wheel ticket matches the published odds",()=>{
+ const draws=Array.from({length:1000},(_,i)=>drawTreasure(i));
+ wheelAwards.forEach((n,i)=>assert.equal(draws.filter(v=>v===n).length,wheelOdds[i]!*10));
+ assert.throws(()=>drawTreasure(1000));
+});
+test("daily chests settle once and extra spins require a ticket that expires at midnight",()=>withDatabase(db=>{
+ const user=db.getOrCreateGoogleProfile({providerUserId:"chests",email:"chest@example.com",displayName:"Chest"});
+ const now=Date.UTC(2026,5,2),day=now/86400000;
+ const action={op:"prize" as const,id:"chest-"+day};
+ const bonus={op:"prize" as const,id:"bonus-"+day};
+ assert.throws(()=>db.club(user.id,bonus,now));
+ assert.throws(()=>db.club(user.id,{op:"buy",id:"solar-frame"},now));
+ const before=db.club(user.id,undefined,now);
+ const after=db.club(user.id,action,now);
+ const receipt=after.seasonBoard!.receipt!;
+ assert.equal(after.coins-before.coins,receipt.amount);
+ assert.equal(after.seasonBoard!.prizes.some(p=>p.id===bonus.id),!!receipt.extraSpin);
+ if(receipt.extraSpin)db.club(user.id,bonus,now);
+ assert.throws(()=>db.club(user.id,bonus,now));
+ assert.throws(()=>db.club(user.id,action,now));
+ assert.throws(()=>db.club(user.id,bonus,now+86400000));
+}));

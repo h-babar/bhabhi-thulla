@@ -89,6 +89,7 @@ export function MatchScreen() {
   const playTaps = useAppearanceStore(state => state.playTaps);
   const cardFaceTheme = useAppearanceStore((state) => state.cardFaceThemeId);
   const savedBack = useAppearanceStore((state) => state.cardBackThemeId);
+  const inlay=useEquipped("table");
   const cardBackTheme=useEquipped("back")?.id??savedBack;
   const requestedQuality = useAppearanceStore((state) => state.effectsQuality);
   const effectsQuality=useTableQuality(requestedQuality,pathname==="/match" && roomState?.status==="playing");
@@ -283,6 +284,11 @@ export function MatchScreen() {
       {preferences && <MatchSoundEffects state={state} localPlayerId={localPlayer?.id} lastThulla={lastThulla} preferences={preferences} />}
 
       <View style={[styles.tablePosition, { left: tableLeft, top: tableTop, width: tableWidth, height: tableHeight }]}>
+        {inlay&&<View pointerEvents="none" style={{position:"absolute",left:"3%",right:"3%",top:"6%",bottom:"6%",borderRadius:tableHeight*.43,borderWidth:2,borderColor:"#83ffdfaa",backgroundColor:"#00695c33",padding:6}}>
+          <View style={{flex:1,borderRadius:tableHeight*.42,borderWidth:1,borderColor:"#ffdf9b99",alignItems:"center",justifyContent:"center"}}>
+           <MaterialCommunityIcons name="diamond-stone" color="#a6ffe440" size={tableHeight*.23}/>
+          </View>
+        </View>}
         <LandscapeGameTable
           state={state}
           hand={hand}

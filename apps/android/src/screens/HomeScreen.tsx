@@ -123,7 +123,7 @@ export function HomeScreen() {
     if (!home.dailyReward?.canClaim) return;
     const amount = await home.claimReward();
     coinsNotice.show(amount);
-    if (amount && hapticsEnabled) await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
   };
 
   const joinPrivate = async (input=roomCode) => {

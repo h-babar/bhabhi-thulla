@@ -1,3 +1,5 @@
+import {Chest,Wheel,RoyalReward,type Award} from "@/components/ui/RoyalReward";
+import {wheelOdds} from "@getaway-cards/shared";
 import {Phrase} from "@/store/language";
 import {useState,useEffect,useRef} from "react";
 import {View,Text,StyleSheet,TextInput,Pressable,Animated,Share,Alert} from "react-native";
@@ -14,17 +16,28 @@ export default function Season(){
  const {data,id,busy,error}=useClub(),board=data?.seasonBoard,t=useT(),router=useRouter();
  const params=useLocalSearchParams(),[tab,choose]=useState(String(params.tab??"Rewards"));
  const [input,set]=useState(""),[reason,select]=useState("Chat"),[message,say]=useState("");
+ const [reward,show]=useState<Award>(),[odds,explain]=useState(false);
+ const [now,clock]=useState(Date.now);
  const motion=useRef(new Animated.Value(0)).current,still=useReducedMotion();
- const receipt=board?.receipt;
  useEffect(()=>{
-   if(!receipt)return;
-   motion.setValue(still?1:0);
-   if(!still)Animated.timing(motion,{toValue:1,duration:receipt.label==="Daily spin"?1100:480,useNativeDriver:true}).start();
-   return ()=>motion.stopAnimation();
- },[receipt,motion,still]);
+  const timer=setInterval(()=>clock(Date.now()),1000);
+  return ()=>clearInterval(timer);
+ },[]);
+ useEffect(()=>{
+  if(still||reward||tab!=="Rewards")return;
+  const pulse=Animated.loop(Animated.sequence([1,0].map(toValue=>Animated.timing(motion,{toValue,duration:1000,useNativeDriver:true}))));
+  pulse.start();return ()=>pulse.stop();
+ },[still,reward,tab,motion]);
+ useEffect(()=>{if(data&&now>=(data.day+1)*86400000&&!busy&&now%10000<1000)void syncClub()},[data?.day,now]);
+ const until=new Date(Math.max(0,((data?.day??0)+1)*86400000-now)).toISOString().slice(11,19);
  async function submit(action:ClubAction){
    say("");
-   if(await syncClub(action)){
+   if(await syncClub(action,result=>{
+     const receipt=result.seasonBoard?.receipt;
+     if(receipt&&action.op==="prize")show({...receipt,balance:result.coins,item:royalCatalog.find(i=>i.id===receipt.item)?.name,
+      wheel:result.seasonBoard?.wheel??[5,10,15,20,25,50],
+      source:/^(spin|bonus)-/.test(action.id)?"spin":action.id.startsWith("chest-")?"chest":"goal"});
+   })){
      if(action.op!=="prize"){say(action.op==="refer"?"Invitation accepted":"Report recorded for review");set("");}
    }
  }
@@ -40,12 +53,29 @@ export default function Season(){
  {!id && <Text style={s.body}>{t("Sign in with Google")}</Text>}
  {id && !board && !busy && button("Refresh",()=>void syncClub())}
  {!!(message||error) && <Text accessibilityLiveRegion="polite" style={s.gold}>{error||message}</Text>}
- {receipt && <Animated.View style={[s.card,{flexDirection:"row",alignItems:"center",borderColor:"#ffdf88",gap:12}]}>
- <Animated.View style={{transform:[{rotate:motion.interpolate({inputRange:[0,1],outputRange:["0deg",receipt.label==="Daily spin"?"1080deg":"360deg"]})}]}}><Icon name={receipt.label==="Daily spin"?"circle-slice-8":"treasure-chest"} color="#ffde8b" size={42}/></Animated.View>
- <Text accessibilityLiveRegion="polite" style={s.gold}>{receipt.label}  +{receipt.amount} ◉ {royalCatalog.find(i=>i.id===receipt.item)?.name}</Text></Animated.View>}
+ {reward&&<RoyalReward award={reward} close={()=>show(undefined)}/>}
+ {board&&tab==="Rewards"&&<>
+ <View style={[s.row,{marginVertical:0}]}>{board.prizes.filter(p=>/^(chest|spin|bonus)-/.test(p.id)).map(p=>{
+  const chest=p.id.startsWith("chest-");
+  return <LinearGradient key={p.id} colors={chest?["#502343","#1c1837"]:["#124856","#101937"]} style={[s.card,{flexGrow:1,flexBasis:235,borderColor:chest?"#bd9359":"#61beb7"}]}>
+   <View style={{flexDirection:"row",alignItems:"center",gap:12}}>
+    {chest?<View style={{width:106,alignItems:"center"}}><View style={{transform:[{scale:.76}]}}><Chest glow={p.claimed?undefined:motion}/></View></View>:<Wheel size={106} values={board.wheel??[5,10,15,20,25,50]}/>}
+    <View style={{flex:1,gap:5}}>
+     <Text style={s.gold}>{t(p.name)}</Text>
+     <Text style={s.body}>{p.claimed?"Claimed":chest?"Coins + chance of a collectible or bonus spin":"One free turn"}</Text>
+     {p.claimed?<Text style={s.gold}>{until}</Text>:<Animated.View style={{opacity:motion.interpolate({inputRange:[0,1],outputRange:[.85,1]})}}>
+       {button(chest?"Open chest":"Spin",()=>void submit({op:"prize",id:p.id}),true,busy)}
+     </Animated.View>}
+    </View>
+   </View>
+  </LinearGradient>
+ })}</View>
+ <Pressable onPress={()=>explain(v=>!v)}><Text style={s.gold}>Prize odds {odds?"▴":"▾"}   ·   Resets in {until} UTC</Text></Pressable>
+ {odds&&<Text style={s.body}>{board.wheel?board.wheel.map((n,i)=>n+" coins "+wheelOdds[i]+"%").join("   ·   ")+"\nChest extras · 10% bonus spin, 1 in 12 chance of an unowned collectible. Bonus spins expire at midnight UTC.":"Each coin prize has a 1 in 6 chance."}</Text>}
+ </>}
  {board && (tab==="Rewards" || tab==="Royal Pass") && <>
- <Text style={s.body}>{tab==="Rewards"?"One free spin and chest per UTC day. Each awards 5–50 coins. Chests can also unlock a reaction pack.":"Monthly track · 10 XP per completed ranked match and 15 more for first place. Resets at midnight UTC on the first."}</Text>
- <View style={s.row}>{board.prizes.filter(p=>p.id.startsWith("pass-")===(tab==="Royal Pass")).map(p=><View key={p.id} style={[s.card,{flexGrow:1,flexBasis:185,maxWidth:320}]}>
+ <Text style={s.body}>{tab==="Rewards"?"Daily goals & collection milestones":"Monthly track · 10 XP per completed ranked match and 15 more for first place. Resets at midnight UTC on the first."}</Text>
+ <View style={s.row}>{board.prizes.filter(p=>!/^(chest|spin|bonus)-/.test(p.id)&&p.id.startsWith("pass-")===(tab==="Royal Pass")).map(p=><View key={p.id} style={[s.card,{flexGrow:1,flexBasis:185,maxWidth:320}]}>
  <Text style={s.gold}>{t(p.name)}</Text><Text style={s.body}>{p.amount?"◉ "+p.amount:"Surprise reward"} {royalCatalog.find(i=>i.id===p.item)?.name}</Text>
  {p.target>1 && <><View style={{height:5,backgroundColor:"#051323",borderRadius:5}}><View style={{height:5,width:`${100*p.progress/p.target}%`,backgroundColor:"#69dab0"}}/></View><Text style={s.body}>{p.progress} / {p.target}</Text></>}
  {button(p.claimed?"Claimed":p.id.startsWith("spin-")?"Spin":"Claim",()=>void submit({op:"prize",id:p.id}),p.progress>=p.target&&!p.claimed,busy||p.claimed||p.progress<p.target)}

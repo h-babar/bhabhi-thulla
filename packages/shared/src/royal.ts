@@ -21,15 +21,31 @@ export const royalCatalog = [
   {id:"nebula",kind:"back",name:"Galaxy Spiral",price:350,color:"#e1afff",base:"#6321a2"},
   {id:"reef",kind:"back",name:"Coral Kingdom",price:350,color:"#7bf5ff",base:"#006299"},
   {id:"imperial",kind:"back",name:"Imperial Gold",price:350,color:"#ffe694",base:"#996006"},
+  {id:"solar-frame",kind:"frame",name:"Sun King",price:0,color:"#ffe495",base:"#8c4a27"},
+  {id:"pearl-table",kind:"table",name:"Pearl Inlay",price:0,color:"#84ffe8",base:"#145252"},
+  {id:"nova-aura",kind:"aura",name:"Starfire",price:0,color:"#ffb5df",base:"#642051"},
   {id:"party",kind:"reactions",name:"Encore",price:120,color:"#ffbffa",base:"#512894",icons:["🎉","🪩","🕺","🎤","🎸","🎆"]}
 ] as const;
 export type SeasonAction={op:"prize";id:string}|{op:"refer";code:string}|{op:"report";target:string;reason:string};
+export const wheelAwards=[25,150,50,500,75,2000,100,750] as const;
+export const wheelOdds=[34,6,28,2,17,0.2,12,0.8] as const;
+export function drawTreasure(ticket:number){
+ if(!Number.isInteger(ticket)||ticket<0||ticket>=1000)throw Error("Invalid prize draw");
+ let threshold=0;
+ for(const [i,weight] of wheelOdds.entries()){
+  threshold+=Math.round(weight*10);
+  if(ticket<threshold)return wheelAwards[i]!;
+ }
+ throw Error("Incomplete prize pool");
+}
 export interface SeasonBoard{
+  wheel?:readonly number[];
+
   season:string;festival:string;xp:number;code:string;referred:boolean;
   career:{games:number;wins:number;given:number;received:number;best:number;streak:number;fastest:number;regular:string;escapes:number};
   titles:string[];cup:string[];trophies:number;
   prizes:{id:string;name:string;amount:number;progress:number;target:number;claimed:boolean;item?:string}[];
-  receipt?:{label:string;amount:number;item?:string};
+  receipt?:{label:string;amount:number;item?:string;extraSpin?:boolean};
 }
 export type ClubAction = SeasonAction | {op:"create"|"add";name?:string;group?:string;ids:string[]}
  | {op:"accept"|"leave";group:string}

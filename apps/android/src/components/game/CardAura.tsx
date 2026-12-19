@@ -1,3 +1,4 @@
+import {useEquipped} from "@/store/club";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo, useEffect, useRef, useState } from "react";
@@ -72,9 +73,10 @@ export const CardAura=memo(function CardAura({preview,radius,width,animate}:{pre
   const quality=useAppearanceStore(s=>s.effectsQuality);
   const reduced=useNativeAuthStore(s=>s.profile?.preferences?.reducedMotion);
   const systemReduced=useReducedMotion();
-  const effect=allowedEffect(preview??saved,member);
+  const special=useEquipped("aura");
+  const effect=allowedEffect(preview??(special?"Volt":saved),member);
   if(effect==="Off" || quality==="off") return null;
-  const palette=themes[effect];
+  const palette=special&&!preview?["#fff5a1","#ff52ad","#a743ff"] as const:themes[effect];
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
     <View style={[StyleSheet.absoluteFill,{margin:-5,borderRadius:radius+5,borderWidth:4,borderColor:palette[2]+"55"}]}/>
     <LinearGradient colors={palette} start={{x:0,y:0}} end={{x:1,y:1}} style={[StyleSheet.absoluteFill,{margin:-2,borderRadius:radius+2}]}/>

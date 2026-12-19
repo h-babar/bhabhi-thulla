@@ -1,6 +1,6 @@
 import type { PlayerProfile } from "./profile.js";
 
-export const DAILY_REWARD_AMOUNTS = Object.freeze([50, 75, 100, 125, 150, 200, 350] as const);
+export const DAILY_REWARD_AMOUNTS = Object.freeze([50, 75, 100, 150, 200, 300, 750] as const);
 
 export interface DailyRewardCalendarDay {
   day: number;

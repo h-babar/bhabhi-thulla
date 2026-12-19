@@ -1,3 +1,4 @@
+import {RoyalReward,type Award} from "@/components/ui/RoyalReward";
 import Animated,{ZoomIn,useReducedMotion} from "react-native-reanimated";
 import {useEffect,useState} from "react";
 import {View,Text,StyleSheet,Pressable,Modal,ScrollView,ActivityIndicator} from "react-native";
@@ -12,7 +13,7 @@ import {useT} from "@/store/language";
 
 type Piece=typeof royalCatalog[number];
 function Preview({i}:{i:Piece}){
- return <View style={s.preview}>{i.kind==="back"?<CardBack themeId={i.id} width={60}/>:i.kind==="light"?<View style={{borderWidth:3,borderColor:i.color,shadowColor:i.color,elevation:12,borderRadius:8,backgroundColor:"#fff7dc",padding:9}}><Text style={{fontSize:34,color:i.base}}>A♠</Text></View>:<Text style={{fontSize:23,textAlign:"center"}}>{i.icons.slice(0,3).join(" ")}{"\n"}{i.icons.slice(3).join(" ")}</Text>}</View>;
+ return <View style={s.preview}>{i.kind==="frame"||i.kind==="table"||i.kind==="aura"?<Icon name={i.kind==="frame"?"account-circle-outline":i.kind==="table"?"diamond-stone":"star-four-points"} size={50} color={i.color}/>:i.kind==="back"?<CardBack themeId={i.id} width={60}/>:i.kind==="light"?<View style={{borderWidth:3,borderColor:i.color,shadowColor:i.color,elevation:12,borderRadius:8,backgroundColor:"#fff7dc",padding:9}}><Text style={{fontSize:34,color:i.base}}>A♠</Text></View>:<Text style={{fontSize:23,textAlign:"center"}}>{i.icons.slice(0,3).join(" ")}{"\n"}{i.icons.slice(3).join(" ")}</Text>}</View>;
 }
 function Purchase({item,coins,owned,busy,error,close}:{item:Piece;coins:number;owned:boolean;busy:boolean;error?:string;close:()=>void}){
  const t=useT(),reduced=useReducedMotion();
@@ -68,16 +69,18 @@ export default function Royal(){
  const [filter,filterBy]=useState("all");
  const [notice,say]=useState("");
  const daily=tab==="Daily challenges";
- const act=async(action:ClubAction,message:string)=>{say("");if(await syncClub(action))say(message);};
- const items=royalCatalog.filter(i=>(filter==="all" || i.kind===filter) && (tab!=="Owned" || data?.owned.includes(i.id)));
+ const [award,showAward]=useState<Award>();
+ const act=async(action:ClubAction,message:string)=>{say("");if(await syncClub(action,result=>{if(action.op==="claim"){const goal=result.goals.find(g=>g.id===action.id);if(goal)showAward({label:goal.name,source:goal.id==="chest"?"chest":"goal",amount:goal.reward,balance:result.coins});}})&&action.op!=="claim")say(message);};
+ const items=royalCatalog.filter(i=>(filter==="all" || (filter==="rare"&&!i.price) || i.kind===filter) && (tab!=="Owned" || data?.owned.includes(i.id)));
  return <AppScreen title="Royal Collection" eyebrow="THE VAULT" back>
+ {award&&<RoyalReward award={award} close={()=>showAward(undefined)}/>}
  <LinearGradient colors={["#422966","#1a213e","#0d3540"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.hero}>
  <Icon name={daily?"treasure-chest":"crown"} color="#ffda82" size={44}/>
  <View style={{flex:1}}><Text style={s.title}>{t(tab)}</Text>{daily?<ResetClock/>:<Text style={s.note}>Cosmetics only   ·   {data?.owned.length??0} / {royalCatalog.length}</Text>}</View>
  <Text style={s.gold}>◉  {data?.coins??"—"}</Text>
  </LinearGradient>
  <View style={s.row}>{["Daily challenges","Shop","Owned"].map(k=><Pressable key={k} onPress={()=>{set(k);filterBy('all');say("");}} style={[s.button,k!==tab && s.dim]}><Text style={{fontWeight:"800",color:k===tab?"#261632":"white"}}>{t(k)}</Text></Pressable>)}</View>
- {!daily && <View style={s.row}>{[["all","All"],["back","Card back"],["light","Card light"],["reactions","Reactions"]].map(([key,title])=><Pressable key={key} onPress={()=>filterBy(key!)} style={{padding:9,borderRadius:13,borderWidth:1,borderColor:filter===key?"#ffda82":"#36546a"}}><Text style={{color:filter===key?"#ffda82":"#cfdeed"}}>{t(title!)}</Text></Pressable>)}</View>}
+ {!daily && <View style={s.row}>{[["all","All"],["back","Card back"],["light","Card light"],["reactions","Reactions"],["rare","Chest exclusives"]].map(([key,title])=><Pressable key={key} onPress={()=>filterBy(key!)} style={{padding:9,borderRadius:13,borderWidth:1,borderColor:filter===key?"#ffda82":"#36546a"}}><Text style={{color:filter===key?"#ffda82":"#cfdeed"}}>{t(title!)}</Text></Pressable>)}</View>}
  {selected && data && <Purchase item={selected} coins={data.coins} owned={data.owned.includes(selected.id)} busy={busy} error={error} close={()=>select(undefined)}/>}
  {!id && <Text style={s.note}>{t("Sign in with Google")} · Ranked challenges and purchases use your account coins.</Text>}
  {busy && !data && <ActivityIndicator color="#ffda82"/>}
@@ -92,10 +95,10 @@ export default function Royal(){
  {!items.length && <Text style={s.note}>Collect a design in the shop to equip it here.</Text>}
  {items.map(i=>{
  const owned=data?.owned.includes(i.id),on=data?.active.includes(i.id);
- const locked=!data || (!owned && data.coins<i.price);
- const label=owned?t(on?"Remove":"Equip"):t("Buy")+"  ◉ "+i.price;
+ const locked=(!owned&&!i.price)||!data || (!owned && data.coins<i.price);
+ const label=owned?t(on?"Remove":"Equip"):!i.price?"Lucky chest":t("Buy")+"  ◉ "+i.price;
  return <LinearGradient key={i.id} colors={[i.base,"#121e33","#0c1929"]} style={[s.tile,{borderColor:on?i.color:i.color+"45"}]}>
- <Text style={[s.note,{color:i.color}]}>{on?"✓  ":""}{t(i.kind==="back"?"Card back":i.kind==="light"?"Card light":"Reactions")}</Text>
+ <Text style={[s.note,{color:i.color}]}>{on?"✓  ":""}{t(i.kind==="back"?"Card back":i.kind==="light"?"Card light":i.kind==="frame"?"Profile frame":i.kind==="table"?"Table inlay":i.kind==="aura"?"Card effect":"Reactions")}</Text>
  <Preview i={i}/>
  <Text style={s.name}>{i.name}</Text>
  <Pressable disabled={busy || locked} style={[s.button,{backgroundColor:i.color,opacity:locked?.5:1}]} onPress={()=>owned?void act({op:"equip",id:i.id},i.name+" · "+t(on?"Remove":"Equip")):select(i)}><Text style={{color:"#10162a",fontWeight:"900"}}>{label}</Text></Pressable>

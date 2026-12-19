@@ -6,7 +6,7 @@ import {clubRequest} from "@/services/api";
 import {useNativeAuthStore} from "./authStore";
 
 const store=create<{user?:string;data?:Club;busy:boolean;error?:string}>(()=>({busy:false}));
-export async function syncClub(action?:ClubAction){
+export async function syncClub(action?:ClubAction,confirmed?:(data:Club)=>void){
   const {profile,authToken}=useNativeAuthStore.getState();
   if(!profile || !authToken) return false;
   const old=store.getState();
@@ -18,6 +18,7 @@ export async function syncClub(action?:ClubAction){
     if(current?.id!==profile.id || store.getState().user!==profile.id)return false;
     store.setState({data,busy:false});
     if(action && ["claim","buy","prize"].includes(action.op))useNativeAuthStore.setState({profile:{...current,coins:data.coins}});
+    confirmed?.(data);
     return true;
   }catch(e){
     if(store.getState().user===profile.id)store.setState({busy:false,error:e instanceof Error?e.message:"Try again"});

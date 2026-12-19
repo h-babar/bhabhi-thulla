@@ -1,3 +1,4 @@
+import {RoyalReward,type Award} from "@/components/ui/RoyalReward";
 import {PayoutBurst} from "@/components/PayoutBurst";
 import {useWalletData} from "@/components/StakePicker";
 import {Phrase} from "@/store/language";
@@ -54,6 +55,7 @@ export function ResultsScreen() {
     }
     return ()=>{active=false;};
   },[token,state?.matchId,state?.roomMode,state?.status]);
+  const [viewPrize,openPrize]=useState(false);
   const [sharing, setSharing] = useState(false);
   const [rematchAccepted, setRematchAccepted] = useState(false);
   const placements = useMemo(() => {
@@ -115,6 +117,8 @@ export function ResultsScreen() {
           <Text style={styles.body}>Stake {slip.amount}   ·   Returned {slip.returned}</Text>
           <Text style={styles.body}>Balance after settlement  {slip.balance}</Text>
         </LinearGradient>}
+        {viewPrize&&<RoyalReward award={{label:prize?"Offline match":"Royal Stakes",amount:prize?.total??profit,balance:prize?wallet?.coins:undefined,source:"match"}} close={()=>openPrize(false)}/>}
+        {(prize?.total??profit)>0&&<Pressable onPress={()=>openPrize(true)}><Text style={{color:colors.goldBright,fontWeight:"800",paddingVertical:8}}>View match reward →</Text></Pressable>}
         {prize && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="circle-multiple" size={20} color={colors.goldBright}/><Text style={{color:colors.goldBright,fontWeight:"800",flex:1,fontSize:13}}>{prize.total>0?"+":""}{prize.total} coins{prize.daily || prize.weekly ? " · Base "+prize.base : ""}{prize.daily ? " · Daily +" + prize.daily : ""}{prize.weekly ? " · Weekly +" + prize.weekly : ""}</Text></View>}
         {!slip && !prize && !eventOutcome && <Text style={styles.body}>{self ? won ? "You cleared your hand." : "Ready for another hand?" : "The final standings are in."}</Text>}
         {eventOutcome ? <EventResultActions matchId={state.matchId} /> : <>

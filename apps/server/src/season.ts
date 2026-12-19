@@ -1,6 +1,6 @@
 import type {DatabaseSync} from "node:sqlite";
 import {randomInt} from "node:crypto";
-import {royalCatalog,type ClubAction,type GameState,type SeasonBoard} from "@getaway-cards/shared";
+import {drawTreasure,wheelAwards,royalCatalog,type ClubAction,type GameState,type SeasonBoard} from "@getaway-cards/shared";
 
 const DAY=86400000;
 export const seasonSchema=`
@@ -92,7 +92,10 @@ export function seasonBoard(db:DatabaseSync,user:string,action:ClubAction|undefi
  const claimed=new Set(db.prepare("SELECT id FROM season_claim WHERE player=?").all(user).map(r=>String(r.id)));
  const prizes:SeasonBoard["prizes"]=[];
  const add=(id:string,name:string,amount:number,progress=1,target=1,item?:string)=>prizes.push({id,name,amount,progress:Math.min(progress,target),target,item,claimed:claimed.has(id)});
+ const bonus="bonus-"+day;
+ const unlocked=claimed.has("ticket-"+day);
  add("chest-"+day,"Lucky chest",0);add("spin-"+day,"Daily spin",0);
+ if(unlocked)add(bonus,"Bonus spin",0);
  if(back)add("return-"+day,"Welcome back",80);
  const today=eligible.filter(r=>Number(r.played)>=day*DAY && r.win).length;
  add("double-"+day,"First ranked win today",30,today);
@@ -114,12 +117,19 @@ export function seasonBoard(db:DatabaseSync,user:string,action:ClubAction|undefi
  if(action?.op==="prize"){
    const p=prizes.find(p=>p.id===action.id);
    if(!p || p.claimed || p.progress<p.target)throw Error("Prize unavailable");
-   const amount=p.amount || [5,10,15,20,25,50][randomInt(6)]!;
-   const item=p.item || (p.id.startsWith("chest-") && !randomInt(12)?royalCatalog.find(i=>i.kind==="reactions"&&!owned.has(i.id))?.id:undefined);
+   const amount=p.amount || drawTreasure(randomInt(1000));
+   const chest=p.id.startsWith("chest-");
+   const extraSpin=chest && randomInt(10)===0;
+   if(extraSpin){
+    db.prepare("INSERT INTO season_claim VALUES(?,?,0)").run(user,"ticket-"+day);
+    add(bonus,"Bonus spin",0);
+   }
+   const pool=royalCatalog.filter(i=>!owned.has(i.id));
+   const item=p.item || (chest && pool.length && randomInt(12)===0?pool[randomInt(pool.length)]!.id:undefined);
    db.prepare("INSERT INTO season_claim VALUES(?,?,?)").run(user,p.id,amount);
    db.prepare("UPDATE users SET coins=coins+? WHERE id=?").run(amount,user);
    if(item)db.prepare("INSERT OR IGNORE INTO collection VALUES(?,?,?,0)").run(user,item,royalCatalog.find(i=>i.id===item)!.kind);
-   p.claimed=true;claimed.add(p.id);receipt={label:p.name,amount,item};
+   p.claimed=true;claimed.add(p.id);receipt={label:p.name,amount,item,extraSpin};
  }
- return {season,festival:theme,career,titles,prizes,receipt,cup:cup(db,week,day).lines,trophies:[...claimed].filter(x=>x.startsWith("cup-")).length,xp,code:String(profile.username),referred};
+ return {wheel:wheelAwards,season,festival:theme,career,titles,prizes,receipt,cup:cup(db,week,day).lines,trophies:[...claimed].filter(x=>x.startsWith("cup-")).length,xp,code:String(profile.username),referred};
 }
