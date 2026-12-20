@@ -1,7 +1,7 @@
 import {Phrase} from "@/store/language";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useRef } from "react";
+import { useState,useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
@@ -56,7 +56,14 @@ export function StartupScreen(props: StartupScreenProps) {
   const reveal = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   const motion = useRef(new Animated.Value(0)).current;
   const currentStep = PHASE_STEP[props.phase];
-  const tip = TABLE_TIPS[Math.max(0, currentStep)];
+  const [tipIndex,change]=useState(0);
+  const hints=[...TABLE_TIPS,"Hold a card to inspect it without playing.","Turn on four suit colors in Settings.","Ranked games earn double pass points on weekends."];
+  useEffect(()=>{
+    if(!props.slow||props.stalled||reducedMotion)return;
+    const t=setInterval(()=>change(i=>i+1),4500);
+    return ()=>clearInterval(t)
+  },[props.slow,props.stalled,reducedMotion]);
+  const tip=hints[(Math.max(0,currentStep)+tipIndex)%hints.length];
 
   useEffect(() => {
     reveal.setValue(reducedMotion ? 1 : 0);

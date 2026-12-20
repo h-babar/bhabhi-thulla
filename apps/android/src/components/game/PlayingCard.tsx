@@ -1,3 +1,7 @@
+import {useCardAccess} from "@/store/cardAccess";
+import {useNativeAuthStore} from "@/store/authStore";
+import {useState} from "react";
+import {Modal,useWindowDimensions} from "react-native";
 import { CardAura } from "./CardAura";
 import type { CardEffect } from "@/game/cardEffects";
 import type { Card, Rank, Suit } from "@getaway-cards/shared";
@@ -28,11 +32,14 @@ function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId 
   const lift = useSharedValue(0);
   useEffect(() => { lift.value = withTiming(highlight ? Math.min(9, width * 0.15) : 0, { duration: 185 }); }, [highlight, width, lift]);
   const pressed = useSharedValue(0);
+  const [inspect,zoom]=useState(false);
+  const {height:screenHeight,width:screenWidth}=useWindowDimensions();
+  const access=useCardAccess();
   const palette = getCardTheme(styleId);
   const geometry = getCardFaceGeometry(width, palette.indexScale, card.rank);
   const { height, radius } = geometry;
   const red = card.suit === "hearts" || card.suit === "diamonds";
-  const suitColor = red ? palette.red : palette.black;
+  const suitColor = access.colors?({hearts:"#af1229",diamonds:"#0054af",spades:"#101526",clubs:"#006345"})[card.suit]:access.contrast?(red?"#97051b":"#050a14"):red?palette.red:palette.black;
   const dark = ["prestige", "digital", "galaxy"].includes(palette.ornament);
 
   useEffect(() => { selection.value = withSpring(selected ? 1 : 0, { damping: 15, stiffness: 240 }); }, [selected, selection]);
@@ -45,7 +52,8 @@ function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId 
   }));
   const handlePress = () => {
     if (disabled || !playable || !onPress) return;
-    void Haptics.selectionAsync();
+    const prefs=useNativeAuthStore.getState();
+    if((prefs.profile?.preferences??prefs.guest?.preferences)?.vibrationEnabled!==false)void Haptics.selectionAsync().catch(()=>{});
     if (selected && onDoublePress) onDoublePress();
     else onPress();
   };
@@ -59,16 +67,16 @@ function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId 
     {!flat && <View pointerEvents="none" style={[styles.contactShadow, { borderRadius: radius }]} />}
     {(personalPlay || highlight || selected) && <CardAura preview={effectPreview} width={width} radius={radius} animate={!!personalPlay || !!effectPreview || selected}/>}
     {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill, {margin:-5,borderRadius:radius+5,borderWidth:5,borderColor:selected ? "#FFC33B88" : laser+"66"}]} />}
-    <Pressable accessibilityLabel={`${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}${playable ? "" : ", not playable"}`} accessibilityRole={disabled || !onPress ? "image" : "button"} accessibilityState={disabled || !onPress ? undefined : { selected, disabled: !playable }} disabled={disabled || !playable}
+    <Pressable accessibilityLabel={`${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}${playable ? "" : ", not playable"}`} accessibilityRole={disabled || !onPress ? "image" : "button"} accessibilityState={disabled || !onPress ? undefined : { selected, disabled: !playable }} disabled={disabled || !onPress} onLongPress={onPress?()=>zoom(true):undefined} delayLongPress={420} accessibilityHint={onPress?"Hold to inspect this card":undefined}
       onPress={handlePress} onPressIn={() => { pressed.value = withSpring(1, { damping: 18, stiffness: 320 }); }} onPressOut={() => { pressed.value = withSpring(0, { damping: 18, stiffness: 320 }); }} style={styles.pressable}>
-      <LinearGradient colors={palette.face} locations={[0, 0.68, 1]} style={[styles.face, {
+      <LinearGradient colors={access.contrast||access.colors?["#fff","#fff","#fff"]:palette.face} locations={[0, 0.68, 1]} style={[styles.face, {
         borderRadius: radius, backgroundColor: palette.face[0], borderColor: selected || winning ? palette.accent : palette.border, borderWidth: selected || winning ? 1.4 : 0.8
       }]}>
         <CardStockSheen dark={dark} radius={radius} width={width} />
         <StockPrint kind={palette.ornament} width={width} ink={palette.accent}/>
         <FaceDesign card={card} color={suitColor} width={width} kind={palette.ornament}/>
-        <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} />
-        <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={palette.indexScale} mirrored />
+        <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={access.large?1.2:palette.indexScale} />
+        <CardCornerIndex plain={flat} card={card} color={suitColor} width={width} scale={access.large?1.2:palette.indexScale} mirrored />
         {highlight && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{margin:-1,borderRadius:radius+1,borderWidth:3,borderColor:selected ? "#FFAC13" : laser}]}>
           <View style={[StyleSheet.absoluteFill,{margin:-2.4,borderRadius:radius-0.5,borderWidth:1.25,borderColor:selected ? "#FFFFD3" : "#FAFFFF"}]} />
           <LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:-2,left:1,width:"85%",height:3}}/>
@@ -76,6 +84,13 @@ function PlayingCardComponent({ effectPreview,personalPlay,card, width, styleId 
         {selected && <View pointerEvents="none" style={[styles.selectedRail, { backgroundColor: palette.accent, height: Math.max(1.5, width * 0.025) }]} />}
       </LinearGradient>
     </Pressable>
+    {inspect&&<Modal transparent visible animationType="fade" onRequestClose={()=>zoom(false)}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close card inspection" onPress={()=>zoom(false)} style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:"#041320ef",gap:10}}>
+        <View pointerEvents="none"><PlayingCardComponent card={card} styleId={styleId} width={Math.min(215,screenHeight*.46,screenWidth*.55)} disabled/></View>
+        <Text style={{fontSize:19,color:"#ffdfa0",fontWeight:"900"}}>{RANK_NAME[card.rank]} of {SUIT_NAME[card.suit]}</Text>
+        <Text style={{color:"#e8f4f7"}}>Tap to close · The turn clock keeps running</Text>
+      </Pressable>
+    </Modal>}
   </Animated.View>;
 }
 export const PlayingCard = memo(PlayingCardComponent);

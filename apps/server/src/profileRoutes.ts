@@ -38,6 +38,16 @@ export function createProfileRouter(db: GameDatabase,activity=()=>({players:0,ma
       res.json({verified});
     }catch{res.status(503).json({error:"Verification currently unavailable"})}
   });
+  router.route("/royal-pass").get(requireAuth(),pass).post(requireAuth(),createRateLimiter(40,60000),pass);
+  function pass(req:AuthenticatedRequest,res:Response){
+    res.set("Cache-Control","no-store");
+    const user=db.findProfileByProviderUserId(req.authUser!.uid);
+    if(!user){res.status(404).json({error:"Sign in again to load your profile."});return}
+    const action=req.method==="POST"?req.body?.action:undefined;
+    if(req.method==="POST" && (typeof action!=="string"||!action||action.length>80)){res.status(400).json({error:"Invalid reward."});return}
+    try{res.json(db.pass(user.id,action))}
+    catch(err){res.status(409).json({error:err instanceof Error&&["Already collected.","Title is locked.","This reward is not available."].includes(err.message)?err.message:"Please refresh your Royal Pass."})}
+  }
   router.route("/support").get(requireAuth(),support).post(requireAuth(),support);
   function support(req:AuthenticatedRequest,res:Response){
     res.set("Cache-Control","no-store");

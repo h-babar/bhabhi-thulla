@@ -1,3 +1,4 @@
+import {PassEntry} from "@/components/PassEntry";
 import {useContext as useAgeContext} from "react";
 import {Teen} from "@/components/PlayerAccess";
 import {RematchCountdown} from "@/components/game/RematchCountdown";
@@ -98,6 +99,7 @@ export function ResultsScreen() {
   };
   const replay = async () => { const practice=isPractice(state.matchId); if (await rematch()){if(practice)markPractice(useNativeGameStore.getState().roomState?.matchId);setRematchAccepted(true)} };
   return <AppScreen title={eventOutcome ? won ? "Stage cleared" : "A fresh start" : first ? "First out!" : "Match results"} eyebrow={eventOutcome ? eventProgress.run?.event.name.toUpperCase() : "MATCH COMPLETE"}>
+    {!teen && state.roomMode==="online_quick_match" && first && <PassEntry place="results"/>}
     <View style={[styles.layout, landscape && styles.layoutWide]}>
       <View style={[styles.summary, landscape && styles.summaryWide, compact && styles.summaryCompact]}>
         <ClubArtwork scene={won?"palace":"city"}/>

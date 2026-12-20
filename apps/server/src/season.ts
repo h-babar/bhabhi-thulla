@@ -20,6 +20,7 @@ export function observeRanked(db:DatabaseSync,s:GameState){
  const giver=t.hasThulla?t.plays.find(p=>p.offSuit)?.playerId:undefined;
  for(const p of s.players){
   if(!p.profileId || p.accountType!=="registered")continue;
+  if(giver===p.id)db.prepare("INSERT INTO pass_record(player,largest) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET largest=max(largest,excluded.largest)").run(p.profileId,t.cardCount);
   db.prepare("INSERT OR IGNORE INTO table_stats(match_id,user_id) VALUES(?,?)").run(s.matchId,p.profileId);
   db.prepare("UPDATE table_stats SET plays=plays+1,given=given+?,received=received+?,finish=CASE WHEN finish=0 AND ? THEN plays+1 ELSE finish END WHERE match_id=? AND user_id=?")
     .run(Number(p.id===giver),Number(p.id===t.pickedUpById),Number(s.escapeOrder.includes(p.id)),s.matchId,p.profileId);

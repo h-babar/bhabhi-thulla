@@ -67,6 +67,7 @@ function Routes(){
             headerShown: false,
             contentStyle: { backgroundColor: colors.ink },
             animation: "fade",
+            animationDuration: 220,
             orientation: "landscape",
             statusBarHidden: true,
             navigationBarHidden: true
@@ -75,6 +76,7 @@ function Routes(){
           <Stack.Screen name="index" />
           <Stack.Protected guard={!teen}>
           <Stack.Screen name="care"/>
+          <Stack.Screen name="pass"/>
           <Stack.Screen name="support"/>
           <Stack.Screen name="clubhouse"/>
           <Stack.Screen name="lesson"/>

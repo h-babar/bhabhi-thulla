@@ -44,6 +44,9 @@ export function HomeHeader(p:HomeHeaderProps){
    onPress={p.onProfile} style={state=>[s.identity,press(state)]}>
    <View style={{alignItems:"center",justifyContent:"center",marginBottom:4}}>
     <LinearGradient colors={[accent,"#204a4e","#e3b66c"]} style={s.rim}>
+     <Animated.View pointerEvents="none" style={{position:"absolute",width:size+6,height:size+6,borderRadius:size,borderWidth:2,borderColor:prestige?"#db97ff":level>=5?"#ffcf77":"#74e9da",opacity:drift.interpolate({inputRange:[0,1],outputRange:[.52,1]}),transform:[{rotate:drift.interpolate({inputRange:[0,1],outputRange:["-50deg","230deg"]})}]}}>
+       <View style={{alignSelf:"center",width:7,height:7,marginTop:-4,backgroundColor:"#fff1bb",transform:[{rotate:"45deg"}]}}/>
+     </Animated.View>
      <PlayerAvatar name={p.name} avatarId={p.avatarId} url={p.avatarUrl} size={size}/>
     </LinearGradient>
     {!!frame&&<Icon name="crown" size={19} color={gold} style={s.crown}/>}

@@ -128,3 +128,15 @@ export function eraseAccount(token:string){return request<{ok:boolean}>("/api/ac
 export function fetchNotice(token:string){return request<{notice?:{reason:string};integrity?:{project:string;hash:string}}>("/api/account/notice",token)}
 
 export function reportPlay(token:string,proof:string){return request<{verified:boolean}>("/api/account/integrity",token,{method:"POST",body:JSON.stringify({proof})})}
+
+type PassReward={id:string;claimed:boolean};
+export type PassBoard={
+ start:number;end:number;now:number;points:number;tiers:(PassReward&{goal:number;amount:number})[];
+ awarded:number;coins:number;best:number;current:number;wins:number;played:number;fastest:number|null;largest:number;given:number;
+ rival?:{name:string;games:number;wins:number;losses:number};title:string;titles:{name:string;earned:boolean;goal:string}[];
+ calendar:PassReward&{position:number;days:number[];cycle:number};box:PassReward&{amount?:number;title?:string};weekend:PassReward&{active:boolean;games:number};
+ comeback:PassReward&{eligible:boolean};milestones:(PassReward&{n:number;amount:number})[]
+};
+export function royalPass(token:string,action?:string){
+ return request<PassBoard>("/api/royal-pass",token,action?{method:"POST",body:JSON.stringify({action})}:{})
+}

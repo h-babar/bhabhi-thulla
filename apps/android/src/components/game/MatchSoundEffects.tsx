@@ -50,6 +50,8 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
       if (preferences.vibrationEnabled) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } else if (hasNewCardPlay(before, state)) {
       lastCardAt.current = Date.now();
+      // Slightly vary the pitch of consecutive slides without layering extra cues.
+      if(volume>0)card.playbackRate=[.96,1.02,1.06,1][state.history.length%4]??1;
       playFromStart(card, volume);
     }
     previous.current = state;

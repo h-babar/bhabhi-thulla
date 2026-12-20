@@ -1,3 +1,4 @@
+import {useLocalSearchParams as useScopeParams} from "expo-router";
 import {RoyalReward,type Award} from "@/components/ui/RoyalReward";
 import {MaterialCommunityIcons as Icon} from "@expo/vector-icons";
 import {rankTier,RANK_TIERS,flag,countries,type WorldPlayer,type WorldBoard} from "@getaway-cards/shared";
@@ -31,7 +32,8 @@ function Rank({r,open}:{r:WorldPlayer;open:()=>void}){
 }
 export default function RankingsScreen(){
  const router=useRouter(),token=useNativeAuthStore(s=>s.authToken);
- const [scope,S]=useState("World"),[period,P]=useState("Career"),[metric,M]=useState("RP"),[page,G]=useState(0);
+ const initialScope=useScopeParams().scope;
+ const [scope,S]=useState<string>(initialScope==="country"?"Country":"World"),[period,P]=useState("Career"),[metric,M]=useState("RP"),[page,G]=useState(0);
  const [draftCountry,setDraftCountry]=useState("");
  const [country,C]=useState(""),[query,Q]=useState(""),[search,F]=useState(""),[detail,D]=useState<WorldPlayer>();
  const [board,B]=useState<WorldBoard>(),[version,V]=useState(0),[message,N]=useState(""),[busy,A]=useState(false);

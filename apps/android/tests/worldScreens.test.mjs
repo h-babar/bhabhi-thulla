@@ -47,7 +47,7 @@ test("standings keep search, scoring guide and the pinned player accessible",asy
   return [state[key],value=>{state[key]=value}];
  }};
  const Rankings=screen("app/rankings.tsx",860,{
-  react,"expo-router":{useRouter:()=>({}),useFocusEffect(fn){focus=fn}},
+  react,"expo-router":{useLocalSearchParams:()=>({}),useRouter:()=>({}),useFocusEffect(fn){focus=fn}},
   "@/services/api":{loadWorld:async()=>({entries:[],me,total:0})},
   "@/store/friendsStore":{useFriendsStore:{getState:()=>({authenticate(){}})}},
   "@/store/authStore":{useNativeAuthStore:()=>"token"},

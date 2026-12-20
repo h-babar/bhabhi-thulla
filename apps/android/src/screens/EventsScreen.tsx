@@ -1,3 +1,4 @@
+import {PassEntry} from "@/components/PassEntry";
 import {Phrase} from "@/store/language";
 import {SeasonLink} from "@/components/SeasonLink";
 import {RoyalLink} from "@/components/RoyalLink";
@@ -46,6 +47,7 @@ export function EventsScreen() {
   const detail = (id: string) => router.push(`/event/${id}` as never);
   const minutes = Math.max(1, Math.ceil(((Math.floor(now / 86_400_000) + 1) * 86_400_000 - now) / 60_000));
   return <AppScreen title="Events" eyebrow="THE ARENA SERIES" right={<StarPill stars={progress.stars} />}>
+    <PassEntry place="events"/>
     <RoyalLink daily/>
     <SeasonLink tab="Weekly Cup"/>
     <View style={s.tabs}>{(["play", "collection"] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)}><ArenaPlate tone={tab === value ? "cyan" : "steel"} style={s.tab}><MaterialCommunityIcons name={value === "play" ? "flag-checkered" : "trophy-outline"} size={17} color={tab === value ? "#C5F6F2" : colors.ivoryMuted} /><Text style={[s.tabText, tab === value && s.tabTextActive]}>{value === "play" ? "Challenges" : "Trophy room"}</Text></ArenaPlate></Pressable>)}</View>

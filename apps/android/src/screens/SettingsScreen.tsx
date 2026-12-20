@@ -1,3 +1,4 @@
+import {useCardAccess} from "@/store/cardAccess";
 import {MaterialCommunityIcons} from "@expo/vector-icons";
 import {LinearGradient} from "expo-linear-gradient";
 import {Phrase} from "@/store/language";
@@ -19,6 +20,7 @@ import { colors, glassPanel, type } from "@/theme/tokens";
 import { enablePushNotifications } from "@/services/notifications";
 
 export function SettingsScreen() {
+  const access=useCardAccess();
   const reports=useReports(s=>s.enabled);
   const entrance=useAppearanceStore(s=>s.entrance);
   const quality=useAppearanceStore(s=>s.effectsQuality);
@@ -78,7 +80,10 @@ export function SettingsScreen() {
         <Toggle label="Echo cancellation" value={voice.echoCancellation} onChange={echoCancellation=>useVoiceOptions.setState({echoCancellation})}/>
         <Toggle label="Automatic gain" value={voice.autoGainControl} onChange={autoGainControl=>useVoiceOptions.setState({autoGainControl})}/>
         <Toggle label="Push to talk" value={voice.pushToTalk} onChange={pushToTalk=>useVoiceOptions.setState({pushToTalk})}/><Toggle label="Vibration" value={prefs.vibrationEnabled} onChange={(value) => patch({ vibrationEnabled: value })} /></View>}
-    {section === "preferences" && <View style={[styles.panel, glassPanel]}><Text style={styles.section}><Phrase label={"ACCESSIBILITY & PRIVACY"}/></Text><Toggle label="Reduced motion" value={prefs.reducedMotion} onChange={(value) => patch({ reducedMotion: value })} /><Toggle label="High contrast cards" value={prefs.highContrast} onChange={(value) => patch({ highContrast: value })} /><Toggle label="Friend online notifications" value={prefs.friendOnlineNotifications} onChange={(value) => patch({ friendOnlineNotifications: value })} /><Toggle label="Share username in results" value={prefs.shareUsernameInResults} onChange={(value) => patch({ shareUsernameInResults: value })} /><Toggle label="Share avatar in results" value={prefs.shareAvatarInResults} onChange={(value) => patch({ shareAvatarInResults: value })} /></View>}
+    {section === "preferences" && <View style={[styles.panel, glassPanel]}><Text style={styles.section}><Phrase label={"ACCESSIBILITY & PRIVACY"}/></Text><Toggle label="Larger card numbers" value={access.large} onChange={large=>useCardAccess.setState({large})}/>
+    <Toggle label="Four suit colors" value={access.colors} onChange={colors=>useCardAccess.setState({colors})}/>
+    <Toggle label="High contrast cards" value={access.contrast} onChange={contrast=>useCardAccess.setState({contrast})}/>
+    <Toggle label="Reduced motion" value={prefs.reducedMotion} onChange={(value) => patch({ reducedMotion: value })} /><Toggle label="High contrast cards" value={prefs.highContrast} onChange={(value) => patch({ highContrast: value })} /><Toggle label="Friend online notifications" value={prefs.friendOnlineNotifications} onChange={(value) => patch({ friendOnlineNotifications: value })} /><Toggle label="Share username in results" value={prefs.shareUsernameInResults} onChange={(value) => patch({ shareUsernameInResults: value })} /><Toggle label="Share avatar in results" value={prefs.shareAvatarInResults} onChange={(value) => patch({ shareAvatarInResults: value })} /></View>}
     {notificationMessage && <View style={[styles.notice, glassPanel]}><Text style={styles.noticeText}>{notificationMessage}</Text></View>}
     <View style={styles.footerActions}><Pressable disabled={loading} onPress={() => void save()} style={styles.save}><Text style={styles.saveText}>{loading ? "SAVING..." : "SAVE SETTINGS"}</Text></Pressable><Pressable onPress={() => router.back()} style={styles.close}><Text style={styles.closeText}><Phrase label={"CLOSE"}/></Text></Pressable></View>
     <LinearGradient colors={["#143C40","#091F2C"]} start={{x:0,y:0}} end={{x:1,y:1}} style={{borderRadius:18,borderWidth:1,borderColor:"#9D814D",padding:18,gap:12}}>

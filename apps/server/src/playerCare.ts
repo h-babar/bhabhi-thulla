@@ -56,7 +56,7 @@ export class PlayerCare {
   try{
    this.db.prepare("DELETE FROM seats_club WHERE circle IN(SELECT id FROM circles WHERE owner=?)").run(id);
    for(const [column,tables] of Object.entries({
-     player:["seats_club","daily_claim","collection","showcase","reserve_week","journey_claim","promotions","nation","recurring_opponents","season_claim","club_visit","sponsor","conduct"],
+     player:["pass_record","seats_club","daily_claim","collection","showcase","reserve_week","journey_claim","promotions","nation","recurring_opponents","season_claim","club_visit","sponsor","conduct"],
      user_id:["daily_eligible","table_stats","finishes"],owner:["stake_slips","coin_log","circles","tickets"],
      opponent:["recurring_opponents"],target:["conduct"],inviter:["sponsor"],recent_profile_id:["recent_players"]
    }))for(const table of tables)this.db.prepare("DELETE FROM "+table+" WHERE "+column+"=?").run(id);

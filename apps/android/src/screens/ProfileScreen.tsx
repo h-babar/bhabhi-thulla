@@ -1,3 +1,4 @@
+import {PassEntry} from "@/components/PassEntry";
 import {useJourney} from "@/hooks/useJourney";
 import {journeyLevels} from "@getaway-cards/shared";
 import {useEquipped} from "@/store/club";
@@ -40,6 +41,7 @@ export function ProfileScreen() {
   const escapeRate = stats?.gamesPlayed ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
   const canReturnToMatch = Boolean(activeTable && activeTable.status !== "game_over");
   return <AppScreen title="Player Profile" eyebrow={status === "registered" ? "CLOUD CAREER" : "GUEST CAREER"} right={<Pressable onPress={() => router.push("/settings")} style={styles.settings}><MaterialCommunityIcons name="cog-outline" size={23} color={colors.ivory} /></Pressable>}>
+    <PassEntry place="profile"/>
     <SeasonLink tab="Career"/>
     {canReturnToMatch && <Pressable accessibilityLabel="Return to active match" onPress={() => router.replace("/match")} style={styles.returnMatch}><View style={styles.returnIcon}><MaterialCommunityIcons name="cards-playing-spade-multiple" size={24} color={colors.ink} /></View><View style={styles.grow}><Text style={styles.returnLabel}>MATCH IN PROGRESS</Text><Text style={styles.returnTitle}>Return to table · {activeTable?.roomCode}</Text></View><MaterialCommunityIcons name="arrow-right" size={22} color={colors.emeraldSoft} /></Pressable>}
     <Pressable onPress={() => router.push("/edit-profile" as never)} style={[styles.identity, glassPanel,{overflow:"hidden",borderColor:"#BE9962"}]}><ClubArtwork scene="palace"/><View style={frame?{borderRadius:55,padding:4,backgroundColor:"#7a3724",borderWidth:2,borderColor:frame.color}:undefined}><PlayerAvatar name={name} url={profile?.photoUrl} avatarId={profile?.selectedAvatarId ?? guest?.avatarId} size={78} online />{frame&&<MaterialCommunityIcons name="crown" color={frame.color} size={29} style={{position:"absolute",top:-15,alignSelf:"center"}}/>}</View><View style={styles.grow}><Text style={styles.rank}>{journeyLevels[level-1]??"Rookie"} · LEVEL {profile?.level ?? 1}</Text><Text style={styles.name}>{name}</Text><Text style={styles.handle}>{profile ? `@${profile.username}` : "Progress saved on this device"}</Text>

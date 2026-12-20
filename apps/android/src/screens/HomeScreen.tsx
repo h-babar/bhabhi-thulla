@@ -1,3 +1,4 @@
+import {PassEntry} from "@/components/PassEntry";
 import {loadWorld} from "@/services/api";
 import {useNativeAuthStore as useWorldAuth} from "@/store/authStore";
 import {RANK_TIERS as tiers,rankTier as league,type WorldBoard} from "@getaway-cards/shared";
@@ -276,6 +277,7 @@ export function HomeScreen() {
 
       <ScrollView contentContainerStyle={[styles.dashboard, compact && styles.dashboardCompact, landscape && height < 430 && styles.dashboardShort, portrait && styles.dashboardPortrait]} showsVerticalScrollIndicator={false}>
         {mainContent}
+        <PassEntry place="home" name={home.name} offline={home.offline}/>
         {registered&&!home.offline&&<WorldProgress board={standings}/>}
         {!compact && <View style={styles.clubFooter}><MaterialCommunityIcons name="cards-spade" size={13} color={colors.gold} /><Text style={styles.clubFooterText}>BHABHI THULLA</Text><View style={styles.footerRule} /><Text style={styles.clubFooterText}>PLAY A GOOD HAND.</Text></View>}
       </ScrollView>

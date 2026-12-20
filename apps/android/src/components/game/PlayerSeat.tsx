@@ -52,8 +52,8 @@ function PlayerSeatComponent({ player, seat, active, compact, crowded, isLocal =
   const accent = escaped ? "#8AE8C8" : turnAttention ? "#FFE1A0" : active ? scenePalette?.activeSeat ?? "#8DE5EF" : scenePalette?.seatBorder ?? "#8B9FB4";
   const entrance=useAppearanceStore(s=>s.effectsQuality==="off"?"Still":s.entrance);
   const frame=useAppearanceStore(s=>LASERS[s.laser]);
-  const legendary=!player.isBot&&["World Champion","Royal Challenger","Elite Champion","Royal Champion","Grandmaster","World’s Elite"].includes(player.rankBadge??"");
-  const accentGold=player.rankBadge==="World Champion"?"#ffdc70":player.rankBadge==="Royal Challenger"?"#a5eeff":"#f5bdff";
+  const legendary=!player.isBot&&["Jade Ace","Night Owl","Sky Pirate","Coral King","Moon Dancer","Star Gazer","Golden Phoenix","Crown Keeper","Thulla Master","Escape Artist","Unstoppable","World Champion","Royal Challenger","Elite Champion","Royal Champion","Grandmaster","World’s Elite"].includes(player.rankBadge??"");
+  const accentGold=player.rankBadge==="Golden Phoenix"||player.rankBadge==="Crown Keeper"?"#ffd45a":player.rankBadge==="Unstoppable"?"#ff8d52":player.rankBadge==="Escape Artist"?"#67efc1":player.rankBadge==="Thulla Master"?"#af98ff":player.rankBadge==="World Champion"?"#ffdc70":player.rankBadge==="Royal Challenger"?"#a5eeff":"#f5bdff";
   const arrival=useRef(new Animated.Value(1)).current;
   useEffect(()=>{
     if(reducedMotion || systemReducedMotion || entrance==="Still"){arrival.setValue(1);return;}

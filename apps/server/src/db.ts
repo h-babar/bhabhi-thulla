@@ -1,3 +1,4 @@
+import {passport,passSchema} from "./royalPass.js";
 import {PlayerCare} from "./playerCare.js";
 import {Operations} from "./operations.js";
 import {journey,journeySchema,bookReward,lucky} from "./journey.js";
@@ -176,6 +177,7 @@ export class GameDatabase {
     this.db.exec(seasonSchema);this.db.exec(worldSchema);this.db.exec(journeySchema);
     this.stakes=new StakeBook(this.db);
     this.operations=new Operations(this.db);
+    this.db.exec(passSchema);
     this.care=new PlayerCare(this.db);
     if(restore){
       restore(this.db);
@@ -336,7 +338,10 @@ export class GameDatabase {
     return Number(this.db.prepare("SELECT COALESCE(SUM(delta),0) AS n FROM ranked_games WHERE user_id=?").get(user)?.n??0);
   }
 
+  pass(user:string,action?:string,now=Date.now()){return passport(this.db,user,action,now)}
   title(user:string){
+    const chosen=this.db.prepare("SELECT title FROM pass_record WHERE player=?").get(user)?.title;
+    if(chosen && chosen!=="Rookie")return String(chosen);
     const r=positions(this.db).get(user);
     return r?.points?(worldTitle(r.rank)||rankTier(r.points).name):undefined;
   }

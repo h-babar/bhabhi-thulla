@@ -13,7 +13,7 @@ function render(width,guest=false){
   "react-native":{Animated:{View:"Animated"},Pressable:"Pressable",View:"View",Text:"Text",StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:1024})},
   "expo-router":{useRouter:()=>({push:path=>taps.push(path)})},
   "@getaway-cards/shared":{journeyLevels:["Rookie"],rankTier:()=>({name:"Gold",color:"gold"})},
-  "@/components/ui/ClubMotion":{useClubMotion:()=>({entrance:1,drift:0})},
+  "@/components/ui/ClubMotion":{useClubMotion:()=>({entrance:1,drift:{interpolate:({outputRange})=>outputRange[0]}})},
   "@/store/club":{useEquipped:()=>({color:"#fff"})}
  };
  const exports={};
