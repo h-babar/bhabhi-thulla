@@ -17,7 +17,7 @@ interface MatchSoundEffectsProps {
 export function MatchSoundEffects({ state, localPlayerId, lastThulla, preferences }: MatchSoundEffectsProps) {
   const card = useAudioPlayer(require("../../../assets/sfx/card-play.wav"));
   const deal = useAudioPlayer(require("../../../assets/sfx/deck-run.wav"));
-  useEffect(()=>{if(!state.dealEndsAt||state.status!=="playing")deal.pause()},[deal,state.dealEndsAt,state.status]);
+  useEffect(()=>{if(!state.dealEndsAt||state.status!=="playing")optionalEffect(()=>deal.pause())},[deal,state.dealEndsAt,state.status]);
   const sweep = useAudioPlayer(require("../../../assets/sfx/trick-sweep.wav"));
   const warning = useAudioPlayer(require("../../../assets/sfx/turn-warning.wav"));
   const escape = useAudioPlayer(require("../../../assets/sfx/escape.wav"));
@@ -35,7 +35,7 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
     : 0;
 
   useEffect(() => {
-    for (const player of [card, deal, sweep, warning, escape, thullaPublic, thullaReceiver, matchWin]) player.volume = volume;
+    for (const player of [card, deal, sweep, warning, escape, thullaPublic, thullaReceiver, matchWin]) optionalEffect(()=>{player.volume=volume});
   }, [card, deal, escape, matchWin, sweep, thullaPublic, thullaReceiver, volume, warning]);
 
   useEffect(() => {
@@ -47,11 +47,9 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
     // Reserve the pickup for the separate, delayed Thulla cue.
     if (!pickup && (finished || escaped)) {
       playFromStart(finished ? matchWin : escape, volume);
-      if (preferences.vibrationEnabled) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (preferences.vibrationEnabled) optionalEffect(()=>Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
     } else if (hasNewCardPlay(before, state)) {
       lastCardAt.current = Date.now();
-      // Slightly vary the pitch of consecutive slides without layering extra cues.
-      if(volume>0)card.playbackRate=[.96,1.02,1.06,1][state.history.length%4]??1;
       playFromStart(card, volume);
     }
     previous.current = state;
@@ -63,8 +61,8 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
     const timer = setTimeout(() => {
       if (Date.now() >= end) return;
       seenDeal.current = end;
-      if(volume>0){void deal.seekTo(Math.max(0,2-(end-Date.now())/1000));deal.play()}
-      if (preferences.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+      playFromStart(deal,volume,Math.max(0,2-(end-Date.now())/1000));
+      if (preferences.vibrationEnabled) optionalEffect(()=>Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft));
     }, dealTiming(end, Date.now()).prepare);
     return () => clearTimeout(timer);
   }, [deal, preferences.vibrationEnabled, state.dealEndsAt, state.status, volume]);
@@ -77,7 +75,7 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
       if (seenSweep.current.has(resolved.id)) return;
       seenSweep.current.add(resolved.id);
       playFromStart(sweep, volume);
-      if (preferences.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (preferences.vibrationEnabled) optionalEffect(()=>Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
     }, delay);
     return () => clearTimeout(timer);
   }, [preferences.vibrationEnabled, state.lastTrick?.id, state.status, sweep, volume]);
@@ -90,8 +88,8 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
       seenThulla.current = lastThulla.trickId;
       const receiving = lastThulla.receiverPlayerId === localPlayerId;
       playFromStart(receiving ? thullaReceiver : thullaPublic, volume);
-      if (preferences.vibrationEnabled) void Haptics.notificationAsync(receiving
-        ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success);
+      if (preferences.vibrationEnabled) optionalEffect(()=>Haptics.notificationAsync(receiving
+        ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success));
     }, thullaSoundDelay(lastThulla.at, lastCardAt.current, Date.now()));
     return () => clearTimeout(timer);
   }, [state.roomCode, state.lastTrick?.id, state.lastTrick?.pickedUpById, lastThulla, localPlayerId, preferences.vibrationEnabled, thullaPublic, thullaReceiver, volume]);
@@ -103,7 +101,7 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
       if (warnedTurn.current === turnKey) return;
       warnedTurn.current = turnKey;
       playFromStart(warning, volume * 0.72);
-      if (preferences.vibrationEnabled) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (preferences.vibrationEnabled) optionalEffect(()=>Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
     }, Math.max(0, state.turnDeadline - Date.now() - 5_000));
     return () => clearTimeout(timer);
   }, [localPlayerId, preferences.vibrationEnabled, state.activePlayerId, state.status, state.turnDeadline, state.turnId, volume, warning]);
@@ -111,8 +109,13 @@ export function MatchSoundEffects({ state, localPlayerId, lastThulla, preference
   return null;
 }
 
-function playFromStart(player: ReturnType<typeof useAudioPlayer>, volume: number): void {
-  if (volume <= 0) return;
-  player.seekTo(0);
-  player.play();
+// Native players may be released while a delayed table cue is pending.
+// Keep both synchronous failures and rejected seeks outside the game loop.
+function optionalEffect(run:()=>void|Promise<void>):void {
+  try { run()?.catch(()=>{}); } catch { /* Skip this cue. */ }
+}
+function playFromStart(player: ReturnType<typeof useAudioPlayer>, volume: number, offset=0): void {
+  if (!(volume > 0)) return;
+  optionalEffect(()=>player.seekTo(offset));
+  optionalEffect(()=>player.play());
 }
