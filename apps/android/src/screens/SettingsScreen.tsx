@@ -67,10 +67,7 @@ export function SettingsScreen() {
       <Text style={{color:"#fff0c1",fontWeight:"800"}}><Phrase label={"Player entrance"}/></Text>
       {(["Crown","Glide","Still"] as const).map(value=><Pressable key={value} onPress={()=>useAppearanceStore.setState({entrance:value})} style={{borderRadius:12,padding:12,backgroundColor:entrance===value?"#815330":"#193b53"}}><Text style={{color:"#fff1cc"}}>{value}</Text></Pressable>)}
     </View>
-    <Pressable accessibilityRole="switch" accessibilityState={{checked:reports}} onPress={()=>void configureReports(!reports)} style={{padding:12,backgroundColor:"#17394d",borderRadius:14}}><Text style={{color:"#ffe2aa",fontWeight:"800"}}>Error reports · {reports?"On":"Off"}</Text><Text style={{color:"#c7d7e8"}}>Send signed-in app error types and anonymous stack fingerprints to the game server.</Text></Pressable>
     <View style={{flexDirection:"row",gap:7,flexWrap:"wrap"}}>{(["high","low","off"] as const).map((q,i)=><Pressable key={q} onPress={()=>useAppearanceStore.getState().setEffectsQuality(q)} style={{borderRadius:14,padding:12,backgroundColor:quality===q?"#805231":"#17394d"}}><Text style={{color:"#fff1cc"}}>{["Adaptive graphics","Light effects","Battery saver"][i]}</Text></Pressable>)}</View>
-    <Pressable accessibilityRole="button" style={styles.save} onPress={()=>router.push("/support" as never)}><Text style={styles.saveText}>Support centre</Text></Pressable>
-    <Pressable accessibilityRole="button" style={styles.save} onPress={()=>router.push("/care" as never)}><Text style={styles.saveText}>Privacy &amp; account</Text></Pressable>
     <SeasonLink tab="Report"/>
     <View style={styles.tabs}>{(["table", "audio", "preferences"] as const).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: section === item }} onPress={() => setSection(item)} style={[styles.tab, section === item && styles.tabActive]}><Text style={[styles.tabText, section === item && styles.tabTextActive]}>{item === "table" ? "Appearance" : item === "audio" ? "Sound & voice" : "Preferences"}</Text></Pressable>)}</View>
     {section === "table" && <AppearanceSelector />}
@@ -86,6 +83,25 @@ export function SettingsScreen() {
     <Toggle label="Reduced motion" value={prefs.reducedMotion} onChange={(value) => patch({ reducedMotion: value })} /><Toggle label="High contrast cards" value={prefs.highContrast} onChange={(value) => patch({ highContrast: value })} /><Toggle label="Friend online notifications" value={prefs.friendOnlineNotifications} onChange={(value) => patch({ friendOnlineNotifications: value })} /><Toggle label="Share username in results" value={prefs.shareUsernameInResults} onChange={(value) => patch({ shareUsernameInResults: value })} /><Toggle label="Share avatar in results" value={prefs.shareAvatarInResults} onChange={(value) => patch({ shareAvatarInResults: value })} /></View>}
     {notificationMessage && <View style={[styles.notice, glassPanel]}><Text style={styles.noticeText}>{notificationMessage}</Text></View>}
     <View style={styles.footerActions}><Pressable disabled={loading} onPress={() => void save()} style={styles.save}><Text style={styles.saveText}>{loading ? "SAVING..." : "SAVE SETTINGS"}</Text></Pressable><Pressable onPress={() => router.back()} style={styles.close}><Text style={styles.closeText}><Phrase label={"CLOSE"}/></Text></Pressable></View>
+    <View style={[styles.panel,glassPanel]}>
+      <Text style={styles.section}>HELP &amp; PRIVACY</Text>
+      <View style={{flexDirection:"row",alignItems:"center",gap:12}}>
+        <MaterialCommunityIcons name="bug-outline" color={colors.gold} size={23}/>
+        <View style={{flex:1,gap:4}}>
+          <Text style={styles.toggleLabel}>Error reports · {reports?"On":"Off"}</Text>
+          <Text style={{color:"#bad3df",lineHeight:18,fontSize:13}}>Share error types and anonymous crash fingerprints when signed in.</Text>
+        </View>
+        <Switch accessibilityLabel="Error reports" value={reports} onValueChange={v=>void configureReports(v)} thumbColor={colors.ivory} trackColor={{false:"#386477",true:"#4B9E9A"}}/>
+      </View>
+      <View style={{flexDirection:"row",flexWrap:"wrap",gap:10}}>
+        {([["/support","Support centre","lifebuoy"],["/care","Privacy & account","shield-account-outline"]] as const).map(([path,label,icon])=>
+          <Pressable key={path} accessibilityRole="button" onPress={()=>router.push(path as never)} style={({pressed})=>[styles.helpAction,pressed&&{opacity:.72}]}>
+            <MaterialCommunityIcons name={icon} size={22} color={colors.gold}/>
+            <Text style={{flex:1,fontSize:15,color:colors.ivory,fontWeight:"700"}}>{label}</Text>
+            <MaterialCommunityIcons name="chevron-right" size={18} color="#9bc9ca"/>
+          </Pressable>)}
+      </View>
+    </View>
     <LinearGradient colors={["#143C40","#091F2C"]} start={{x:0,y:0}} end={{x:1,y:1}} style={{borderRadius:18,borderWidth:1,borderColor:"#9D814D",padding:18,gap:12}}>
       <View style={{flexDirection:"row",gap:14,alignItems:"center"}}>
         <View style={{width:52,height:52,borderRadius:26,borderColor:"#E2BC74",borderWidth:1,alignItems:"center",justifyContent:"center",backgroundColor:"#0C2932"}}><MaterialCommunityIcons name="cards-spade" size={31} color="#FFE2A3"/></View>
@@ -107,6 +123,7 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
 function VolumeControl({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) { const change = (amount: number) => onChange(Math.max(0, Math.min(1, Math.round((value + amount) * 10) / 10))); return <View style={styles.volume}><Text style={styles.toggleLabel}>{label}</Text><View style={styles.volumeButtons}><Pressable accessibilityLabel={`Lower ${label}`} onPress={() => change(-0.1)} style={styles.volumeButton}><Text style={styles.volumeSymbol}>−</Text></Pressable><Text style={styles.volumeValue}>{Math.round(value * 100)}%</Text><Pressable accessibilityLabel={`Raise ${label}`} onPress={() => change(0.1)} style={styles.volumeButton}><Text style={styles.volumeSymbol}>+</Text></Pressable></View></View>; }
 const styles = StyleSheet.create({
   tabs: { flexDirection: "row", gap: 8, backgroundColor: "#1D5064", borderRadius: 14, padding: 5 }, tab: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 10 }, tabActive: { backgroundColor: "#346C7B" }, tabText: { color: colors.ivoryMuted, fontSize: 12, fontWeight: "600" }, tabTextActive: { color: colors.goldBright },
+  helpAction:{flexGrow:1,flexBasis:220,minHeight:52,padding:12,gap:10,flexDirection:"row",alignItems:"center",backgroundColor:"#163a4d",borderWidth:1,borderColor:"#406578",borderRadius:14},
   panel: { borderRadius: 20, padding: 18, gap: 13 }, section: { ...type.label, color: colors.gold, fontSize: 9 }, toggle: { minHeight: 48, borderBottomWidth: 1, borderBottomColor: "rgba(184,232,226,0.18)", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, toggleLabel: { color: colors.ivory, fontSize: 13, fontWeight: "700" }, volume: { minHeight: 48, borderBottomWidth: 1, borderBottomColor: "rgba(184,232,226,0.18)", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, volumeButtons: { flexDirection: "row", alignItems: "center", gap: 8 }, volumeButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#34788A", borderWidth: 1, borderColor: colors.whiteLine, alignItems: "center", justifyContent: "center" }, volumeSymbol: { color: colors.ivory, fontSize: 20, fontWeight: "800" }, volumeValue: { width: 48, color: colors.emeraldSoft, textAlign: "center", fontSize: 11, fontWeight: "700" }, footerActions: { flexDirection: "row", gap: 10 }, save: { flex: 1, height: 58, borderRadius: 18, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" }, saveText: { color: colors.ink, fontSize: 14, fontWeight: "700", letterSpacing: 1 }, close: { width: 120, height: 58, borderRadius: 18, borderWidth: 1, borderColor: colors.whiteLine, backgroundColor: "#2B687D", alignItems: "center", justifyContent: "center" }, closeText: { color: colors.ivory, fontSize: 12, fontWeight: "700" },
   notice: { borderRadius: 16, padding: 14 },
   noticeText: { color: colors.goldBright, fontSize: 11, fontWeight: "700" }
