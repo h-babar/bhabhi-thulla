@@ -1,3 +1,4 @@
+import {verifyReward} from "./adRewards.js";
 import {challenge,checkPlay} from "./integrity.js";
 import {adminAllowed} from "./operations.js";
 import type {
@@ -116,6 +117,24 @@ export function createProfileRouter(db: GameDatabase,activity=()=>({players:0,ma
     if(!data || !["TypeError","RangeError","Error","ReferenceError"].includes(data.kind) || !/^[0-9a-f]{8}$/.test(String(data.signature)))return res.sendStatus(400);
     console.warn("Android 5.0 exception",data.kind,String(data.signature),Boolean(data.fatal));
     res.sendStatus(204);
+  });
+  router.post("/ads/ticket",requireAuth(),createRateLimiter(12,60000),(req:AuthenticatedRequest,res)=>{
+    const user=db.findProfileByProviderUserId(req.authUser!.uid);
+    if(!user)return res.sendStatus(403);
+    res.set("Cache-Control","no-store").json(db.ads.issue(user.id));
+  });
+  router.post("/ads/status",requireAuth(),(req:AuthenticatedRequest,res)=>{
+    const user=db.findProfileByProviderUserId(req.authUser!.uid);
+    if(!user)return res.sendStatus(403);
+    res.set("Cache-Control","no-store").json(db.ads.status(user.id,String(req.body?.token)));
+  });
+  router.get("/ads/reward",async(req,res)=>{
+    try{
+      const reward=await verifyReward(req.originalUrl.split("?")[1]??"");
+      if(!reward)return res.status(400).send("Invalid reward");
+      db.ads.credit(reward.token,reward.tx);
+      return res.status(200).send("OK");
+    }catch{return res.status(503).send("Retry later")}
   });
   router.get("/wallet",requireAuth(),(request:AuthenticatedRequest,response)=>{
     const user=db.findProfileByProviderUserId(request.authUser!.uid)??profileForDecodedUser(db,request.authUser!);

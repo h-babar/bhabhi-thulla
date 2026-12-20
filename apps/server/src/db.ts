@@ -1,3 +1,4 @@
+import {AdRewards} from "./adRewards.js";
 import {passport,passSchema} from "./royalPass.js";
 import {PlayerCare} from "./playerCare.js";
 import {Operations} from "./operations.js";
@@ -145,6 +146,7 @@ export interface PersistedRoundHistory {
 }
 
 export class GameDatabase {
+  readonly ads:AdRewards;
   private readonly db: DatabaseSync;
   readonly care:PlayerCare;
   readonly operations:Operations;
@@ -174,7 +176,7 @@ export class GameDatabase {
        CREATE INDEX IF NOT EXISTS idx_match_history_user_completed ON match_history(user_id,completed_at DESC);
        COMMIT;`);
     }
-    this.db.exec(seasonSchema);this.db.exec(worldSchema);this.db.exec(journeySchema);
+    this.ads=new AdRewards(this.db);this.db.exec(seasonSchema);this.db.exec(worldSchema);this.db.exec(journeySchema);
     this.stakes=new StakeBook(this.db);
     this.operations=new Operations(this.db);
     this.db.exec(passSchema);

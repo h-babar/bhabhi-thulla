@@ -562,7 +562,9 @@ test("reservations are atomic, limited, refunded and settled once for covered se
  assert.equal(book.wallet(b).transactions[0]?.kind,"Loss");
 }));
 
-test("private lobby binds stakes to the exact table and refunds unready seats",()=>withDatabase(db=>{
+test("private lobby binds stakes to the exact table and refunds unready seats",t=>withDatabase(db=>{
+ // The match timer must not outlive this temporary database.
+ t.mock.timers.enable({apis:["setTimeout"]});
  const profiles=["Alice","James"].map(name=>{
  const u=db.getOrCreateGoogleProfile({providerUserId:name,email:name+"@example.com",displayName:name});
  return {profileId:u.id,identityId:u.id,sessionId:name,accountType:"registered" as const,username:name,avatar:"Aero"}

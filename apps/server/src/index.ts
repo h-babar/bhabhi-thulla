@@ -106,7 +106,7 @@ friendsService.setMatchmakingStatusProvider(id => matchmaking.isSearching(id));
 roomManager.setOnlineRematchHandler(code => matchmaking.requeueRematch(code));
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
-app.use(morgan(config.nodeEnv === "production" ? "combined" : "dev"));
+app.use(morgan(config.nodeEnv === "production" ? "combined" : "dev",{skip:req=>req.url.startsWith("/api/ads/")}));
 
 policyPages(app);
 app.get("/health", (_request, response) => {
