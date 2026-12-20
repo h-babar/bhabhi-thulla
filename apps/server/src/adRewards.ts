@@ -27,10 +27,10 @@ async function keys(){
 
 // Verify the original bytes before decoding any callback fields.
 export async function verifyReward(query:string,load=keys) {
-  const parts=/^(.+)&signature=([a-zA-Z0-9_=-]+)&key_id=(\d+)$/.exec(query);
+  const parts=/^(.+)&signature=([a-zA-Z0-9_-]+(?:=|%3[Dd]){0,2})&key_id=(\d+)$/.exec(query);
   if(!parts || query.length>4096)return;
   const key=(await load()).find(k=>String(k.keyId)===parts[3]);
-  if(!key||!verify("sha256",Buffer.from(parts[1]!),key.pem,Buffer.from(parts[2]!,"base64url")))return;
+  if(!key||!verify("sha256",Buffer.from(parts[1]!),key.pem,Buffer.from(decodeURIComponent(parts[2]!),"base64url")))return;
   const args=new URLSearchParams(parts[1]);
   if(args.get("ad_unit")!==unit ||args.get("reward_amount")!==String(amount))return;
   const token=args.get("custom_data"),tx=args.get("transaction_id");

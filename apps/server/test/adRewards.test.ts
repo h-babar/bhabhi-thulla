@@ -10,6 +10,8 @@ test("Signed reward binds the ad unit, amount and ticket",async()=>{
  const data="ad_unit="+unit+"&custom_data=abc&reward_amount="+amount+"&transaction_id=xyz";
  const signed=(raw:string)=>raw+"&signature="+sign("sha256",Buffer.from(raw),pair.privateKey).toString("base64url")+"&key_id=123";
  const valid=signed(data);
+ const encoded=valid.replace(/signature=([^&]+)/,(_,v:string)=>"signature="+encodeURIComponent(v.padEnd(Math.ceil(v.length/4)*4,"=")));
+ assert.deepEqual(await verifyReward(encoded,keys),{token:"abc",tx:"xyz"});
  assert.deepEqual(await verifyReward(valid,keys),{token:"abc",tx:"xyz"});
  for(const invalid of [valid.replace("abc","def"),signed(data.replace(unit,"123")),signed(data.replace("amount="+amount,"amount=99")),valid+"&x=1",""])
    assert.equal(await verifyReward(invalid,keys),undefined);
@@ -27,4 +29,31 @@ test("Payout applies once, belongs to ticket owner, and cannot be reused",()=>{
  assert.equal(ads.status("b",a.token).paid,0);
  assert.equal(db.prepare("SELECT coins FROM users").get()?.coins,amount);
  db.close();
+});
+
+import express from "express";
+import {createProfileRouter} from "../src/profileRoutes.js";
+import {GameDatabase} from "../src/db.js";
+test("AdMob setup probes succeed without credit and a real ticket still requires a signature",async()=>{
+ const db=new GameDatabase(":memory:");
+ const app=express();
+ app.use("/api",createProfileRouter(db));
+ const server=app.listen(0,"127.0.0.1");
+ try{
+   await new Promise(resolve=>server.once("listening",()=>resolve(true)));
+   const addr=server.address();
+   if(!addr||typeof addr==="string")throw Error("No port");
+   const url="http://127.0.0.1:"+addr.port+"/api/ads/reward";
+   const player=db.getOrCreateGoogleProfile({providerUserId:"ssv",email:"ssv@example.org",displayName:"Player"});
+   const ticket=db.ads.issue(player.id);
+   for(const suffix of ["","?ad_unit=123&reward_amount=1&transaction_id=test","?custom_data=test&signature=sample&key_id=123"]){
+     const response=await fetch(url+suffix);
+     assert.equal(response.status,200);
+     assert.equal(await response.text(),"OK");
+   }
+   const forged=await fetch(url+"?custom_data="+ticket.token+"&transaction_id=bad&ad_unit="+unit+"&reward_amount="+amount);
+   assert.equal(forged.status,400);
+   assert.equal(db.ads.status(player.id,ticket.token).paid,0);
+   assert.equal(db.getPlayerProfile(player.id)?.coins,player.coins);
+ }finally{server.close();db.close()}
 });

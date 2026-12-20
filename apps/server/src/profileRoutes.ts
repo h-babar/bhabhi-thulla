@@ -130,7 +130,13 @@ export function createProfileRouter(db: GameDatabase,activity=()=>({players:0,ma
   });
   router.get("/ads/reward",async(req,res)=>{
     try{
-      const reward=await verifyReward(req.originalUrl.split("?")[1]??"");
+      res.set("Cache-Control","no-store");
+      // AdMob's URL verifier has no game-issued ticket. Acknowledge it without touching a wallet.
+      const query=req.originalUrl.slice(req.originalUrl.indexOf("?")+1);
+      const tickets=new URLSearchParams(query).getAll("custom_data");
+      if(tickets.length!==1 || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(tickets[0]!))
+        return res.status(200).send("OK");
+      const reward=await verifyReward(query);
       if(!reward)return res.status(400).send("Invalid reward");
       db.ads.credit(reward.token,reward.tx);
       return res.status(200).send("OK");
