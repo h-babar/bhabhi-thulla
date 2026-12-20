@@ -7,7 +7,7 @@ import { refreshNativeAuthToken } from "@/store/authStore";
 const empty: FriendsSnapshot = { friends: [], incomingRequests: [], outgoingRequests: [], gameInvites: [], recentPlayers: [], onlineCount: 0 };
 interface FriendsState {
   authenticated: boolean; loading: boolean; error?: string; snapshot: FriendsSnapshot; results: SocialPlayerProfile[];
-  authenticate: (token?: string) => void; search: (query: string) => void; sendRequest: (id: string) => void; accept: (id: string) => void; decline: (id: string) => void; removeFriend: (id: string) => void; blockPlayer: (id: string) => void; invite: (id: string) => void; join: (id: string) => void; acceptInvite: (id: string) => void; declineInvite: (id: string) => void; refresh: () => void;
+  authenticate: (token?: string) => void; search: (query: string) => void; sendRequest: (id: string) => Promise<FriendActionResponse>; accept: (id: string) => void; decline: (id: string) => void; removeFriend: (id: string) => void; blockPlayer: (id: string) => void; invite: (id: string) => void; join: (id: string) => void; acceptInvite: (id: string) => void; declineInvite: (id: string) => void; refresh: () => void;
 }
 
 let listenersInstalled = false;
@@ -36,7 +36,18 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
     },
     refresh: () => getNativeSocket().emit("friends:refresh", apply),
     search: (query) => { const clean = query.trim(); if (clean.length < 2) { set({ results: [] }); return; } set({ loading: true }); getNativeSocket().emit("friends:search", { query: clean }, (response) => set({ loading: false, results: response.players ?? [], error: response.ok ? undefined : response.error })); },
-    sendRequest: (profileId) => action("friends:request", { profileId }),
+    sendRequest: async (profileId) => {
+      const socket = getNativeSocket();
+      if (!socket.connected) return { ok:false, error:"Reconnect to send your friend request." };
+      try {
+        const response = await socket.timeout(10000).emitWithAck("friends:request", { profileId });
+        apply(response);
+        return response;
+      } catch {
+        if (socket.connected) get().refresh();
+        return { ok:false, error:"Could not confirm your request. Check the player's status before trying again." };
+      }
+    },
     accept: (requestId) => action("friends:acceptRequest", { requestId }),
     decline: (requestId) => action("friends:declineRequest", { requestId }),
     removeFriend: (profileId) => action("friends:remove", { profileId }),

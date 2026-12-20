@@ -4,8 +4,8 @@ import { ClubArtwork } from "@/components/ui/ClubArtwork";
 import { LinearGradient } from "expo-linear-gradient";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { AppScreen } from "@/components/ui/AppScreen";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
@@ -18,12 +18,15 @@ export function SocialScreen() {
   const router = useRouter();
   const { fromMatch } = useLocalSearchParams<{ fromMatch?: string }>();
   const [filter,setFilter]=useState<"All"|"Online"|"Recent">("All");
+  const [notice,showNotice]=useState<{name:string;id:string;error?:string}>();
+  const inFlight=useRef(new Set<string>());
+  const [sending,setSending]=useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [joining,waitForTable]=useState(false);
   const viewer=useNativeAuthStore(s=>s.profile?.id);
   const token = useNativeAuthStore((state) => state.authToken);
   const activeTable = useNativeGameStore((state) => state.roomState);
-  const { snapshot, results, loading, error, authenticate, search, sendRequest, accept, decline, removeFriend, blockPlayer, invite, join, acceptInvite, declineInvite } = useFriendsStore();
+  const { authenticated, snapshot, results, loading, error, authenticate, search, sendRequest, accept, decline, removeFriend, blockPlayer, invite, join, acceptInvite, declineInvite } = useFriendsStore();
   useEffect(()=>{
     if(!joining)return;
     if(error){waitForTable(false);return;}
@@ -35,6 +38,29 @@ export function SocialScreen() {
     return ()=>clearTimeout(timer);
   },[joining,error,activeTable,router]);
   useEffect(() => { authenticate(token); }, [authenticate, token]);
+  type Player = typeof results[number];
+  function status(player:Player,recent=false){
+    if(snapshot.friends.some(f=>f.id===player.id)||(!authenticated&&player.relationship==="friends"))return recent?"INVITE":"FRIEND";
+    if(snapshot.outgoingRequests.some(r=>r.profile.id===player.id)||(!authenticated&&player.relationship==="request_sent"))return "PENDING";
+    if(sending.includes(player.id))return "SENDING";
+    if(snapshot.incomingRequests.some(r=>r.profile.id===player.id))return "ACCEPT";
+    return "ADD";
+  }
+  async function add(player:Player){
+    Keyboard.dismiss();
+    const incoming=snapshot.incomingRequests.find(r=>r.profile.id===player.id);
+    if(incoming){accept(incoming.id);return;}
+    if(status(player)!=="ADD"||inFlight.current.has(player.id))return;
+    inFlight.current.add(player.id);
+    setSending([...inFlight.current]);
+    try{
+      const result=await sendRequest(player.id);
+      showNotice({name:player.displayName,id:player.id,error:result.ok?undefined:result.error||"Please try again."});
+    }finally{
+      inFlight.current.delete(player.id);
+      setSending([...inFlight.current]);
+    }
+  }
   const canReturnToTable = fromMatch === "1" && Boolean(activeTable && activeTable.status !== "game_over");
   const returnButton = canReturnToTable ? <Pressable accessibilityLabel="Return to table" onPress={() => router.replace("/match")} style={styles.returnTable}><MaterialCommunityIcons name="cards-playing-outline" size={19} color={colors.ink} /><Text style={styles.returnTableText}>TABLE</Text></Pressable> : undefined;
   const friends=snapshot.friends.filter(f=>filter!=="Online" || f.presence.status!=="offline")
@@ -53,17 +79,31 @@ export function SocialScreen() {
     </View>
     <Groups/>
     {snapshot.gameInvites.filter((invite) => invite.status === "pending" && invite.recipient.id===viewer).map((invite) => <View key={invite.id} style={[styles.inviteCard, glassPanel]}><MaterialCommunityIcons name="cards-playing-outline" size={26} color={colors.goldBright} /><View style={styles.grow}><Text style={styles.name}>{invite.sender.displayName} invited you</Text><Text style={styles.muted}>Join their private table</Text></View><Small icon="check" onPress={() => {waitForTable(true);acceptInvite(invite.id);}} /><Small icon="close" danger onPress={() => declineInvite(invite.id)} /></View>)}
-    <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}><Phrase label={"FIND PLAYERS"}/></Text><View style={styles.searchRow}><TextInput onChangeText={(value) => { setQuery(value); search(value); }} autoCapitalize="none" autoCorrect={false} placeholder="Search by username" placeholderTextColor="#B6D9DD" style={styles.input} value={query} /><MaterialCommunityIcons name="magnify" size={22} color={colors.emerald} /></View>{results.map((player) => <Person key={player.id} profile={player} action={player.relationship === "friends" ? "FRIEND" : player.relationship === "request_sent" ? "SENT" : "ADD"} onPress={() => sendRequest(player.id)} />)}</View>
+    <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}><Phrase label={"FIND PLAYERS"}/></Text><View style={styles.searchRow}><TextInput onChangeText={(value) => { setQuery(value); search(value); }} autoCapitalize="none" autoCorrect={false} placeholder="Search by username" placeholderTextColor="#B6D9DD" style={styles.input} value={query} /><MaterialCommunityIcons name="magnify" size={22} color={colors.emerald} /></View>{results.map((player) => <Person key={player.id} profile={player} action={status(player)} onPress={() => void add(player)} />)}</View>
     {snapshot.incomingRequests.length > 0 && <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}><Phrase label={"REQUESTS"}/></Text>{snapshot.incomingRequests.map((request) => <View key={request.id} style={styles.person}><PlayerAvatar name={request.profile.displayName} url={request.profile.avatarUrl} size={44} /><View style={styles.grow}><Text style={styles.name}>{request.profile.displayName}</Text><Text style={styles.muted}>@{request.profile.username}</Text></View><Small icon="check" onPress={() => accept(request.id)} /><Small icon="close" danger onPress={() => decline(request.id)} /></View>)}</View>}
     <View style={styles.tabs}>{(["All","Online","Recent"] as const).map(item=><Pressable accessibilityRole="tab" accessibilityState={{selected:item===filter}} key={item} onPress={()=>setFilter(item)} style={[styles.tab,item===filter && styles.chosen]}><Text style={[styles.tabText,item===filter && {color:"#18271f"}]}>{item}</Text></Pressable>)}</View>
     {filter!=="Recent" && <View style={[styles.panel, glassPanel]}><View style={styles.sectionHead}><Text style={styles.kicker}><Phrase label={"YOUR FRIENDS"}/></Text><Text style={styles.count}>{friends.length}</Text></View>{friends.length ? friends.map((friend) => <Person key={friend.id} profile={friend} action={friend.presence.joinable ? "JOIN" : friend.presence.status === "offline" ? "OFFLINE" : "INVITE"} onPress={() => {waitForTable(true);friend.presence.joinable ? join(friend.id) : invite(friend.id);}} onLongPress={() => Alert.alert(friend.displayName, "Manage this player", [{ text: "Cancel", style: "cancel" }, { text: "Remove friend", onPress: () => removeFriend(friend.id) }, { text: "Block", style: "destructive", onPress: () => blockPlayer(friend.id) }])} />) : <Text style={styles.empty}>{filter==="Online"?"No friends online right now. Check Recent to find past opponents.":"Search for a player above to add your first friend."}</Text>}</View>}
     {filter==="Recent" && !snapshot.recentPlayers.length && <Text style={styles.empty}>Players you meet at online tables will appear here.</Text>}
-    {filter==="Recent" && snapshot.recentPlayers.length > 0 && <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}>RECENTLY PLAYED WITH</Text>{snapshot.recentPlayers.map((recent) => recent.profile ? <Person key={recent.id} profile={recent.profile} action={recent.profile.relationship === "friends" ? "INVITE" : recent.profile.relationship === "request_sent" ? "SENT" : "ADD"} onPress={() => recent.profile!.relationship === "friends" ? (waitForTable(true),invite(recent.profile!.id)) : sendRequest(recent.profile!.id)} /> : <View key={recent.id} style={styles.person}><PlayerAvatar name={recent.displayName} size={44} /><View style={styles.grow}><Text style={styles.name}>{recent.displayName}</Text><Text style={styles.muted}>{recent.gameMode} · {new Date(recent.playedAt).toLocaleDateString()}</Text></View></View>)}</View>}
+    {filter==="Recent" && snapshot.recentPlayers.length > 0 && <View style={[styles.panel, glassPanel]}><Text style={styles.kicker}>RECENTLY PLAYED WITH</Text>{snapshot.recentPlayers.map((recent) => recent.profile ? <Person key={recent.id} profile={recent.profile} action={status(recent.profile,true)} onPress={()=>status(recent.profile!,true)==="INVITE" ? (waitForTable(true),invite(recent.profile!.id)) : void add(recent.profile!)} /> : <View key={recent.id} style={styles.person}><PlayerAvatar name={recent.displayName} size={44} /><View style={styles.grow}><Text style={styles.name}>{recent.displayName}</Text><Text style={styles.muted}>{recent.gameMode} · {new Date(recent.playedAt).toLocaleDateString()}</Text></View></View>)}</View>}
+    {notice&&<Modal transparent animationType="fade" onRequestClose={()=>showNotice(undefined)}>
+      <View style={{flex:1,alignItems:"center",justifyContent:"center",padding:16,backgroundColor:"#020A14C9"}}>
+        <LinearGradient colors={["#16494A","#0C2434","#091C2C"]} style={{width:"100%",maxWidth:380,padding:20,gap:12,borderRadius:24,borderWidth:1,borderColor:colors.gold,alignItems:"center"}}>
+          <View style={{padding:11,borderRadius:32,backgroundColor:"#092734",borderWidth:1,borderColor:colors.gold}}>
+            <MaterialCommunityIcons name={notice.error?"alert-circle-outline":"account-check-outline"} size={32} color={colors.gold}/>
+          </View>
+          <Text accessibilityRole="header" style={{fontWeight:"900",fontSize:21,color:colors.gold,textAlign:"center"}}>{notice.error?"Request not confirmed":"Friend request sent"}</Text>
+          <Text accessibilityLiveRegion="polite" style={{color:colors.ivory,fontSize:15,lineHeight:21,textAlign:"center"}}>{notice.error||(snapshot.friends.some(f=>f.id===notice.id)?notice.name+" accepted your request.":"Waiting for "+notice.name+" to accept your request.")}</Text>
+          <Pressable accessibilityRole="button" onPress={()=>showNotice(undefined)} style={({pressed})=>({minHeight:44,alignItems:"center",justifyContent:"center",width:"100%",borderRadius:14,backgroundColor:pressed?"#E3AE5F":"#FFDA91"})}>
+            <Text style={{color:colors.ink,fontSize:15,fontWeight:"900"}}>Got it</Text>
+          </Pressable>
+        </LinearGradient>
+      </View>
+    </Modal>}
     {loading && <Text style={styles.muted}>Updating player network...</Text>}{error && <Text style={styles.error}>{error}</Text>}
   </AppScreen>;
 }
 
-function Person({ profile, action, onPress, onLongPress }: { profile: { displayName: string; username: string; avatarUrl?: string; presence: { status: string } }; action: string; onPress: () => void; onLongPress?: () => void }) { const active = action !== "FRIEND" && action !== "SENT" && action !== "OFFLINE"; return <Pressable accessibilityHint={onLongPress ? "Hold to manage this friend" : undefined} onLongPress={onLongPress} style={styles.person}><PlayerAvatar name={profile.displayName} url={profile.avatarUrl} size={44} online={profile.presence.status !== "offline"} /><View style={styles.grow}><Text numberOfLines={1} style={styles.name}>{profile.displayName}</Text><Text style={styles.muted}>@{profile.username} · {profile.presence.status.replace("_", " ")}</Text></View><Pressable disabled={!active} onPress={onPress} style={[styles.action,action==="JOIN" && {backgroundColor:"#f5c873",borderColor:"#ffe9a5"}, !active && styles.disabled]}><Text style={[styles.actionText,action==="JOIN" && {color:"#152b22"}]}>{action}</Text></Pressable></Pressable>; }
+function Person({ profile, action, onPress, onLongPress }: { profile: { displayName: string; username: string; avatarUrl?: string; presence: { status: string } }; action: string; onPress: () => void; onLongPress?: () => void }) { const active = action !== "FRIEND" && action !== "PENDING" && action !== "SENDING" && action !== "OFFLINE"; return <Pressable accessibilityHint={onLongPress ? "Hold to manage this friend" : undefined} onLongPress={onLongPress} style={styles.person}><PlayerAvatar name={profile.displayName} url={profile.avatarUrl} size={44} online={profile.presence.status !== "offline"} /><View style={styles.grow}><Text numberOfLines={1} style={styles.name}>{profile.displayName}</Text><Text style={styles.muted}>@{profile.username} · {profile.presence.status.replace("_", " ")}</Text></View><Pressable accessibilityRole="button" accessibilityState={{disabled:!active}} disabled={!active} onPress={onPress} style={[styles.action,action==="JOIN" && {backgroundColor:"#f5c873",borderColor:"#ffe9a5"}, !active && styles.disabled,action==="PENDING"&&{flexDirection:"row",gap:5,alignItems:"center",opacity:1,backgroundColor:"#284143",borderColor:"#c7a564"}]}>{action==="PENDING"&&<MaterialCommunityIcons name="clock-outline" size={14} color={colors.gold}/>}<Text style={[styles.actionText,action==="PENDING"&&{color:colors.gold},action==="JOIN" && {color:"#152b22"}]}>{action}</Text></Pressable></Pressable>; }
 function Small({ icon, onPress, danger = false }: { icon: "check" | "close"; onPress: () => void; danger?: boolean }) { return <Pressable onPress={onPress} style={styles.small}><MaterialCommunityIcons name={icon} size={20} color={danger ? colors.danger : colors.emerald} /></Pressable>; }
 const styles = StyleSheet.create({
   hero:{overflow:"hidden",borderRadius:22,padding:19,gap:8,borderWidth:1,borderColor:"#98794a",backgroundColor:"#0c2635"},
