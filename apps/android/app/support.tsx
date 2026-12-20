@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {View,Text,StyleSheet,Pressable,TextInput,Linking} from "react-native";
+import {Alert,View,Text,StyleSheet,Pressable,TextInput,Linking} from "react-native";
 import {MaterialCommunityIcons} from "@expo/vector-icons";
 import {AppScreen} from "@/components/ui/AppScreen";
 import {useNativeAuthStore} from "@/store/authStore";
@@ -13,8 +13,9 @@ export default function Support(){
 function Centre({token}:{token?:string}){
  const [inbox,setInbox]=useState<Inbox>(),[dashboard,setDashboard]=useState<Dashboard>();
  const [category,choose]=useState("Problem"),[message,write]=useState("");
+ const [username,name]=useState(""),[reason,explain]=useState("");
  const [busy,working]=useState(false),[notice,say]=useState("");
- async function run(action:"load"|"send"|"review",id?:number){
+ async function run(action:"load"|"send"|"review",id?:Parameters<typeof reviewDashboard>[1]){
    if(busy)return;
    working(true);say("");
    try{
@@ -22,7 +23,7 @@ function Centre({token}:{token?:string}){
        await Linking.openURL("mailto:engr.hamza080@gmail.com?subject="+encodeURIComponent("Bhabhi Thulla • "+category)+"&body="+encodeURIComponent(message));
      }else if(action==="review"){
        setDashboard(await reviewDashboard(token,id));
-       if(id)say("Request resolved");
+       if(id)say(typeof id==="number"?"Request resolved":"Changes saved");
      }else{
        setInbox(await supportInbox(token,action==="send"?{category,message}:undefined));
        if(action==="send"){write("");say("Thanks! Your request is now in your inbox.")}
@@ -40,6 +41,16 @@ function Centre({token}:{token?:string}){
   <View style={s.row}>{button("Refresh",()=>void run("review"),true)}{button("Support centre",()=>{setDashboard(undefined);void run("load")})}</View>{status}
   <View style={s.row}>{[["Connected seats",dashboard.players],["Live matches",dashboard.matches],["Accounts",dashboard.accounts],["Wallet coins",dashboard.coins],["Credits · 24h",dashboard.credits],["Debits · 24h",dashboard.debits]].map(([name,value])=>
     <View key={name} style={[s.card,{flexGrow:1,minWidth:"30%"}]}><Text style={s.body}>{name}</Text><Text style={s.title}>{value?.toLocaleString()}</Text></View>)}</View>
+  <View style={s.card}><Text style={s.title}>Service controls</Text>
+  <Text style={s.body}>Cloud saves · {dashboard.storage?.state??"Unknown"} · Revision {dashboard.storage?.revision??"—"}</Text>
+  <Text style={s.body}>Wallet discrepancies · {dashboard.discrepancies?.map(d=>d.username).join(", ")||"None detected"}</Text>
+  {button(dashboard.maintenance?"Resume new games":"Pause new games",()=>Alert.alert("Change matchmaking?","Current games can finish.",[{text:"Cancel"},{text:"Confirm",onPress:()=>void run("review",{maintenance:!dashboard.maintenance})}]))}
+  </View><View style={s.card}>
+  <Text style={s.title}>Account review</Text>
+  <TextInput style={[s.input,{minHeight:44}]} placeholder="Exact username" placeholderTextColor="#aacadd" value={username} onChangeText={name} autoCapitalize="none"/>
+  <TextInput style={[s.input,{minHeight:44}]} placeholder="Reason shown to the player" placeholderTextColor="#aacadd" value={reason} onChangeText={explain} maxLength={180}/>
+  <View style={s.row}>{["Warn","Suspend 24h","Restore"].map(action=>button(action,()=>Alert.alert(action+" · "+username,reason,[{text:"Cancel"},{text:"Confirm",onPress:()=>void run("review",{action,username:username.trim(),reason})}]),false,!username.trim()||reason.trim().length<5))}</View>
+  {dashboard.reviews?.map((r,i)=><Text key={i} style={s.body}>{r.username} · {r.action} · {r.reason} · {new Date(r.at).toLocaleString()}</Text>)}</View>
   <Text style={s.title}>Fair play · Last 24 hours</Text><Text style={s.body}>Review only. These patterns do not prove intent. Credit bursts use the last 10 minutes.</Text>
   {!dashboard.flags.length&&<Text style={s.gold}>No unusual patterns detected</Text>}
   {dashboard.flags.map((f,i)=><View key={i} style={s.card}><Text style={s.gold}>{f.username} · {f.category}</Text><Text style={s.body}>{f.evidence}</Text></View>)}

@@ -133,3 +133,9 @@ export function isFirebaseSessionError(error: unknown): boolean {
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
   return ["auth/user-disabled", "auth/user-token-expired", "auth/invalid-user-token"].includes(code);
 }
+
+export async function deleteSignIn(){
+ const user=firebaseAuth().currentUser;
+ if(!user)throw Error("No signed-in account");
+ await FirebaseAuth.deleteUser(user);
+}

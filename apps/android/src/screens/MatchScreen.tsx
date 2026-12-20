@@ -1,3 +1,5 @@
+import {useContext as useAgeContext} from "react";
+import {Teen} from "@/components/PlayerAccess";
 import {TableBudget} from "@/hooks/tableBudget";
 import {useSignal} from "@/hooks/useSignal";
 import {useWalletData,Returns} from "@/components/StakePicker";
@@ -69,6 +71,7 @@ export function MatchScreen() {
   useMatchLifecycle();
   const router = useRouter();
   const eventProgress = usePlayerEventProgress();
+  const teen=useAgeContext(Teen);
   const pathname = usePathname();
   const { practice } = useLocalSearchParams<{ practice?: string }>();
   const insets = useSafeAreaInsets();
@@ -253,13 +256,13 @@ export function MatchScreen() {
       return;
     }
     setLeaveOpen(false);
-    router.replace(activeEvent ? "/(tabs)/events" : "/(tabs)");
+    router.replace(teen?"/":activeEvent ? "/(tabs)/events" : "/(tabs)");
   };
 
   const leaveLocally = () => {
     clearRoom();
     setLeaveOpen(false);
-    router.replace("/(tabs)");
+    router.replace(teen?"/":"/(tabs)");
   };
 
   const play = async () => {
@@ -352,7 +355,7 @@ export function MatchScreen() {
         onChat={() => setChatOpen(true)}
         onTalk={pushToTalk && ["muted","connected"].includes(voice.status)?voice.toggleMute:undefined}
         onVoice={toggleVoice}
-        onProfile={() => router.push("/(tabs)/profile" as never)}
+        onProfile={() => !teen && router.push("/(tabs)/profile" as never)}
       />
 
 

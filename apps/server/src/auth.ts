@@ -19,6 +19,10 @@ export interface TrustedPlayerProfile extends PlayerProfilePayload {
 }
 
 let firebaseReady = false;
+let accessCheck:(uid:string,authTime:number)=>string|undefined=()=>undefined;
+export function installAccessCheck(db:GameDatabase){
+  accessCheck=(uid,time)=>db.care.restriction(uid,time);
+}
 
 export function initializeFirebaseAdmin(): boolean {
   if (!config.firebaseProjectId) return false;
@@ -40,9 +44,13 @@ export async function verifyFirebaseToken(token: string): Promise<DecodedIdToken
   if (!isGoogleAuthEnabled()) {
     throw new Error("Google sign-in has not been configured on the server.");
   }
-  return getAuth().verifyIdToken(token);
+  const decoded=await getAuth().verifyIdToken(token);
+  const denied=accessCheck(decoded.uid,decoded.auth_time);
+  if(denied)throw new AccessDenied(denied);
+  return decoded;
 }
 
+class AccessDenied extends Error {}
 export function requireAuth() {
   return async (request: AuthenticatedRequest, response: Response, next: NextFunction): Promise<void> => {
     const token = bearerToken(request);
@@ -53,7 +61,8 @@ export function requireAuth() {
     try {
       request.authUser = await verifyFirebaseToken(token);
       next();
-    } catch {
+    } catch (error) {
+      if(error instanceof AccessDenied){response.status(403).json({ok:false,error:error.message});return}
       response.status(401).json({ ok: false, error: "Your sign-in session has expired. Please sign in again." });
     }
   };

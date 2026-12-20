@@ -1,3 +1,5 @@
+import {Access,Teen} from "@/components/PlayerAccess";
+import {useContext} from "react";
 import {observeErrors} from "@/store/diagnostics";
 import { observeHighlights } from "@/store/highlights";
 import "react-native-gesture-handler";
@@ -23,12 +25,15 @@ import { EventProgressObserver } from "@/components/events/EventProgressObserver
 if (Platform.OS === "android") NativeSplashScreen.setOptions({fade:true,duration:390});
 void NativeSplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+function AdultServices(){
   useNotificationRouting();
   useClubAccount();
   useEffect(observeOfflineRewards, []);
   useEffect(observeErrors,[]);
   useEffect(observeHighlights, []);
+  return <EventProgressObserver />;
+}
+export default function RootLayout() {
   const splashHandled=useRef(false);
   const onRootLayout = useCallback((_event: LayoutChangeEvent) => {
     if(splashHandled.current)return;
@@ -47,7 +52,15 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView onLayout={onRootLayout} style={styles.root}>
       <SafeAreaProvider>
-        <EventProgressObserver />
+        <Access><Routes/></Access>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+function Routes(){
+ const teen=useContext(Teen);
+ return (<>
+        {!teen&&<AdultServices/>}
         <StatusBar style="light" hidden />
         <Stack
           screenOptions={{
@@ -60,15 +73,27 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="index" />
+          <Stack.Protected guard={!teen}>
+          <Stack.Screen name="care"/>
+          <Stack.Screen name="support"/>
+          <Stack.Screen name="clubhouse"/>
+          <Stack.Screen name="lesson"/>
+          <Stack.Screen name="online-match"/>
+          <Stack.Screen name="prepare"/>
+          <Stack.Screen name="royal"/>
+          <Stack.Screen name="season"/>
+          <Stack.Screen name="wallet"/>
           <Stack.Screen name="auth" options={{ gestureEnabled: false }} />
           <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
           <Stack.Screen name="lobby" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="rankings" />
           <Stack.Screen name="edit-profile" />
-          <Stack.Screen name="rules" />
+
           <Stack.Screen name="join/[code]" />
           <Stack.Screen name="event/[id]" />
+          </Stack.Protected>
+          <Stack.Screen name="rules" />
           <Stack.Screen name="results" />
           <Stack.Screen
             name="match"
@@ -77,9 +102,7 @@ export default function RootLayout() {
               animation: "fade"
             }}
           />
-        </Stack>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+        </Stack></>
   );
 }
 

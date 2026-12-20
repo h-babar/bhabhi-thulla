@@ -1,3 +1,4 @@
+import {policyPages} from "./policies.js";
 import {connectNeon,NeonStore} from "./neonStore.js";
 import {cloudSnapshots} from "./snapshot.js";
 import type {
@@ -15,7 +16,7 @@ import { Server } from "socket.io";
 import { config } from "./config.js";
 import { GameDatabase } from "./db.js";
 import { createProfileRouter } from "./profileRoutes.js";
-import { trustedPlayerPayload } from "./auth.js";
+import { installAccessCheck, trustedPlayerPayload } from "./auth.js";
 import { RoomManager, normalizeRoomCode } from "./roomManager.js";
 import { VoiceSignalingService } from "./voiceSignaling.js";
 import { FriendsService } from "./friendsService.js";
@@ -41,6 +42,7 @@ async function restore(store:NeonStore){
 }
 const db=cloud?await restore(cloud):new GameDatabase(config.sqlitePath);
 await cloud?.barrier();
+installAccessCheck(db);
 let draining=false;
 const cloudTimer=saveCloud?setInterval(()=>void saveCloud(db.revision()).catch(()=>console.error("Cloud snapshot failed")),120000):undefined;
 const pushNotifications = new PushNotificationService(db);
@@ -106,10 +108,15 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
 app.use(morgan(config.nodeEnv === "production" ? "combined" : "dev"));
 
+policyPages(app);
 app.get("/health", (_request, response) => {
   response.json({
     ok: true,
     service: "bhabhi-thulla-api",
+    maintenance: db.care.maintenance,
+    matches:roomManager.activity().matches,
+    minimumBuild:Number(process.env.MIN_ANDROID_BUILD)||0,
+    latestBuild:Number(process.env.LATEST_ANDROID_BUILD)||0,
     storage: cloud ? "neon" : "local",
     saving: cloud?.unavailable ? "retrying" : "ready",
     rooms: roomManager.listRooms().length,
@@ -145,6 +152,15 @@ app.use("/api", createProfileRouter(db,()=>({...roomManager.activity(),storage:c
 io.on("connection", (socket) => {
   if(cloud)socket.use((_,next)=>{
     if(draining || cloud.unavailable){socket.emit("gameError","Reconnecting player saves");socket.disconnect(true);return}
+    next();
+  });
+  socket.use(([event,...args],next)=>{
+    if(db.care.maintenance && ["room:create","createRoom","room:quickPlay","room:playWithBots","room:startTournament","matchmaking:join","startGame","game:start","game:rematch","room:start","room:rematch","rematch"].includes(event)){
+      const error="Maintenance in progress. Existing games can finish. Please try later.";
+      const ack=args.at(-1);
+      if(typeof ack==="function")ack({ok:false,error});
+      socket.emit("gameError",error);return;
+    }
     next();
   });
   installMatchmakingSocket(socket, matchmaking, db);

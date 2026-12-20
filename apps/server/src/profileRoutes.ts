@@ -1,3 +1,4 @@
+import {challenge,checkPlay} from "./integrity.js";
 import {adminAllowed} from "./operations.js";
 import type {
   AuthProfileResponse,
@@ -21,6 +22,22 @@ const imageVisibilities = new Set(["everyone", "friends", "nobody"]);
 
 export function createProfileRouter(db: GameDatabase,activity=()=>({players:0,matches:0})): Router {
   const router = Router();
+  router.post("/account/delete",requireAuth(),createRateLimiter(5,60000),(req:AuthenticatedRequest,res)=>{
+    const user=req.authUser!;
+    if(req.body?.confirm!=="DELETE" || !user.auth_time || Date.now()/1000-user.auth_time>270){
+      res.status(403).json({error:"Sign out and sign back in before deleting your account."});return;
+    }
+    if(!db.care.erase(user.uid)){res.status(409).json({error:"Please wait for your active tables and stakes to finish."});return;}
+    res.json({ok:true});
+  });
+  router.get("/account/notice",requireAuth(),(req:AuthenticatedRequest,res)=>res.json({notice:db.care.notice(req.authUser!.uid),integrity:challenge(req.authUser!.uid)}));
+  router.post("/account/integrity",requireAuth(),createRateLimiter(10,60000),async(req:AuthenticatedRequest,res)=>{
+    try{
+      const verified=await checkPlay(req.authUser!.uid,req.body?.proof);
+      if(!verified)console.warn("Unverified Play installation");
+      res.json({verified});
+    }catch{res.status(503).json({error:"Verification currently unavailable"})}
+  });
   router.route("/support").get(requireAuth(),support).post(requireAuth(),support);
   function support(req:AuthenticatedRequest,res:Response){
     res.set("Cache-Control","no-store");
@@ -36,10 +53,16 @@ export function createProfileRouter(db: GameDatabase,activity=()=>({players:0,ma
   function admin(req:AuthenticatedRequest,res:Response){
     res.set("Cache-Control","no-store");
     if(!adminAllowed(req.authUser!)){res.status(403).json({error:"Administrator access required."});return;}
-    if(req.method==="POST" && !db.operations.resolve(req.body?.id)){
+    if(req.method==="POST" && typeof req.body?.maintenance==="boolean"){
+      db.care.setMaintenance(req.body.maintenance);
+    }else if(req.method==="POST" && req.body?.action){
+      if(!db.care.review(String(req.body.username??""),String(req.body.action),String(req.body.reason??""),req.authUser!.uid)){
+        res.status(400).json({error:"Check the username and enter a reason (5–180 characters)."});return;
+      }
+    }else if(req.method==="POST" && !db.operations.resolve(req.body?.id)){
       res.status(409).json({error:"Ticket no longer open. Refresh the dashboard."});return;
     }
-    res.json({...activity(),...db.operations.dashboard()});
+    res.json({...activity(),...db.operations.dashboard(),...db.care.summary()});
   }
   const usernameLimit = createRateLimiter(20, 60_000);
   const updateLimit = createRateLimiter(12, 60_000);

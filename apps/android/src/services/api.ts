@@ -113,13 +113,18 @@ export const loadWorld=(token:string,params:Record<string,string>={})=>request<i
 
 type Ticket={id:number;category:string;message:string;created:number;status:string};
 export type Inbox={admin:boolean;tickets:Ticket[]};
-export type Dashboard={players:number;matches:number;accounts:number;coins:number;credits:number;debits:number;
+export type Dashboard={storage?:{state:string;revision:number;saved?:number};maintenance:boolean;discrepancies:{username:string}[];reviews:{username:string;reason:string;action:string;at:number}[];players:number;matches:number;accounts:number;coins:number;credits:number;debits:number;
   flags:{username:string;category:string;evidence:string}[];
   reports:{username:string;reason:string;reporters:number;created:number}[];
   tickets:(Ticket & {username:string})[]};
 export function supportInbox(token:string,body?:{message:string;category:string}){
   return request<Inbox>("/api/support",token,body?{method:"POST",body:JSON.stringify(body)}:{});
 }
-export function reviewDashboard(token:string,id?:number){
-  return request<Dashboard>("/api/admin",token,id?{method:"POST",body:JSON.stringify({id})}:{});
+export function reviewDashboard(token:string,id?:number|{maintenance:boolean}|{username:string;reason:string;action:string}){
+  return request<Dashboard>("/api/admin",token,id?{method:"POST",body:JSON.stringify(typeof id==="number"?{id}:id)}:{});
 }
+
+export function eraseAccount(token:string){return request<{ok:boolean}>("/api/account/delete",token,{method:"POST",body:JSON.stringify({confirm:"DELETE"})})}
+export function fetchNotice(token:string){return request<{notice?:{reason:string};integrity?:{project:string;hash:string}}>("/api/account/notice",token)}
+
+export function reportPlay(token:string,proof:string){return request<{verified:boolean}>("/api/account/integrity",token,{method:"POST",body:JSON.stringify({proof})})}

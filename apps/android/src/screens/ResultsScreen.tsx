@@ -1,3 +1,5 @@
+import {useContext as useAgeContext} from "react";
+import {Teen} from "@/components/PlayerAccess";
 import {RematchCountdown} from "@/components/game/RematchCountdown";
 import {VictoryPodium} from "@/components/game/VictoryPodium";
 import {RoyalReward,type Award} from "@/components/ui/RoyalReward";
@@ -31,6 +33,7 @@ import { useOnlineMatchStore } from "@/store/onlineMatchStore";
 import { colors } from "@/theme/tokens";
 
 export function ResultsScreen() {
+ const teen=useAgeContext(Teen);
   const t=useT();
   const wallet = useOfflineWallet();
   const setup = useMatchSetup();
@@ -129,7 +132,7 @@ export function ResultsScreen() {
         {state.rematch&&<RematchCountdown key={state.rematch.id} state={state}/>}
         {(state.rematch || rematchAccepted) && <View accessibilityLiveRegion="polite" style={styles.rematchStatus}><MaterialCommunityIcons name="account-check-outline" size={17} color={colors.emerald} /><Text style={styles.rematchStatusText}>{acceptedCount} of {requiredCount} players accepted{state.roomMode === "online_quick_match" ? " · Open seats will search for players" : ""}</Text></View>}
         {self && <Pressable accessibilityRole="button" disabled={rematchAccepted || acceptedBySelf} onPress={() => state.roomCode==="OFFLINE" ? setup.ask(replay) : void replay()} style={({ pressed }) => [styles.rematch, (rematchAccepted || acceptedBySelf) && styles.disabled, pressed && styles.pressed]}><MaterialCommunityIcons name={rematchAccepted || acceptedBySelf ? "check" : "refresh"} size={19} color={colors.ink} /><Text style={styles.rematchText}>{rematchAccepted || acceptedBySelf ? "Rematch accepted" : state.roomCode==="OFFLINE"?t("Play again"):"Free rematch"}</Text></Pressable>}
-        <View style={styles.actions}><Pressable accessibilityRole="button" disabled={sharing} onPress={() => void share()} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.gold} /><Text style={styles.secondaryText}>{sharing ? "Preparing…" : "Share certificate"}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { clearRoom(); router.replace("/(tabs)"); }} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="home-outline" size={17} color={colors.ivoryMuted} /><Text style={styles.secondaryText}><Phrase label={"Home"}/></Text></Pressable></View>
+        <View style={styles.actions}><Pressable accessibilityRole="button" disabled={sharing} onPress={() => void share()} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.gold} /><Text style={styles.secondaryText}>{sharing ? "Preparing…" : "Share certificate"}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { clearRoom(); router.replace(teen?"/":"/(tabs)"); }} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><MaterialCommunityIcons name="home-outline" size={17} color={colors.ivoryMuted} /><Text style={styles.secondaryText}><Phrase label={"Home"}/></Text></Pressable></View>
         </>}
       </View>
       <View ref={cardRef} collapsable={false} style={[styles.capture, landscape && {flex:1}, compact && styles.captureCompact]}>
@@ -146,7 +149,7 @@ export function ResultsScreen() {
           <View style={styles.grow}><Text numberOfLines={1} style={[styles.player,index===0 && {color:"#FFEDBE",fontWeight:"900",fontSize:15}]}>{player.username}{player.isYou ? " · You" : ""}</Text>{!crowded && <Text style={styles.playerKind}>{player.isBot ? "BOT" : "PLAYER"}</Text>}</View>
           <View style={styles.placementStatus}>{index === 0 && player.id !== state.bhabhiId && <MaterialCommunityIcons name="star-four-points" size={15} color={colors.gold} />}<Text style={[styles.status,index===0 && {color:"#FFE49F"}, player.id === state.bhabhiId && styles.bhabhiText]}>{player.id === state.bhabhiId ? "BHABHI" : index === 0 ? "FIRST OUT" : "ESCAPED"}</Text></View>
         </View>)}</View>
-        {finish && finish.matchId===state.matchId && <Pressable accessibilityRole="button" onPress={()=>router.push("/rankings" as never)} style={[styles.streak,{marginTop:9,backgroundColor:"#102d3f"}]}>
+        {finish && finish.matchId===state.matchId && <Pressable accessibilityRole="button" onPress={()=>teen?router.replace("/"):router.push("/rankings" as never)} style={[styles.streak,{marginTop:9,backgroundColor:"#102d3f"}]}>
           <MaterialCommunityIcons name="shield-star" size={18} color={rankTier(finish.career).color}/>
           <Text style={{color:rankTier(finish.career).color,fontWeight:"800"}}>{rankTier(finish.career-finish.delta).name!==rankTier(finish.career).name?(finish.delta>0?"↑ Promoted · ":"↓ Relegated · "):""}{rankTier(finish.career).name} · {finish.career} RP</Text>
           <Text style={{color:colors.ivory}}>{finish.delta>0?"+":""}{finish.delta} RP</Text>
