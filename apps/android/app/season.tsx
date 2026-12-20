@@ -1,3 +1,4 @@
+import {RewardVideo} from "@/components/RewardVideo";
 import {Chest,Wheel,RoyalReward,type Award} from "@/components/ui/RoyalReward";
 import {wheelOdds} from "@getaway-cards/shared";
 import {Phrase} from "@/store/language";
@@ -56,6 +57,7 @@ export default function Season(){
  {!!(message||error) && <Text accessibilityLiveRegion="polite" style={s.gold}>{error||message}</Text>}
  {reward&&<RoyalReward award={reward} close={()=>show(undefined)}/>}
  {board&&tab==="Rewards"&&<>
+    <RewardVideo show={show}/>
  <View style={[s.row,{marginVertical:0}]}>{board.prizes.filter(p=>/^(chest|spin|bonus)-/.test(p.id)).map(p=>{
   const chest=p.id.startsWith("chest-");
   return <LinearGradient key={p.id} colors={chest?["#502343","#1c1837"]:["#124856","#101937"]} style={[s.card,{flexGrow:1,flexBasis:235,borderColor:chest?"#bd9359":"#61beb7"}]}>

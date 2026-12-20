@@ -140,3 +140,6 @@ export type PassBoard={
 export function royalPass(token:string,action?:string){
  return request<PassBoard>("/api/royal-pass",token,action?{method:"POST",body:JSON.stringify({action})}:{})
 }
+
+export const startAd=()=>request<{token:string;amount:number;unit:string}>("/api/ads/ticket","",{method:"POST",body:"{}"});
+export const checkAd=(token:string)=>request<{paid:number}>("/api/ads/status","",{method:"POST",body:JSON.stringify({token})});

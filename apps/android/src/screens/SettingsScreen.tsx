@@ -1,3 +1,4 @@
+import {RewardVideo} from "@/components/RewardVideo";
 import {useCardAccess} from "@/store/cardAccess";
 import {MaterialCommunityIcons} from "@expo/vector-icons";
 import {LinearGradient} from "expo-linear-gradient";
@@ -85,6 +86,7 @@ export function SettingsScreen() {
     <View style={styles.footerActions}><Pressable disabled={loading} onPress={() => void save()} style={styles.save}><Text style={styles.saveText}>{loading ? "SAVING..." : "SAVE SETTINGS"}</Text></Pressable><Pressable onPress={() => router.back()} style={styles.close}><Text style={styles.closeText}><Phrase label={"CLOSE"}/></Text></Pressable></View>
     <View style={[styles.panel,glassPanel]}>
       <Text style={styles.section}>HELP &amp; PRIVACY</Text>
+    <RewardVideo privacy/>
       <View style={{flexDirection:"row",alignItems:"center",gap:12}}>
         <MaterialCommunityIcons name="bug-outline" color={colors.gold} size={23}/>
         <View style={{flex:1,gap:4}}>
