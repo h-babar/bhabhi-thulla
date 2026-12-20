@@ -1,3 +1,5 @@
+import {MaterialCommunityIcons} from "@expo/vector-icons";
+import {LinearGradient} from "expo-linear-gradient";
 import {useEffect,useState} from "react";
 import {View,Pressable,Text,ScrollView,Modal} from "react-native";
 import type {ResolvedTrick} from "@getaway-cards/shared";
@@ -15,12 +17,29 @@ export function InstantReplay({big,final,fastest,recovery,resolution}:{fastest?:
  },[clip,count,paused]);
  const button=(name:string,fn:()=>void)=><Pressable key={name} onPress={fn} style={{backgroundColor:"#214355",padding:12,borderRadius:14}}><Text style={{color:"#ffdd96",fontWeight:"800"}}>{name}</Text></Pressable>;
  const play=(trick:ResolvedTrick,name="",second?:ResolvedTrick)=>{label(name);follow(second);set(1);pause(false);open(trick);};
- if(!big && !final)return null;
- return <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
- {fastest&&button("▶ Fastest escape",()=>play(fastest,"First escape"))}
- {recovery&&resolution&&button("▶ Comeback",()=>play(recovery,"Comeback · Pickup",resolution))}
- {big && button("▶ Biggest Thulla",()=>play(big))}
- {final && final.id!==big?.id && button("▶ Final trick",()=>play(final))}
+
+ const highlight=(name:string,detail:string,icon:React.ComponentProps<typeof MaterialCommunityIcons>["name"],accent:string,tint:string,fn:()=>void)=>(
+   <Pressable accessibilityRole="button" accessibilityLabel={"Replay "+name+", "+detail} onPress={fn}
+     style={({pressed})=>({flexBasis:164,flexGrow:1,flexShrink:1,opacity:pressed ? 0.78:1,transform:[{scale:pressed ? 0.98:1}]})}>
+     <LinearGradient colors={[tint,"#0B2030"]} start={{x:0,y:0}} end={{x:1,y:1}}
+       style={{flex:1,flexDirection:"row",alignItems:"center",gap:8,minHeight:62,padding:10,borderRadius:15,borderWidth:1,borderColor:accent+"70"}}>
+       <View style={{backgroundColor:accent+"18",padding:6,borderRadius:12}}>
+         <MaterialCommunityIcons name={icon} color={accent} size={20}/>
+       </View>
+       <View style={{flex:1,gap:3}}>
+         <Text style={{color:"#FFFAEE",fontWeight:"800",fontSize:13}}>{name}</Text>
+         <Text style={{color:accent,fontSize:11,fontWeight:"600"}}>{detail}</Text>
+       </View>
+       <MaterialCommunityIcons name="play-circle" size={22} color={accent}/>
+     </LinearGradient>
+   </Pressable>
+ );
+ if(!big && !final && !fastest && !(recovery&&resolution))return null;
+ return <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,width:"100%"}}>
+ {fastest&&highlight("Fastest escape","First out","lightning-bolt","#88D9FF","#193E59",()=>play(fastest,"First escape"))}
+ {recovery&&resolution&&highlight("Comeback","Pickup to escape","trending-up","#81EDD2","#124843",()=>play(recovery,"Comeback · Pickup",resolution))}
+ {big&&highlight("Biggest Thulla",big.cardCount+" cards taken","cards-playing-outline","#FFAF90","#5C3034",()=>play(big,"Biggest Thulla"))}
+ {final&&final.id!==big?.id&&highlight("Final trick","Last play","trophy-outline","#FFDA88","#503D22",()=>play(final,"Final trick"))}
  {clip && <Modal transparent animationType="fade" onRequestClose={()=>open(undefined)}>
  <ScrollView style={{backgroundColor:"#031621f8"}} contentContainerStyle={{flexGrow:1,alignItems:"center",justifyContent:"center",padding:20,gap:14}}>
  <Text style={{fontSize:22,color:"#ffdd96",fontWeight:"900"}}>{title||(clip.hasThulla?"Thulla":"Final trick")} · {count}/{clip.plays.length}</Text>

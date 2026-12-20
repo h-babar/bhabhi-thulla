@@ -1,3 +1,4 @@
+import {LinearGradient} from "expo-linear-gradient";
 import {TableSizePicker} from "@/components/TableSizePicker";
 import {StakePicker} from "@/components/StakePicker";
 import {Phrase} from "@/store/language";
@@ -64,57 +65,79 @@ function Searching({stake,size:requested}:{stake:number;size:number}){
       finish(); router.replace("/match");
     } else if (began.current && !search) router.replace("/(tabs)/play");
   }, [search, room, finish, router]);
-  const update = search?.update;
+  const update = search?.found ?? search?.update;
   const matched = search?.phase === "matched";
   const failed = search?.phase === "error";
   const limit=failed && /two matches|two active/i.test(search?.error ?? "");
+  const [space,setSpace]=useState(0);
+  const columns=space>=size*92-8?size:space>=268&&size>4?3:2;
+  const roomColor=size===6?"#582344":size===5?"#163F72":"#114943";
+  const roomName=size===6?"Royal Palace":size===5?"Sapphire City":"Jade Garden";
   const humans = update?.humansFound ?? 0;
   const remaining = search?.found ? Math.max(1, Math.ceil((search.found.startsAt - search.found.serverNow - (now - receivedAt(search.found))) / 1000)) : 0;
   return <AppScreen title="Online Match" eyebrow={stake?stake+" COINS · HUMAN OPPONENT REQUIRED":"FREE TABLE"}>
     <TablePreparation />
-    <View style={[styles.layout, landscape && styles.layoutWide]}>
-      <View style={[styles.main, compact && styles.mainCompact]}>
-        <View style={styles.topLine}><View style={[styles.statusDot, failed && styles.errorDot]} /><Text style={styles.eyebrow}>{matched ? "YOUR TABLE IS READY" : limit ? "TWO MATCHES IN PROGRESS" : failed ? "LET’S GET YOU RECONNECTED" : "LIVE MATCHMAKING"}</Text>{!failed && !matched && <ActivityIndicator size="small" color={colors.gold} />}</View>
-        <Text style={[styles.title, compact && styles.titleCompact]}>{matched ? "A good hand starts here." : limit ? "Rejoin a table from Home." : failed ? "A brief interruption." : "Finding your table."}</Text>
-        <Text style={styles.description}>{search?.error ?? (search?.phase === "connecting" ? "Connecting to the card room…" : matched ? `${humans} real ${humans === 1 ? "player" : "players"} · ${size - humans} ${size - humans === 1 ? "bot" : "bots"}` : "Real players first. We’ll fill any empty seats when the search ends.")}</Text>
-        <View style={[styles.seats, !landscape && styles.seatsWrap, compact && styles.seatsCompact]}>
-          {Array.from({ length: size }, (_, index) => {
-            const player = update?.players[index];
-            return <View key={player?.id ?? index} style={[styles.seat, !landscape && styles.seatPortrait, player && styles.seatReady, compact && styles.seatCompact]}>
-              <View style={styles.avatarSlot}>{player ? <PlayerAvatar name={player.username} avatarId={player.avatar} url={player.avatarUrl} size={compact ? 40 : 56} /> : <MaterialCommunityIcons name="account-outline" size={compact ? 32 : 40} color="#8FA9BC" />}</View>
-              <Text numberOfLines={1} style={styles.name}>{player?.username ?? "Open seat"}</Text>
-              <View style={styles.seatStatus}>{player && <MaterialCommunityIcons name={player.isBot ? "robot-outline" : "check-circle"} size={12} color={player.isBot ? colors.gold : colors.emerald} />}<Text style={[styles.seatLabel, player && styles.seatLabelReady]}>{player ? player.isBot ? "BOT" : "READY" : "Searching"}</Text></View>
+
+    <LinearGradient colors={[roomColor,"#0C3039","#081C2D"]} start={{x:0,y:0}} end={{x:1,y:1}}
+      style={[styles.panel,compact&&{padding:12,gap:10}]}>
+      <View style={styles.row}>
+        <View style={styles.signal}>
+          <MatchSignal active={!failed&&!matched} reducedMotion={preferences?.reducedMotion}/>
+          {failed?<MaterialCommunityIcons name={limit?"cards-playing-outline":"wifi-off"} size={24} color={colors.gold}/>:
+          <Text style={styles.count}>{matched?remaining:humans+"/"+size}</Text>}
+        </View>
+        <View style={{flex:1,gap:3}}>
+          <Text style={styles.kicker}>{matched?"DEAL STARTS IN":limit?"TWO ACTIVE MATCHES":failed?"SEARCH PAUSED":roomName.toUpperCase()+"  /  "+size+" SEATS"}</Text>
+          <Text style={[styles.title,compact&&{fontSize:20}]}>{matched?"Your table is ready":limit?"Rejoin from Home":failed?"Could not join":search?.phase==="connecting"?"Connecting...":"Finding players"}</Text>
+        </View>
+        {!failed&&!matched&&<ActivityIndicator size="small" color={colors.gold}/>}
+      </View>
+      {!failed&&<>
+        <View style={{flexDirection:"row",gap:5}}>
+          {Array.from({length:size},(_,i)=><View key={i} style={{height:4,flex:1,borderRadius:3,backgroundColor:matched?colors.gold:i<humans?"#75E8C8":"#345862"}}/>)}
+        </View>
+        <View onLayout={e=>setSpace(Math.floor(e.nativeEvent.layout.width))} style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+          {Array.from({length:size},(_,i)=>{
+            const p=update?.players[i];
+            const accent=p?.isBot?colors.gold:p?"#85E9CE":"#A3BFC7";
+            return <View key={p?.id??i} style={[styles.seat,space>0&&{flexBasis:Math.floor((space-8*(columns-1))/columns)},p?{borderColor:accent,backgroundColor:"#15454B"}:{borderStyle:"dashed"}]}>
+              <View style={[styles.avatar,{borderColor:accent+"70"}]}>
+                {p?<PlayerAvatar name={p.username} avatarId={p.avatar} url={p.avatarUrl} size={compact?36:52}/>:
+                <MaterialCommunityIcons name="account-search-outline" size={compact?30:44} color={accent}/>}
+              </View>
+              <Text numberOfLines={1} style={styles.name}>{p?.username??"Seat "+(i+1)}</Text>
+              <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+                {p&&<MaterialCommunityIcons name={p.isBot?"robot-outline":"check-circle"} size={12} color={accent}/>}
+                <Text style={{fontSize:10,fontWeight:"700",color:accent}}>{p?p.isBot?"BOT":"READY":"Searching"}</Text>
+              </View>
             </View>;
           })}
         </View>
-        <View style={[styles.progressTrack, compact && styles.progressTrackCompact]}><View style={[styles.progressFill, { width: `${matched ? 100 : humans * 25}%` }]} /></View>
-      </View>
-      <View style={[styles.summary, landscape && styles.summaryWide, compact && styles.summaryCompact]}>
-        <View style={[styles.countCircle, matched && styles.countCircleReady, compact && styles.countCircleCompact]}><MatchSignal active={!failed && !matched} reducedMotion={preferences?.reducedMotion} />{failed ? <MaterialCommunityIcons name="wifi-off" size={34} color={colors.gold} /> : matched ? <Text style={styles.countdown}>{remaining}</Text> : <><Text style={styles.count}>{humans}<Text style={styles.countOf}> / {size}</Text></Text><Text style={styles.countCaption}>PLAYERS FOUND</Text></>}</View>
-        <Text style={styles.summaryTitle}>{matched ? "Taking your seats" : failed ? "Your next move" : "Humans first"}</Text>
-        <Text style={styles.summaryCopy}>{matched ? "The cards will be dealt in a moment." : failed ? "Try the connection again or return to choose another table." : "Four players. One shared game. Bots only fill the seats left open."}</Text>
+      </>}
+      <View style={[styles.row,{flexWrap:"wrap"}]}>
+        <Text style={styles.copy}>{failed?search?.error||"Check your connection and try again.":matched?
+          humans+(humans===1?" player":" players")+"  /  "+(size-humans)+(size-humans===1?" bot":" bots"):
+          stake?"At least one human opponent is needed. Bots can fill the remaining seats.":"Bots will fill any seats still open when the search ends."}</Text>
         {!matched && <View style={styles.buttons}>{failed && <Pressable accessibilityRole="button" onPress={() => void start(stake,size)} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><MaterialCommunityIcons name="refresh" size={18} color={colors.ink} /><Text style={styles.primaryText}><Phrase label={"Try again"}/></Text></Pressable>}<Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><Text style={styles.secondaryText}>{failed ? "Back to Play" : "Cancel search"}</Text></Pressable></View>}
       </View>
-    </View>
+    </LinearGradient>
   </AppScreen>;
 }
 const arrivals = new WeakMap<object, number>();
 function receivedAt(found: object) { if (!arrivals.has(found)) arrivals.set(found, Date.now()); return arrivals.get(found)!; }
 const styles = StyleSheet.create({
-  layout: { gap: 18 }, layoutWide: { flexDirection: "row", alignItems: "stretch" },
-  main: { flex: 1, borderTopLeftRadius: 5, borderTopRightRadius: 22, borderBottomLeftRadius: 22, borderBottomRightRadius: 5, padding: 28, backgroundColor: "rgba(37,94,114,0.97)", borderWidth: 1, borderColor: "#8AB6BE", borderTopColor: "#C7C79D", shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 14, elevation: 5 }, mainCompact: { padding: 20 },
-  topLine: { flexDirection: "row", alignItems: "center", gap: 8 }, statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.emerald }, errorDot: { backgroundColor: colors.gold },
-  eyebrow: { flex: 1, color: colors.gold, fontSize: 10, fontWeight: "700", letterSpacing: 1.7 }, title: { color: colors.ivory, fontSize: 32, fontWeight: "700", letterSpacing: -0.8, marginTop: 16 }, titleCompact: { fontSize: 25, marginTop: 10 },
-  description: { color: colors.ivoryMuted, fontSize: 13, lineHeight: 20, marginTop: 8, maxWidth: 580 },
-  seats: { flexDirection: "row", gap: 10, marginTop: 26 }, seatsCompact: { marginTop: 16 }, seatsWrap: { flexWrap: "wrap" }, seat: { flex: 1, minWidth: 0, borderTopLeftRadius: 4, borderTopRightRadius: 17, borderBottomLeftRadius: 17, borderBottomRightRadius: 4, backgroundColor: "#285F76", borderWidth: 1, borderBottomWidth: 3, borderColor: "#76A4B6", padding: 16, alignItems: "center", gap: 11 },
-  seatPortrait: { flexBasis: "45%" }, seatReady: { backgroundColor: "#2A6574", borderColor: "#A7E1D5" }, seatCompact: { padding: 12, gap: 7 }, avatarSlot: { minHeight: 46, alignItems: "center", justifyContent: "center" },
-  name: { color: colors.ivory, fontSize: 13, fontWeight: "600", maxWidth: "100%" }, seatStatus: { flexDirection: "row", alignItems: "center", gap: 4 }, seatLabel: { color: "#BDDADF", fontSize: 10, fontWeight: "600" }, seatLabelReady: { color: colors.ivoryMuted },
-  progressTrack: { height: 3, backgroundColor: "#397082", borderRadius: 2, marginTop: 20, overflow: "hidden" }, progressTrackCompact: { marginTop: 12 }, progressFill: { height: 3, backgroundColor: colors.gold },
-  summary: { alignItems: "center", justifyContent: "center", borderTopLeftRadius: 5, borderTopRightRadius: 22, borderBottomLeftRadius: 22, borderBottomRightRadius: 5, padding: 25, backgroundColor: "rgba(33,83,105,0.97)", borderWidth: 1, borderColor: "#7FAEB8", borderTopColor: "#C7C79D", gap: 12 }, summaryWide: { width: "27%", minWidth: 190, maxWidth: 300 }, summaryCompact: { padding: 18, gap: 9 },
-  countCircle: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, borderColor: "#A0D2D0", alignItems: "center", justifyContent: "center", backgroundColor: "#2C6478", marginVertical: 9 }, countCircleReady: { borderColor: colors.gold, backgroundColor: "#615A46" },
-  countCircleCompact: { width: 80, height: 80, borderRadius: 40 },
-  count: { color: colors.ivory, fontSize: 35, fontWeight: "700" }, countOf: { color: "#BDDADF", fontSize: 19, fontWeight: "500" }, countCaption: { color: colors.ivoryMuted, fontSize: 8, letterSpacing: 1.1, marginTop: 4 }, countdown: { color: colors.goldBright, fontSize: 44, fontWeight: "700" },
-  summaryTitle: { color: colors.ivory, fontSize: 17, fontWeight: "600", textAlign: "center" }, summaryCopy: { color: colors.ivoryMuted, fontSize: 12, lineHeight: 18, textAlign: "center" }, buttons: { width: "100%", gap: 8, marginTop: 4 },
-  primary: { minHeight: 44, borderRadius: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.gold }, primaryText: { color: colors.ink, fontSize: 13, fontWeight: "700" },
+
+  panel:{padding:20,gap:16,borderRadius:22,borderColor:"#B79860",borderWidth:1},
+  row:{flexDirection:"row",alignItems:"center",gap:14},
+  signal:{width:54,height:54,borderRadius:27,backgroundColor:"#092735",alignItems:"center",justifyContent:"center"},
+  count:{color:colors.gold,fontSize:17,fontWeight:"900",fontVariant:["tabular-nums"]},
+  kicker:{fontSize:10,letterSpacing:1.4,fontWeight:"800",color:colors.gold},
+  title:{fontSize:26,fontWeight:"800",color:colors.ivory},
+  seat:{flexGrow:1,flexBasis:84,alignItems:"center",backgroundColor:"#0C2835",borderColor:"#557981",borderWidth:1,borderRadius:16,paddingVertical:10,paddingHorizontal:4,gap:5},
+  avatar:{padding:3,borderWidth:1,borderRadius:40,backgroundColor:"#0B2330",alignItems:"center",justifyContent:"center"},
+  name:{maxWidth:"100%",fontWeight:"700",fontSize:13,color:colors.ivory},
+  copy:{flexGrow:1,flexBasis:195,color:"#C6DFE4",fontSize:13,lineHeight:18},
+  buttons:{flexDirection:"row",flexWrap:"wrap",gap:8},
+  primary: { paddingHorizontal:16,minHeight: 44, borderRadius: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.gold }, primaryText: { color: colors.ink, fontSize: 13, fontWeight: "700" },
   secondary: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#86B6BD", paddingHorizontal: 12 }, secondaryText: { color: colors.ivory, fontSize: 13, fontWeight: "600" }, pressed: { opacity: 0.72 }
 });
