@@ -1,3 +1,4 @@
+import {RewardVideo} from "./RewardVideo";
 import {useState,useEffect,useRef} from "react";
 import {Animated,KeyboardAvoidingView,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from "react-native";
 import {useReducedMotion} from "react-native-reanimated";
@@ -38,7 +39,8 @@ export function Returns({amount,seats}:{amount:number;seats:number}){
 }
 export function StakePicker({seats,cancel,confirm,casualOnly=false}:{seats:number;cancel:()=>void;confirm:(amount:number)=>void;casualOnly?:boolean}){
  const {width}=useWindowDimensions();
- const {wallet,error}=useWalletData("entry");
+ const [revision,refresh]=useState(0);
+ const {wallet,error}=useWalletData("entry"+revision);
  const balance=casualOnly?0:wallet?.coins??0;
  const [input,setInput]=useState("0");
  const amount=Number(input);
@@ -93,6 +95,7 @@ export function StakePicker({seats,cancel,confirm,casualOnly=false}:{seats:numbe
     <Text style={s.body}>Virtual coins only · No cash value. A bot continues if you leave. A human opponent is required for stakes.</Text>
    </View>
   </View>
+  {!casualOnly&&wallet&&(amount>balance||balance===0)&&<RewardVideo show={()=>refresh(n=>n+1)}/>}
   <Pressable disabled={!ok} onPress={()=>{if(vibration)void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);confirm(shown)}} style={{opacity:ok?1:.45}}>
     <LinearGradient colors={[accent,"#F3C883"]} style={{borderRadius:14,minHeight:46,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:16,color:"#10272A",fontWeight:"900"}}>{shown?"Confirm "+shown.toLocaleString()+" coins":"Play free"}  →</Text></LinearGradient>
   </Pressable>

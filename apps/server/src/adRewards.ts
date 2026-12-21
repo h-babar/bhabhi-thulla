@@ -7,6 +7,8 @@ export const amount = 50;
 export const adSchema = `CREATE TABLE IF NOT EXISTS ad_ticket(
  token TEXT PRIMARY KEY, player TEXT NOT NULL, created INTEGER NOT NULL,
  tx TEXT UNIQUE, paid INTEGER);
+ CREATE TABLE IF NOT EXISTS ad_credit(token TEXT PRIMARY KEY,player TEXT,at INTEGER);
+ CREATE INDEX IF NOT EXISTS ad_daily ON ad_credit(player,at);
  CREATE INDEX IF NOT EXISTS ad_created ON ad_ticket(created);`;
 
 type Key = {keyId:number; pem:string};
@@ -40,15 +42,25 @@ export async function verifyReward(query:string,load=keys) {
 
 export class AdRewards {
   constructor(private db:DatabaseSync){db.exec(adSchema)}
+  limits(player:string,now=Date.now()){
+    const day=Math.floor(now/86400000)*86400000;
+    const row=this.db.prepare("SELECT count(*) n,max(at) last FROM ad_credit WHERE player=? AND at>=?").get(player,day)!;
+    const remaining=Math.max(0,5-Number(row.n));
+    const wait=remaining?Math.min(day+86400000,Number(row.last)+300000):day+86400000;
+    return {remaining,retryMs:Math.max(0,wait-now)};
+  }
   issue(player:string,now=Date.now()){
+    const limits=this.limits(player,now);
+    if(!limits.remaining||limits.retryMs)return {token:"",amount,unit,...limits};
+    this.db.prepare("DELETE FROM ad_credit WHERE at<?").run(now-7*86400000);
     this.db.prepare("DELETE FROM ad_ticket WHERE created<?").run(now-7*86400000);
     const token=randomUUID();
     this.db.prepare("INSERT INTO ad_ticket(token,player,created) VALUES(?,?,?)").run(token,player,now);
-    return {token,amount,unit};
+    return {token,amount,unit,...limits};
   }
   status(player:string,token:string){
     const row=this.db.prepare("SELECT paid FROM ad_ticket WHERE token=? AND player=?").get(token,player);
-    return {paid:Number(row?.paid??0)};
+    return {...this.limits(player),paid:Number(row?.paid??0)};
   }
   credit(token:string,tx:string,now=Date.now()){
     const db=this.db;
@@ -59,10 +71,14 @@ export class AdRewards {
         db.exec("ROLLBACK");return ticket?.tx===tx;
       }
       const player=String(ticket.player);
+      const limits=this.limits(player,now);
+      if(!limits.remaining||limits.retryMs){db.exec("ROLLBACK");return false}
       if(!db.prepare("UPDATE OR IGNORE ad_ticket SET paid=?,tx=? WHERE token=? AND tx IS NULL").run(amount,tx,token).changes ||
          !db.prepare("UPDATE users SET coins=coins+? WHERE id=?").run(amount,player).changes){
         db.exec("ROLLBACK");return false;
       }
+      db.prepare("INSERT INTO ad_credit VALUES(?,?,?)").run(token,player,now);
+      if(limits.remaining===5)db.prepare("INSERT OR IGNORE INTO season_claim VALUES(?,?,0)").run(player,"video-"+Math.floor(now/86400000));
       bookReward(db,player,amount,"Rewarded ad",now,false);
       db.exec("COMMIT");
       return true;

@@ -24,6 +24,7 @@ const pages={
  ["What remains","Shared match history and necessary security reports can remain. Recovery copies rotate as described in our privacy policy. For a local guest profile, clear the app’s storage in Android settings."]]
 } as const;
 export function policyPages(app:Express){
+ app.get("/app-ads.txt",(_req,res)=>{res.type("text/plain").send("google.com, pub-4721828189587788, DIRECT, f08c47fec0942fa0\n")});
  for(const [path,[title,...sections]] of Object.entries(pages)){
   app.get("/"+path,(_req,res)=>{
    res.set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");

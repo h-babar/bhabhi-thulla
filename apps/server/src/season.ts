@@ -99,6 +99,7 @@ export function seasonBoard(db:DatabaseSync,user:string,action:ClubAction|undefi
  const bonus="bonus-"+day;
  const unlocked=claimed.has("ticket-"+day);
  add("chest-"+day,"Lucky chest",0);add("spin-"+day,"Daily spin",0);
+ if(claimed.has("video-"+day))add("bonus-video-"+day,"Video spin",0);
  if(unlocked)add(bonus,"Bonus spin",0);
  if(back)add("return-"+day,"Welcome back",80);
  const today=eligible.filter(r=>Number(r.played)>=day*DAY && r.win).length;

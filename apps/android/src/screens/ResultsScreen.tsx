@@ -1,3 +1,4 @@
+import {RewardVideo} from "@/components/RewardVideo";
 import {PassEntry} from "@/components/PassEntry";
 import {useContext as useAgeContext} from "react";
 import {Teen} from "@/components/PlayerAccess";
@@ -125,6 +126,7 @@ export function ResultsScreen() {
           <Text style={styles.body}>Stake {slip.amount}   ·   Returned {slip.returned}</Text>
           <Text style={styles.body}>Balance after settlement  {slip.balance}</Text>
         </LinearGradient>}
+        {prize&&prize.place===1&&prize.total>0&&!wallet?.doubled?.includes(prize.matchId)&&<RewardVideo win={prize}/>}
         {viewPrize&&<RoyalReward award={{label:prize?"Offline match":"Royal Stakes",amount:prize?.total??profit,balance:prize?wallet?.coins:undefined,source:"match"}} close={()=>openPrize(false)}/>}
         {(prize?.total??profit)>0&&<Pressable onPress={()=>openPrize(true)}><Text style={{color:colors.goldBright,fontWeight:"800",paddingVertical:8}}>View match reward →</Text></Pressable>}
         {!!state.luckySeatId&&<Text style={styles.body}>Lucky Seat · {state.players.find(p=>p.id===state.luckySeatId)?.username} {prize?.lucky?"· +25 coins":state.escapeOrder.slice(0,Math.floor(state.players.length/2)).includes(state.luckySeatId)?"· Challenge won":"· Missed top half"}</Text>}

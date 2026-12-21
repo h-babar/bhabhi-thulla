@@ -1,3 +1,4 @@
+import {recoverVideo} from "@/store/adRecovery";
 import {markPractice} from "@/store/offlineWallet";
 import {createContext,useContext,useEffect,useState,type ReactNode} from "react";
 import {Alert,NativeModules,BackHandler,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
@@ -32,11 +33,23 @@ export function Access({children}:{children:ReactNode}){
  useEffect(()=>{if(band!=="adult")return;
    void health().then(h=>{
     if(useNativeGameStore.getState().roomState?.status==="playing")return;
-    if(h.minimumBuild>55)prompt("required");else if(h.latestBuild>55)prompt("optional");
+    if(h.minimumBuild>56)prompt("required");else if(h.latestBuild>56)prompt("optional");
     else if(h.maintenance)Alert.alert("Maintenance","New online matches are paused. Offline play is available.");
    }).catch(()=>{});
  },[band]);
  useEffect(()=>{if(band==="adult"&&token)void fetchNotice(token).then(async r=>{if(r.integrity && NativeModules.PlayerSafety){const proof=await NativeModules.PlayerSafety.token(r.integrity.project,r.integrity.hash);await reportPlay(token,proof)}if(r.notice)Alert.alert("Fair play reminder",r.notice.reason)}).catch(()=>{})},[token,band]);
+ useEffect(()=>{if(band==="adult")NativeModules.RoyalAds?.refreshConsent?.()},[band]);
+ const account=useNativeAuthStore(a=>a.profile?.id);
+ useEffect(()=>{
+   if(band!=="adult"||!account||!token)return;
+   let stopped=false,timer:ReturnType<typeof setTimeout>;
+   const poll=async()=>{
+     const pending=await recoverVideo(account).catch(()=>true);
+     if(!stopped)timer=setTimeout(poll,pending?30000:90000);
+   };
+   void poll();
+   return ()=>{stopped=true;clearTimeout(timer)};
+ },[account,band,token]);
  if(band===undefined)return <View style={{flex:1,backgroundColor:"#071722"}}/>;
  if((band==="adult"||band==="teen")&&!update)return <Teen.Provider value={band==="teen"}>{children}</Teen.Provider>;
  async function confirm(){

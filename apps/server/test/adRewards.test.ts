@@ -18,7 +18,7 @@ test("Signed reward binds the ad unit, amount and ticket",async()=>{
 });
 test("Payout applies once, belongs to ticket owner, and cannot be reused",()=>{
  const db=new DatabaseSync(":memory:");
- db.exec("CREATE TABLE users(id TEXT,coins INTEGER);INSERT INTO users VALUES('a',0);CREATE TABLE coin_log(owner TEXT,kind TEXT,at INTEGER,delta INTEGER);");
+ db.exec("CREATE TABLE season_claim(player TEXT,id TEXT,amount INTEGER,PRIMARY KEY(player,id));CREATE TABLE users(id TEXT,coins INTEGER);INSERT INTO users VALUES('a',0);CREATE TABLE coin_log(owner TEXT,kind TEXT,at INTEGER,delta INTEGER);");
  const ads=new AdRewards(db),a=ads.issue("a"),b=ads.issue("a");
  assert.equal(ads.credit(a.token,"one"),true);
  assert.equal(ads.credit(a.token,"one"),true);
@@ -56,4 +56,22 @@ test("AdMob setup probes succeed without credit and a real ticket still requires
    assert.equal(db.ads.status(player.id,ticket.token).paid,0);
    assert.equal(db.getPlayerProfile(player.id)?.coins,player.coins);
  }finally{server.close();db.close()}
+});
+
+test("Five verified videos per UTC day, one spin, cooldown across concurrent tickets",()=>{
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE season_claim(player TEXT,id TEXT,amount INTEGER,PRIMARY KEY(player,id));CREATE TABLE users(id TEXT,coins INTEGER);INSERT INTO users VALUES('a',0);CREATE TABLE coin_log(owner TEXT,kind TEXT,at INTEGER,delta INTEGER);");
+ const ads=new AdRewards(db),day=20000*86400000;
+ for(let i=0;i<5;i++){
+  const now=day+i*300000;
+  const a=ads.issue("a",now),b=ads.issue("a",now);
+  assert.equal(ads.credit(a.token,"tx"+i,now),true);
+  assert.equal(ads.credit(b.token,"other"+i,now+1),false);
+  assert.equal(ads.issue("a",now+299999).token,"");
+ }
+ assert.equal(ads.issue("a",day+1800000).remaining,0);
+ assert.equal(ads.issue("a",day+86400000).remaining,5);
+ assert.equal(db.prepare("SELECT coins FROM users").get()?.coins,250);
+ assert.deepEqual(db.prepare("SELECT id FROM season_claim").all().map(x=>x.id),["video-20000"]);
+ db.close();
 });

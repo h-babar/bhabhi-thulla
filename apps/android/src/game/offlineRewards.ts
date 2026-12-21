@@ -1,4 +1,5 @@
 export interface OfflineWallet {
+  doubled?:string[];
   coins: number;
   day: number;
   week: number;
@@ -42,6 +43,6 @@ export function settleOffline(wallet: OfflineWallet | undefined, table: Finish, 
   const lucky=table.luckySeatId===id&&!lost&&place<=Math.floor(table.players.length/2)?25:0;
   const total = base + daily + weekly + lucky;
   const coins=(wallet?.coins??0)+total;
-  return { ...progress, coins,history:[{at:now,matchId:table.matchId,delta:total,balance:coins},...(wallet?.history??[])].slice(0,200),
+  return { ...progress, doubled:wallet?.doubled, coins,history:[{at:now,matchId:table.matchId,delta:total,balance:coins},...(wallet?.history??[])].slice(0,200),
     receipt: { matchId: table.matchId, place, base, daily, weekly, total,...(lucky?{lucky}:{}) } };
 }

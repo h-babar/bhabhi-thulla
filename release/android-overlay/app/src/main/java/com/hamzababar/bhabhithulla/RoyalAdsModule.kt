@@ -8,6 +8,20 @@ import com.google.android.ump.*
 class RoyalAdsModule(private val context:ReactApplicationContext):ReactContextBaseJavaModule(context) {
   override fun getName() = "RoyalAds"
   private var busy = false
+  private val testAds = BuildConfig.DEBUG || BuildConfig.TEST_REWARDS
+  override fun getConstants(): MutableMap<String, Any> = mutableMapOf("testAds" to testAds)
+
+  @ReactMethod
+  fun refreshConsent() {
+    UiThreadUtil.runOnUiThread {
+      val activity = context.currentActivity ?: return@runOnUiThread
+      if (busy || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+      runCatching {
+        UserMessagingPlatform.getConsentInformation(activity).requestConsentInfoUpdate(
+          activity, ConsentRequestParameters.Builder().build(), {}, { _ -> })
+      }
+    }
+  }
 
   @ReactMethod
   fun open(ticket:String,unit:String,privacy:Boolean,promise:Promise) {
@@ -30,7 +44,7 @@ class RoyalAdsModule(private val context:ReactApplicationContext):ReactContextBa
       val consent=UserMessagingPlatform.getConsentInformation(activity)
       fun load() {
         if (!consent.canRequestAds()) {finish("consent");return}
-        val id=if(BuildConfig.DEBUG) "ca-app-pub-3940256099942544/5224354917"
+        val id=if(testAds) "ca-app-pub-3940256099942544/5224354917"
                else "ca-app-pub-4721828189587788/"+unit
         Thread {
           try {
@@ -42,7 +56,7 @@ class RoyalAdsModule(private val context:ReactApplicationContext):ReactContextBa
                   override fun onAdLoaded(ad:RewardedAd){
                     if(!visible()){finish("closed");return}
                     var earned=false
-                    ad.setServerSideVerificationOptions(ServerSideVerificationOptions.Builder().setCustomData(ticket).build())
+                    if(!testAds) ad.setServerSideVerificationOptions(ServerSideVerificationOptions.Builder().setCustomData(ticket).build())
                     ad.fullScreenContentCallback=object:FullScreenContentCallback(){
                       override fun onAdFailedToShowFullScreenContent(error:AdError){finish("unavailable")}
                       override fun onAdDismissedFullScreenContent(){finish(if(earned)"earned" else "closed")}
