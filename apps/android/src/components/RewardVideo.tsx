@@ -28,7 +28,11 @@ export function RewardVideo({show,privacy=false}:{show?:(a:Award)=>void;privacy?
      if(!current())return;
      if(result==="updated")return say("Ad privacy choices saved.");
      if(result==="optional")return say("Google has no additional privacy options for this region.");
-     if(result==="consent")return say("Ad privacy settings could not load. Please try again later.");
+     if(result==="consent_network")return say("Could not reach Google's privacy service. Check your connection and retry.");
+     if(result==="consent_timeout")return say("Google's privacy request timed out. Please retry.");
+     if(result==="consent_configuration")return say("Google's privacy form is unavailable for this app. Please contact Support. (UMP 3)");
+     if(result==="consent_internal")return say("Google's privacy service is temporarily unavailable. Please retry later.");
+     if(result==="consent")return say("Open Settings > Ad privacy to review your choices before watching an ad.");
      if(result==="closed")return say("Video closed. Only completed ads earn coins.");
      if(!ad||result!=="earned")return say("Unavailable right now. Please try again later.");
      if(__DEV__)return say("Test ad complete. No live coins awarded.");

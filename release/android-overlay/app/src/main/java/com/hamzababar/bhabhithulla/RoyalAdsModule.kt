@@ -55,15 +55,26 @@ class RoyalAdsModule(private val context:ReactApplicationContext):ReactContextBa
           }catch(e:Exception){activity.runOnUiThread{finish("unavailable")}}
         }.start()
       }
+      fun consentFailure(stage:String,error:FormError) {
+        val kind=when(error.errorCode){
+          FormError.ErrorCode.INTERNET_ERROR -> "network"
+          FormError.ErrorCode.TIME_OUT -> "timeout"
+          FormError.ErrorCode.INVALID_OPERATION -> "configuration"
+          else -> "internal"
+        }
+        android.util.Log.w("RoyalAds","UMP stage=$stage error=$kind")
+        // UMP can still authorize an ad using a prior decision. Never open ads from Settings.
+        if(!privacy && consent.canRequestAds())load() else finish("consent_"+kind)
+      }
       consent.requestConsentInfoUpdate(activity,ConsentRequestParameters.Builder().build(),{
         if(privacy){
           if(consent.privacyOptionsRequirementStatus==ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED)
-            UserMessagingPlatform.showPrivacyOptionsForm(activity){finish(if(it==null)"updated" else "unavailable")}
+            UserMessagingPlatform.showPrivacyOptionsForm(activity){if(it==null)finish("updated") else consentFailure("options",it)}
           else finish("optional")
         }else UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity){err->
-          if(err!=null)finish("consent") else load()
+          if(err!=null)consentFailure("form",err) else load()
         }
-      },{finish("consent")})
+      },{consentFailure("update",it)})
     }
   }
 }

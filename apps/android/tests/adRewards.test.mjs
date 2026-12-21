@@ -20,7 +20,7 @@ test("Only eligible completed ads with a confirmed server payment display coins"
   player=null;
   assert.equal(render(),null);
   player="me";
-  for(result of ["closed","unavailable","consent"]){
+  for(result of ["closed","unavailable","consent","consent_network","consent_timeout","consent_configuration","consent_internal"]){
     await button()();
     assert.equal(checks,0);
     assert.equal(shows,0);
@@ -28,7 +28,7 @@ test("Only eligible completed ads with a confirmed server payment display coins"
   result="earned";
   const click=button();
   await Promise.all([click(),click()]);
-  assert.equal(viewed,4);
+  assert.equal(viewed,8);
   assert.equal(checks,1);
   assert.equal(shows,1);
   assert.equal(award,50);

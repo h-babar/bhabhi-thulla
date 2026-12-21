@@ -32,7 +32,7 @@ export function Access({children}:{children:ReactNode}){
  useEffect(()=>{if(band!=="adult")return;
    void health().then(h=>{
     if(useNativeGameStore.getState().roomState?.status==="playing")return;
-    if(h.minimumBuild>54)prompt("required");else if(h.latestBuild>54)prompt("optional");
+    if(h.minimumBuild>55)prompt("required");else if(h.latestBuild>55)prompt("optional");
     else if(h.maintenance)Alert.alert("Maintenance","New online matches are paused. Offline play is available.");
    }).catch(()=>{});
  },[band]);
